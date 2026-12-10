@@ -75,7 +75,6 @@ type Config struct {
 	TelemetryWorker  TelemetryWorkerConfig
 	AIUpstream       AIUpstreamConfig
 	LLMGateway       LLMGatewayConfig
-	AIOmni           AIOmniConfig
 
 	AIClient AIClientConfig
 
@@ -121,7 +120,6 @@ type AIServiceConfig struct {
 }
 
 type LLMConfig struct {
-	KEK          string
 	GatewayURL   string
 	GatewayKey   string
 	CatalogBase  string
@@ -164,8 +162,10 @@ type LLMGatewayConfig struct {
 	Key string
 }
 
+const DefaultLLMGatewayURL = "http://127.0.0.1:9288/v1"
+
 func LLMBaseURL() string {
-	gateway := getEnv("KUN_LLM_GATEWAY_URL", "http://127.0.0.1:9284/v1")
+	gateway := getEnv("KUN_LLM_GATEWAY_URL", DefaultLLMGatewayURL)
 	if getEnv("KUN_LLM_GATEWAY_KEY", "") != "" {
 		return gateway
 	}
@@ -177,12 +177,6 @@ func LLMToken() string {
 		return k
 	}
 	return getEnv("KUN_AI_UPSTREAM_TOKEN", "")
-}
-
-type AIOmniConfig struct {
-	BaseURL string
-	Token   string
-	Model   string
 }
 
 type TrustServiceConfig struct {
@@ -712,8 +706,7 @@ func LoadService(service string) (*Config, error) {
 		Port: agentPort,
 	}
 	cfg.LLM = LLMConfig{
-		KEK:          getEnv("KUN_LLM_KEK", ""),
-		GatewayURL:   getEnv("KUN_LLM_GATEWAY_URL", "http://127.0.0.1:9284/v1"),
+		GatewayURL:   getEnv("KUN_LLM_GATEWAY_URL", DefaultLLMGatewayURL),
 		GatewayKey:   getEnv("KUN_LLM_GATEWAY_KEY", ""),
 		CatalogBase:  getEnv("KUN_AGENT_CATALOG_BASE", "http://127.0.0.1:9281"),
 		OAuthBase:    getEnv("KUN_AGENT_OAUTH_BASE", "http://127.0.0.1:9277"),
@@ -755,12 +748,6 @@ func LoadService(service string) (*Config, error) {
 	}
 
 	cfg.LLMGateway = LLMGatewayConfig{URL: LLMBaseURL(), Key: LLMToken()}
-
-	cfg.AIOmni = AIOmniConfig{
-		BaseURL: getEnv("KUN_AI_OMNI_BASE_URL", "https://api.openai.com"),
-		Token:   getEnv("KUN_AI_OMNI_TOKEN", ""),
-		Model:   getEnv("KUN_AI_OMNI_MODEL", ""),
-	}
 
 	cfg.AIClient = AIClientConfig{
 		BaseURL:      getEnv("KUN_AI_CLIENT_BASE_URL", "http://127.0.0.1:9284"),

@@ -18,10 +18,10 @@
 #
 # Order on the FIRST deploy:
 #   1. `CREATE DATABASE kun_agent` on the main postgres (initdb never reruns).
-#   2. Deploy the main stack first, then create an access key for the agent in
-#      admin /ai/llm (scenes agent.* and catalog.embed) and store it in the
-#      config store as KUN_LLM_GATEWAY_KEY. Until then the agent exits and
-#      restarts.
+#   2. Deploy the main stack and the LLM gateway (KunMoe/nextmoe-ai-geteway)
+#      first, then create an access key for the agent in the gateway's console
+#      (scenes agent.* and catalog.embed) and store it in the config store as
+#      KUN_LLM_GATEWAY_KEY. Until then the agent exits and restarts.
 #   3. Create the agent's oauth client (moemoepoint awarder) and store
 #      KUN_AGENT_CLIENT_ID / KUN_AGENT_CLIENT_SECRET in the config store.
 #
@@ -73,7 +73,7 @@ services:
       KUN_OIDC_JWKS_URL: http://infra-oauth:9277/oauth/jwks
       KUN_AGENT_OAUTH_BASE: http://infra-oauth:9277
       KUN_AGENT_CATALOG_BASE: ${KUN_AGENT_CATALOG_BASE:-http://catalog:9281}
-      KUN_LLM_GATEWAY_URL: ${KUN_AGENT_LLM_GATEWAY_URL:-http://ai:9284/v1}
+      KUN_LLM_GATEWAY_URL: ${KUN_AGENT_LLM_GATEWAY_URL:-http://ai-gateway:9288/v1}
       # in the config store: KUN_AGENT_CLIENT_ID, KUN_AGENT_CLIENT_SECRET, KUN_AGENT_POW_KEYS, KUN_LLM_GATEWAY_KEY
     expose: ["9287"]
     depends_on:

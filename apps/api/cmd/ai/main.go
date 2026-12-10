@@ -6,18 +6,14 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"time"
 
 	"api/internal/app"
-	"api/internal/infrastructure/cache"
 	"api/internal/infrastructure/database"
 	"api/internal/middleware"
 	aiHandler "api/internal/platform/ai/handler"
 	aiPerm "api/internal/platform/ai/perm"
 	"api/internal/platform/ai/service"
 	"api/internal/platform/ai/upstream"
-	"api/internal/platform/llm"
-	"api/internal/platform/llm/proxy"
 	"api/internal/platform/permissions"
 	"api/internal/platform/settings"
 	"api/internal/platform/settings/keys"
@@ -58,31 +54,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	kek, err := llm.ParseKEK(cfg.LLM.KEK)
-	if err != nil {
-		slog.Error("llm kek", "error", err)
-		os.Exit(1)
-	}
-	if kek == nil {
-		slog.Warn("KUN_LLM_KEK is not set — provider API keys cannot be saved from the admin console")
-	}
-	if err := llm.SeedDefaults(permCtx, aiDB.DB(), kek, llm.BootstrapFromConfig(cfg)); err != nil {
-		slog.Error("llm seed", "error", err)
-		os.Exit(1)
-	}
-	gw := llm.New(aiDB.DB(), kek)
-	if redisCache, err := cache.NewRedisCache(cfg.Redis); err == nil && redisCache.Enabled() {
-		gw.SetCoordinator(llm.NewRedisCoord(redisCache.Storage().Conn()))
-		defer redisCache.Close()
-	} else {
-		slog.Warn("llm gateway: no redis, so route cooldowns and limits stay inside this process", "error", err)
-	}
-	if err := gw.Refresh(permCtx); err != nil {
-		slog.Error("llm gateway snapshot", "error", err)
-		os.Exit(1)
-	}
-	gw.Start(permCtx)
-
 	if cfg.LLM.GatewayKey == "" {
 		slog.Error("ai moderation needs KUN_LLM_GATEWAY_KEY, an access key for the scenes " + upstream.SceneLLM + " and " + upstream.SceneOmni + "; both tiers stay off without it")
 	}
@@ -113,20 +84,9 @@ func main() {
 	tokenVerifier := oidctoken.NewVerifierWithJWKS(cfg.JWT.Secret, cfg.OIDC.JWKSURL)
 	application.Fiber.Use("/api/v1/admin/ai",
 		middleware.JWTAuth(tokenVerifier), middleware.RequirePermission(aiPerm.Resolver, aiPerm.UsageView))
-	application.Fiber.Use("/api/v1/admin/ai/llm", middleware.RequirePermission(aiPerm.Resolver, aiPerm.LLMManage))
 
 	s2sAPI := aiHandler.Setup(application.Fiber, moderationSvc)
-	llmAdmin := llm.NewAdmin(aiDB.DB(), kek, gw)
-	aiHandler.SetupAdmin(application.Fiber, statsSvc, budgetSvc, llmAdmin)
-	go llmAdmin.RunUsageJobs(permCtx)
-	go func() {
-		time.Sleep(5 * time.Minute)
-		for {
-			llmAdmin.SyncAllProviders(permCtx)
-			time.Sleep(24 * time.Hour)
-		}
-	}()
-	proxy.Mount(application.Fiber, &proxy.Server{GW: gw})
+	aiHandler.SetupAdmin(application.Fiber, statsSvc, budgetSvc)
 
 	application.Fiber.Get("/openapi.json", func(c fiber.Ctx) error {
 		b, err := json.Marshal(s2sAPI.OpenAPI())
