@@ -162,6 +162,7 @@ func TestOpenAICompatibleEndpoints(t *testing.T) {
 			Kind  string `json:"kind"`
 			Scene bool   `json:"scene"`
 			Ready bool   `json:"ready"`
+			Model string `json:"model"`
 		} `json:"data"`
 	}
 	_ = json.Unmarshal([]byte(body), &list)
@@ -170,8 +171,8 @@ func TestOpenAICompatibleEndpoints(t *testing.T) {
 		if m.Scene {
 			scenes[m.ID] = m.Ready
 		}
-		if m.ID == "agent.web_search" && m.Kind != llm.ModelSearch {
-			t.Fatalf("a scene carries its primary model's kind: %s", body)
+		if m.ID == "agent.web_search" && (m.Kind != llm.ModelSearch || m.Model != "web-a") {
+			t.Fatalf("a scene carries its primary model's key and kind: %s", body)
 		}
 	}
 	if ready, ok := scenes["agent.web_search"]; !ok || !ready {

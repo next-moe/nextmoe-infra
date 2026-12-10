@@ -31,6 +31,28 @@ func (c *Client) Embed(ctx context.Context, scene string, texts []string) ([][]f
 	return vecs, nil
 }
 
+type ModerationResult struct {
+	Flagged        bool               `json:"flagged"`
+	Categories     map[string]bool    `json:"categories"`
+	CategoryScores map[string]float64 `json:"category_scores"`
+}
+
+type Moderation struct {
+	Model   string             `json:"model"`
+	Results []ModerationResult `json:"results"`
+}
+
+func (c *Client) Moderate(ctx context.Context, scene, input string) (Moderation, error) {
+	var out Moderation
+	if err := c.postJSON(ctx, "/moderations", map[string]any{"model": scene, "input": input}, &out); err != nil {
+		return Moderation{}, err
+	}
+	if len(out.Results) == 0 {
+		return Moderation{}, &Error{Kind: ErrKindMalformed, Msg: "moderation returned no results"}
+	}
+	return out, nil
+}
+
 type Citation struct {
 	URL   string
 	Title string

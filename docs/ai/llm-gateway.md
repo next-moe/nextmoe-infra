@@ -2,19 +2,19 @@
 
 > 读者：运维 LLM 供应商的人（ren），以及要接入大模型的服务或脚本的作者。
 > 真相源：`internal/platform/llm`（网关核心、管理、种子）、`internal/platform/llm/proxy`（OpenAI 兼容端点）、`cmd/ai`（挂载）。管理面契约 = `docs/ai/admin-openapi.yaml` 里的 `ai-admin-llm` 标签。
-> 状态基线：2026-12-09（agent 改走 `/v1`，不再在进程内跑网关）。
+> 状态基线：2026-12-10（agent 与 ai 审核都改走 `/v1`，网关之外已没有进程内调用方）。
 
 ## 1. 一句话
 
 所有大模型调用都经过 ai 服务里的同一个网关。供应商 key、模型、路由、场景全部存在 `kun_ai` 库里，只有 ren 能在管理端「LLM 网关配置」（`/ai/llm`）里查看和修改。**没有任何服务需要在环境变量里放供应商 key。**
 
 ```
-ai 审核（进程内）─┐
+ai 审核 ─────────┐
 agent ───────────┤                         ┌─► 供应商 A（如 Workers AI）
                  ├─► 网关：场景 → 模型链 → 路由 ─┼─► 供应商 B（如 DeepSeek 官方）
 catalog ─────────┤   （负载均衡 + 故障切换）     └─► 供应商 C（如 OpenAI，审核）
 批处理 CLI ──────┘
-   ↑ 除 ai 审核外，都经 http://ai:9284/v1 + 访问密钥
+   ↑ 全部经 /v1 + 访问密钥（ai 审核走本容器的 http://127.0.0.1:9284/v1）
 ```
 
 ## 2. 概念
@@ -170,6 +170,8 @@ KUN_LLM_GATEWAY_KEY=nmk_…        # 管理端创建的访问密钥
 ```
 
 设置了 `KUN_LLM_GATEWAY_KEY` 时优先走网关；没设置时仍回落到旧的 `KUN_AI_UPSTREAM_BASE_URL` / `_TOKEN` 直连上游，只为了切换期不中断，切换完成后应删除。agent 不回落：它只认网关，没有 `KUN_LLM_GATEWAY_KEY` 就不启动。Go 代码里的调用方可以用 `pkg/llmclient`（对话含流式与工具调用、向量、联网搜索、场景状态）。
+
+ai 审核同样只认网关：它的访问密钥（配置中心 ai 作用域的 `KUN_LLM_GATEWAY_KEY`）要能用 `ai.moderation.llm` 和 `ai.moderation.omni`。没有密钥时两级审核都视为未配置，moderate-text 按原有的降级逻辑放行。`/v1/models` 里每个场景带 `model`（主模型），审核结果在上游没报模型名时用它记渠道。
 
 agent 的访问密钥要能用它的全部场景：`agent.assistant`、`agent.vision`、`agent.title`、`agent.summary`、`agent.memory`、`agent.embed`、`agent.web_search`、`catalog.embed`。`agent.summary`、`agent.memory`、`agent.embed` 只在网关回 `model_not_found` 或 `no_route` 时改用回退场景；密钥不能用某个场景（403）时不回退，直接报错，免得 `agent.embed` 静默换成 `catalog.embed` 的向量。
 

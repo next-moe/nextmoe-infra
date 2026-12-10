@@ -347,6 +347,7 @@ func (g *Gateway) Ready(scene string) (string, bool) {
 type SceneStatus struct {
 	Key   string
 	Kind  string
+	Model string
 	Ready bool
 }
 
@@ -359,7 +360,7 @@ func (g *Gateway) Scenes() []SceneStatus {
 	for key, sc := range s.scenes {
 		st := SceneStatus{Key: key, Ready: len(s.plan(sc, "", g.health, g.stats)) > 0}
 		if m := s.models[sc.ModelID]; m != nil {
-			st.Kind = m.kind()
+			st.Kind, st.Model = m.kind(), m.Key
 		}
 		out = append(out, st)
 	}

@@ -47,6 +47,8 @@ type Call struct {
 	Tools       []Tool
 	ToolChoice  string
 	MaxTokens   int
+	JSON        bool
+	Temperature *float64
 }
 
 type EventKind int
@@ -113,18 +115,24 @@ func (u wireUsage) usage() Usage {
 }
 
 type chatRequest struct {
-	Model         string          `json:"model"`
-	Messages      []wireMessage   `json:"messages"`
-	Tools         []wireTool      `json:"tools,omitempty"`
-	ToolChoice    string          `json:"tool_choice,omitempty"`
-	MaxTokens     int             `json:"max_tokens,omitempty"`
-	User          string          `json:"user,omitempty"`
-	Stream        bool            `json:"stream,omitempty"`
-	StreamOptions map[string]bool `json:"stream_options,omitempty"`
+	Model          string            `json:"model"`
+	Messages       []wireMessage     `json:"messages"`
+	Tools          []wireTool        `json:"tools,omitempty"`
+	ToolChoice     string            `json:"tool_choice,omitempty"`
+	MaxTokens      int               `json:"max_tokens,omitempty"`
+	Temperature    *float64          `json:"temperature,omitempty"`
+	ResponseFormat map[string]string `json:"response_format,omitempty"`
+	User           string            `json:"user,omitempty"`
+	Stream         bool              `json:"stream,omitempty"`
+	StreamOptions  map[string]bool   `json:"stream_options,omitempty"`
 }
 
 func (call Call) request(stream bool) chatRequest {
-	req := chatRequest{Model: call.Scene, ToolChoice: call.ToolChoice, MaxTokens: call.MaxTokens, User: call.AffinityKey, Stream: stream}
+	req := chatRequest{Model: call.Scene, ToolChoice: call.ToolChoice, MaxTokens: call.MaxTokens, Temperature: call.Temperature,
+		User: call.AffinityKey, Stream: stream}
+	if call.JSON {
+		req.ResponseFormat = map[string]string{"type": "json_object"}
+	}
 	if stream {
 		req.StreamOptions = map[string]bool{"include_usage": true}
 	}

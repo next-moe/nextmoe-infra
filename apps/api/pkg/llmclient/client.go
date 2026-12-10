@@ -14,15 +14,23 @@ import (
 	"time"
 )
 
-const sceneRefresh = 30 * time.Second
+const (
+	sceneRefresh = 30 * time.Second
+	sceneRetry   = 2 * time.Second
+)
+
+type sceneState struct {
+	model string
+	ready bool
+}
 
 type Client struct {
 	base string
 	key  string
 	http *http.Client
 
-	mu    sync.RWMutex
-	ready map[string]bool
+	mu     sync.RWMutex
+	scenes map[string]sceneState
 }
 
 func New(baseURL, key string) *Client {
@@ -30,20 +38,30 @@ func New(baseURL, key string) *Client {
 }
 
 func (c *Client) Start(ctx context.Context) {
-	if err := c.refreshScenes(ctx); err != nil {
-		slog.Warn("llm gateway: scene list", "err", err)
+	loaded := c.refreshScenes(ctx) == nil
+	if !loaded {
+		slog.Warn("llm gateway: scene list not read yet, retrying")
 	}
 	go func() {
-		t := time.NewTicker(sceneRefresh)
-		defer t.Stop()
 		for {
+			wait := sceneRefresh
+			if !loaded {
+				wait = sceneRetry
+			}
 			select {
 			case <-ctx.Done():
 				return
-			case <-t.C:
-				if err := c.refreshScenes(ctx); err != nil {
-					slog.Warn("llm gateway: scene list, keeping the previous one", "err", err)
+			case <-time.After(wait):
+			}
+			err := c.refreshScenes(ctx)
+			switch {
+			case err == nil:
+				if !loaded {
+					slog.Info("llm gateway: scene list read")
 				}
+				loaded = true
+			case loaded:
+				slog.Warn("llm gateway: scene list, keeping the previous one", "err", err)
 			}
 		}
 	}()
@@ -52,7 +70,14 @@ func (c *Client) Start(ctx context.Context) {
 func (c *Client) Ready(scene string) bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.ready[scene]
+	return c.scenes[scene].ready
+}
+
+// Model is the scene's primary model, empty until the scene list is read.
+func (c *Client) Model(scene string) string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.scenes[scene].model
 }
 
 func (c *Client) refreshScenes(ctx context.Context) error {
@@ -72,19 +97,20 @@ func (c *Client) refreshScenes(ctx context.Context) error {
 			ID    string `json:"id"`
 			Scene bool   `json:"scene"`
 			Ready bool   `json:"ready"`
+			Model string `json:"model"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
 		return readError(ctx, err)
 	}
-	ready := map[string]bool{}
+	scenes := map[string]sceneState{}
 	for _, m := range list.Data {
-		if m.Scene && m.Ready {
-			ready[m.ID] = true
+		if m.Scene {
+			scenes[m.ID] = sceneState{model: m.Model, ready: m.Ready}
 		}
 	}
 	c.mu.Lock()
-	c.ready = ready
+	c.scenes = scenes
 	c.mu.Unlock()
 	return nil
 }
