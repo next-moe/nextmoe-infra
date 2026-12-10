@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func gateway(t *testing.T, handle func(w http.ResponseWriter, body map[string]json.RawMessage)) (*Client, *[]map[string]json.RawMessage) {
@@ -141,13 +143,86 @@ func TestChatErrorsCarryTheGatewayKind(t *testing.T) {
 func TestReadyFollowsTheSceneList(t *testing.T) {
 	c, _ := gateway(t, func(w http.ResponseWriter, _ map[string]json.RawMessage) {
 		_, _ = w.Write([]byte(`{"object":"list","data":[{"id":"chat-a","object":"model","kind":"chat"},
-			{"id":"agent.web_search","kind":"search","scene":true,"ready":true},{"id":"agent.vision","kind":"chat","scene":true,"ready":false}]}`))
+			{"id":"agent.web_search","kind":"search","scene":true,"ready":true,"model":"grok-search"},
+			{"id":"agent.vision","kind":"chat","scene":true,"ready":false,"model":"vl-a"}]}`))
 	})
 	if err := c.refreshScenes(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if !c.Ready("agent.web_search") || c.Ready("agent.vision") || c.Ready("chat-a") || c.Ready("agent.memory") {
-		t.Fatalf("ready = %v", c.ready)
+		t.Fatalf("scenes = %v", c.scenes)
+	}
+	if c.Model("agent.web_search") != "grok-search" || c.Model("agent.vision") != "vl-a" || c.Model("chat-a") != "" {
+		t.Fatalf("scenes = %v", c.scenes)
+	}
+}
+
+func TestStartKeepsRetryingUntilTheGatewayAnswers(t *testing.T) {
+	var up atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if !up.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"ai.moderation.llm","scene":true,"ready":true}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := New(srv.URL+"/v1", "nmk_test")
+	c.Start(t.Context())
+	if c.Ready("ai.moderation.llm") {
+		t.Fatal("ready before the gateway answered")
+	}
+	up.Store(true)
+	deadline := time.Now().Add(3 * sceneRetry)
+	for !c.Ready("ai.moderation.llm") {
+		if time.Now().After(deadline) {
+			t.Fatal("the scene list was not read again soon after the gateway came up")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestJSONModeAndTemperatureReachTheWire(t *testing.T) {
+	c, seen := gateway(t, func(w http.ResponseWriter, _ map[string]json.RawMessage) {
+		_, _ = w.Write([]byte(`{"model":"glm","choices":[{"message":{"content":"{}"},"finish_reason":"stop"}]}`))
+	})
+	zero := 0.0
+	if _, err := c.Chat(context.Background(), Call{Scene: "ai.moderation.llm", JSON: true, Temperature: &zero,
+		Messages: []Message{{Role: RoleUser, Content: "x"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	body := (*seen)[0]
+	if string(body["response_format"]) != `{"type":"json_object"}` || string(body["temperature"]) != "0" {
+		t.Fatalf("body = %s / %s", body["response_format"], body["temperature"])
+	}
+	if _, err := c.Chat(context.Background(), Call{Scene: "s", Messages: []Message{{Role: RoleUser, Content: "x"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := (*seen)[1]["temperature"]; ok {
+		t.Fatal("an unset temperature must stay off the wire")
+	}
+	if _, ok := (*seen)[1]["response_format"]; ok {
+		t.Fatal("JSON mode must stay off the wire unless asked for")
+	}
+}
+
+func TestModerateReadsResults(t *testing.T) {
+	c, seen := gateway(t, func(w http.ResponseWriter, body map[string]json.RawMessage) {
+		if string(body["input"]) == `"empty"` {
+			_, _ = w.Write([]byte(`{"results":[]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"model":"omni-moderation-2024-09-26","results":[{"flagged":true,"categories":{"sexual":true},"category_scores":{"sexual":0.91}}]}`))
+	})
+	got, err := c.Moderate(context.Background(), "ai.moderation.omni", "text")
+	if err != nil || got.Model != "omni-moderation-2024-09-26" || !got.Results[0].Flagged || got.Results[0].CategoryScores["sexual"] != 0.91 {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+	if b := (*seen)[0]; string(b["path"]) != `"/v1/moderations"` || string(b["model"]) != `"ai.moderation.omni"` || string(b["input"]) != `"text"` {
+		t.Fatalf("request = %v", b)
+	}
+	if _, err := c.Moderate(context.Background(), "ai.moderation.omni", "empty"); KindOf(err) != ErrKindMalformed {
+		t.Fatalf("no results = %v", err)
 	}
 }
 

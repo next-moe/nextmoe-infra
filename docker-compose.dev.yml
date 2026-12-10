@@ -552,6 +552,10 @@ services:
       KUN_AI_ESCALATE_THRESHOLD: "0.4"
       KUN_AI_NEGATIVE_SAMPLE_RATE: "0.05"
       KUN_AI_FORCE_ESCALATE: ""
+      # Moderation calls its scenes over the gateway's /v1 with an access key
+      # made at /ai/llm for ai.moderation.llm and ai.moderation.omni.
+      KUN_LLM_GATEWAY_URL: http://127.0.0.1:9284/v1
+      KUN_LLM_GATEWAY_KEY: ${KUN_AI_LLM_GATEWAY_KEY:-}
     depends_on:
       migrate: { condition: service_completed_successfully }     # reads oauth_clients
       migrate-ai: { condition: service_completed_successfully }  # kun_ai schema

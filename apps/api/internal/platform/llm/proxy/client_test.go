@@ -61,6 +61,18 @@ func TestLLMClientSpeaksThisProxy(t *testing.T) {
 	if err != nil || found.Text != "found" {
 		t.Fatalf("web search = %+v, %v", found, err)
 	}
+	mod, err := c.Moderate(ctx, "mod-a", "x")
+	if err != nil || !mod.Results[0].Flagged {
+		t.Fatalf("moderate = %+v, %v", mod, err)
+	}
+	zero := 0.0
+	plain := llmclient.Call{Scene: "chat-a", JSON: true, Temperature: &zero, Messages: []llmclient.Message{{Role: llmclient.RoleUser, Content: "hi"}}}
+	if res, err := c.Chat(ctx, plain, nil); err != nil || res.Text != "hello" || res.Model != "served-x" {
+		t.Fatalf("a JSON-mode call = %+v, %v", res, err)
+	}
+	if c.Model("agent.web_search") != "web-a" {
+		t.Fatalf("scene model = %q", c.Model("agent.web_search"))
+	}
 	vecs, err := c.Embed(ctx, "emb-a", []string{"a"})
 	if err != nil || len(vecs) != 1 || len(vecs[0]) != 2 {
 		t.Fatalf("embed = %v, %v", vecs, err)

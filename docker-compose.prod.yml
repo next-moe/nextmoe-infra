@@ -859,6 +859,10 @@ services:
       # them from Dokploy after that first start.
       # in the config store: KUN_AI_UPSTREAM_BASE_URL, KUN_AI_UPSTREAM_TOKEN, KUN_AI_UPSTREAM_MODEL, KUN_AI_OMNI_TOKEN
       KUN_AI_OMNI_MODEL: omni-moderation-latest
+      # Moderation reaches its two scenes (ai.moderation.llm, ai.moderation.omni)
+      # over the gateway's /v1 like every other caller, with its own access key.
+      KUN_LLM_GATEWAY_URL: http://127.0.0.1:9284/v1
+      # in the config store: KUN_LLM_GATEWAY_KEY
     # Internal only — product/platform backends reach it at http://ai:9284 over
     # dokploy-network.
     expose: ["9284"]

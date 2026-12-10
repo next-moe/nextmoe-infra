@@ -24,6 +24,7 @@ import (
 	siteRepo "api/internal/platform/site/repository"
 	"api/pkg/config"
 	"api/pkg/health"
+	"api/pkg/llmclient"
 	"api/pkg/logger"
 	"api/pkg/oidctoken"
 
@@ -82,20 +83,15 @@ func main() {
 	}
 	gw.Start(permCtx)
 
-	up := upstream.NewClient(gw, llm.SceneModerationLLM)
-	if up.Configured() {
-		slog.Info("ai llm (tier2) configured", "scene", llm.SceneModerationLLM, "model", up.Model())
-	} else {
-		slog.Warn("ai llm (tier2) NOT configured — moderate-text runs Tier1 alone / degraded", "scene", llm.SceneModerationLLM)
+	if cfg.LLM.GatewayKey == "" {
+		slog.Error("ai moderation needs KUN_LLM_GATEWAY_KEY, an access key for the scenes " + upstream.SceneLLM + " and " + upstream.SceneOmni + "; both tiers stay off without it")
 	}
-
-	omni := upstream.NewOmniClient(gw, llm.SceneModerationOmni)
-	if omni.Configured() {
-		slog.Info("ai omni (tier1) configured", "scene", llm.SceneModerationOmni, "model", omni.Model(),
-			"escalate_threshold", keys.AIEscalateThreshold.Get(), "negative_sample_rate", keys.AINegativeSampleRate.Get())
-	} else {
-		slog.Warn("ai omni (tier1) NOT configured — moderate-text runs the Tier2 LLM path only", "scene", llm.SceneModerationOmni)
-	}
+	modGW := llmclient.New(cfg.LLM.GatewayURL, cfg.LLM.GatewayKey)
+	modGW.Start(permCtx)
+	up := upstream.NewClient(modGW, upstream.SceneLLM)
+	omni := upstream.NewOmniClient(modGW, upstream.SceneOmni)
+	slog.Info("ai moderation reaches models through the gateway", "url", cfg.LLM.GatewayURL,
+		"escalate_threshold", keys.AIEscalateThreshold.Get(), "negative_sample_rate", keys.AINegativeSampleRate.Get())
 
 	moderationSvc := service.NewModerationService(aiDB.DB(), omni, up, service.ModerationOptions{})
 	if pairs := keys.AIForceEscalate.Get(); len(pairs) > 0 {

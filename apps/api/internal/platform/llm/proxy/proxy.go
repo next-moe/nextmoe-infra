@@ -114,7 +114,7 @@ func (sv *Server) models(c fiber.Ctx) error {
 	}
 	for _, sc := range sv.GW.Scenes() {
 		if sv.GW.Allows(k, sc.Key) {
-			data = append(data, fiber.Map{"id": sc.Key, "object": "model", "owned_by": "nextmoe", "kind": sc.Kind, "scene": true, "ready": sc.Ready})
+			data = append(data, fiber.Map{"id": sc.Key, "object": "model", "owned_by": "nextmoe", "kind": sc.Kind, "scene": true, "ready": sc.Ready, "model": sc.Model})
 		}
 	}
 	return c.JSON(fiber.Map{"object": "list", "data": data})
