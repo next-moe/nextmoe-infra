@@ -851,8 +851,8 @@ services:
       KUN_AI_HOST: 0.0.0.0
       # The LLM gateway (providers, keys, models, routes, scenes, access keys)
       # lives in kun_ai and is managed by ren in the admin console. KUN_LLM_KEK
-      # (base64 of 32 random bytes) seals the provider keys; the agent project
-      # must carry the same value. Losing it means re-entering every key.
+      # (base64 of 32 random bytes) seals the provider keys. Losing it means
+      # re-entering every key.
       # in the config store: KUN_LLM_KEK
       # Seed only: read once, on the first start with an empty llm_provider, to
       # carry the Workers AI and omni-moderation config into the gateway. Delete

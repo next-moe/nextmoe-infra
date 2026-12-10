@@ -16,12 +16,12 @@ import (
 	"api/internal/platform/agent/service"
 	"api/internal/platform/agent/stream"
 	"api/internal/platform/agent/tools"
-	"api/internal/platform/llm"
 	"api/internal/platform/settings"
 	"api/internal/platform/settings/keys"
 	siteRepo "api/internal/platform/site/repository"
 	"api/pkg/config"
 	"api/pkg/health"
+	"api/pkg/llmclient"
 	"api/pkg/logger"
 	"api/pkg/oidctoken"
 
@@ -47,7 +47,6 @@ func main() {
 	settings.NewDistributor(application.DB.DB(), keys.Live(), nil).Start(ctx)
 
 	agentDB := mustDB("agent", cfg.AgentDatabase)
-	aiDB := mustDB("ai", cfg.AIDatabase)
 	redisCache, err := cache.NewRedisCache(cfg.Redis)
 	if err != nil || !redisCache.Enabled() {
 		slog.Error("agent needs redis for quotas and rate limits", "error", err)
@@ -55,21 +54,11 @@ func main() {
 	}
 	rdb := redisCache.Storage().Conn()
 
-	kek, err := llm.ParseKEK(cfg.LLM.KEK)
-	if err != nil {
-		slog.Error("llm kek", "error", err)
+	if cfg.LLM.GatewayKey == "" {
+		slog.Error("agent needs KUN_LLM_GATEWAY_KEY: an access key of the LLM gateway (admin /ai/llm) that may use the agent.* scenes")
 		os.Exit(1)
 	}
-	if err := llm.SeedDefaults(ctx, aiDB.DB(), kek, llm.BootstrapFromConfig(cfg)); err != nil {
-		slog.Error("llm seed", "error", err)
-		os.Exit(1)
-	}
-	gw := llm.New(aiDB.DB(), kek)
-	gw.SetCoordinator(llm.NewRedisCoord(rdb))
-	if err := gw.Refresh(ctx); err != nil {
-		slog.Error("llm gateway snapshot", "error", err)
-		os.Exit(1)
-	}
+	gw := llmclient.New(cfg.LLM.GatewayURL, cfg.LLM.GatewayKey)
 	gw.Start(ctx)
 
 	ledger := service.NewLedgerClient(cfg.LLM.OAuthBase, cfg.LLM.ClientID, cfg.LLM.ClientSecret)
@@ -105,12 +94,9 @@ func main() {
 		return &tools.CatalogClient{Base: cfg.LLM.CatalogBase, NSFW: keys.AgentCatalogNSFW.ForSite(uint(siteID)), HTTP: catalogHTTP}
 	}
 	public := tools.NewPublicHTTPClient()
-	webReady := func() bool {
-		_, ok := gw.Ready(llm.SceneWebSearch)
-		return ok
-	}
-	webSearch := &tools.WebSearch{Search: func(ctx context.Context, query, instructions string) (llm.SearchResult, error) {
-		return gw.WebSearch(ctx, llm.SceneWebSearch, query, instructions, "agent", 0)
+	webReady := func() bool { return gw.Ready(service.SceneWebSearch) }
+	webSearch := &tools.WebSearch{Search: func(ctx context.Context, query, instructions string) (llmclient.SearchResult, error) {
+		return gw.WebSearch(ctx, service.SceneWebSearch, query, instructions)
 	}, Instructions: keys.AgentPromptWebSearch.Get}
 	readURL := &tools.ReadURL{HTTP: public}
 	siteTools := service.NewSiteTools(agentDB.DB(), &http.Client{Timeout: 30 * time.Second})
@@ -136,7 +122,7 @@ func main() {
 	server := &agentHandler.Server{
 		Store: store, Runner: runner, Broker: broker, Quota: quota,
 		Limits: agentHandler.NewLimiter(rdb), Search: &agentHandler.Searcher{Catalog: catalogFor}, WebSearch: webReady,
-		Vision:    func() bool { _, ok := gw.Ready(llm.SceneVision); return ok },
+		Vision:    func() bool { return gw.Ready(service.SceneVision) },
 		SiteTools: siteTools,
 	}
 	if powVerifier != nil {
@@ -167,7 +153,6 @@ func main() {
 	runner.Wait()
 	_ = redisCache.Close()
 	_ = agentDB.Close()
-	_ = aiDB.Close()
 }
 
 func mustDB(name string, c config.DatabaseConfig) *database.PostgresDB {

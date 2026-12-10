@@ -560,9 +560,9 @@ services:
       <<: *svc-health
     restart: unless-stopped
 
-  # The AI assistant the product repos' backends proxy (/v2/agent/*). It seeds
-  # its first LLM provider from KUN_AI_UPSTREAM_* in the host env; without them
-  # it starts, but every run fails with no route.
+  # The AI assistant the product repos' backends proxy (/v2/agent/*). It reaches
+  # models through the ai service's gateway with KUN_LLM_GATEWAY_KEY, an access
+  # key created in admin /ai/llm; without one it exits at startup.
   agent:
     image: ghcr.io/next-moe/infra-agent:${INFRA_IMAGE_TAG:-latest}
     profiles: ["full"]
@@ -571,14 +571,13 @@ services:
       <<: *dev-env
       KUN_AGENT_HOST: 0.0.0.0
       KUN_AGENT_PORT: "9287"
-      KUN_AI_UPSTREAM_BASE_URL: ${KUN_AI_UPSTREAM_BASE_URL:-}
-      KUN_AI_UPSTREAM_TOKEN: ${KUN_AI_UPSTREAM_TOKEN:-}
+      KUN_LLM_GATEWAY_URL: http://127.0.0.1:9284/v1
+      KUN_LLM_GATEWAY_KEY: ${KUN_LLM_GATEWAY_KEY:-}
       KUN_AGENT_CLIENT_ID: ${KUN_AGENT_CLIENT_ID:-}
       KUN_AGENT_CLIENT_SECRET: ${KUN_AGENT_CLIENT_SECRET:-}
       KUN_AGENT_POW_KEYS: ${KUN_AGENT_POW_KEYS:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
-      migrate-ai: { condition: service_completed_successfully }     # llm_* routing tables
       migrate-agent: { condition: service_completed_successfully }
     healthcheck:
       test: ["CMD", "/app", "healthcheck"]

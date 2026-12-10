@@ -11,24 +11,27 @@
 # credentials and forward the user's access token; browsers never reach it.
 # Contract: docs/agent/README.md and docs/agent/openapi.yaml.
 #
-# It reuses the main stack's postgres, redis, oauth and catalog by their
-# dokploy-network names. The *_HOST overrides exist because a bare name that a
-# second project also claims resolves round-robin across both.
+# It reuses the main stack's postgres, redis, oauth, catalog and the LLM gateway
+# (the ai service's /v1) by their dokploy-network names. The *_HOST overrides
+# exist because a bare name that a second project also claims resolves
+# round-robin across both.
 #
 # Order on the FIRST deploy:
 #   1. `CREATE DATABASE kun_agent` on the main postgres (initdb never reruns).
-#   2. Deploy the main stack first: its migrate-ai job creates the llm_* tables
-#      in kun_ai and the ai service seeds them; providers and keys are then
-#      managed in the admin console. Until then the agent exits and restarts.
+#   2. Deploy the main stack first, then create an access key for the agent in
+#      admin /ai/llm (scenes agent.* and catalog.embed) and store it in the
+#      config store as KUN_LLM_GATEWAY_KEY. Until then the agent exits and
+#      restarts.
 #   3. Create the agent's oauth client (moemoepoint awarder) and store
 #      KUN_AGENT_CLIENT_ID / KUN_AGENT_CLIENT_SECRET in the config store.
 #
 # Set in this project's Dokploy Environment, and nothing else:
 #   POSTGRES_PASSWORD  KUN_CONFIG_KEK                      (same values as the main stack)
 #   KUN_AGENT_INFRA_PG_HOST  KUN_AGENT_INFRA_REDIS_HOST    (only when a bare name resolves into two projects)
+#   KUN_AGENT_LLM_GATEWAY_URL                              (same)
 # In the config store, scope agent (admin /settings/env):
 #   JWT_SECRET                                             (same value as the main stack)
-#   KUN_LLM_KEK                                            (the ai service's value; opens the sealed provider keys)
+#   KUN_LLM_GATEWAY_KEY                                    (the agent's access key to the LLM gateway)
 #   KUN_AGENT_CLIENT_ID  KUN_AGENT_CLIENT_SECRET           (moemoepoint charges; without them users get the daily free units only)
 #   KUN_AGENT_POW_KEYS                                     (anonymous search proof of work)
 name: kun-galgame-infra-agent
@@ -42,7 +45,6 @@ x-agent-env: &agent-env
   KUN_PG_DATABASE: kun_galgame_infra
   KUN_PG_SSLMODE: disable
   KUN_PG_TIMEZONE: Asia/Shanghai
-  KUN_AI_PG_DATABASE: kun_ai
   KUN_AGENT_PG_DATABASE: kun_agent
   # config.Load refuses to start without it, migrate-agent included: the first
   # prod deploy failed "JWT_SECRET is required" when only the agent had it.
@@ -71,7 +73,8 @@ services:
       KUN_OIDC_JWKS_URL: http://infra-oauth:9277/oauth/jwks
       KUN_AGENT_OAUTH_BASE: http://infra-oauth:9277
       KUN_AGENT_CATALOG_BASE: ${KUN_AGENT_CATALOG_BASE:-http://catalog:9281}
-      # in the config store: KUN_AGENT_CLIENT_ID, KUN_AGENT_CLIENT_SECRET, KUN_AGENT_POW_KEYS, KUN_LLM_KEK
+      KUN_LLM_GATEWAY_URL: ${KUN_AGENT_LLM_GATEWAY_URL:-http://ai:9284/v1}
+      # in the config store: KUN_AGENT_CLIENT_ID, KUN_AGENT_CLIENT_SECRET, KUN_AGENT_POW_KEYS, KUN_LLM_GATEWAY_KEY
     expose: ["9287"]
     depends_on:
       migrate-agent: { condition: service_completed_successfully }

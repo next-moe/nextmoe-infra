@@ -68,8 +68,10 @@ was starting a second copy of one that was already up.
 - **Optional services never stop the stack.** artifact (only with
   `KUN_ARTIFACT_S3_*`), ai :9284, agent :9287, telemetry :9286 and
   telemetry-worker run under `pnpm dev`, but one that exits is logged and left
-  down. ai and agent exit at startup when `kun_ai` holds provider keys sealed
-  with a `KUN_LLM_KEK` the box lacks — set the same KEK in `apps/api/.env`.
+  down. ai exits at startup when `kun_ai` holds provider keys sealed with a
+  `KUN_LLM_KEK` the box lacks — set the same KEK in `apps/api/.env`. agent
+  reaches models only through the gateway's `/v1` and exits without
+  `KUN_LLM_GATEWAY_KEY` (an access key from the local admin `/ai/llm`).
   Logs: `apps/api/logs/<service>.log`. agent (the AI assistant) runs in prod
   as its own Dokploy project (`docker-compose.agent.yml`); site contract:
   `docs/agent/`.

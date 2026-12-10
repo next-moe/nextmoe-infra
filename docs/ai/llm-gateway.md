@@ -2,19 +2,19 @@
 
 > 读者：运维 LLM 供应商的人（ren），以及要接入大模型的服务或脚本的作者。
 > 真相源：`internal/platform/llm`（网关核心、管理、种子）、`internal/platform/llm/proxy`（OpenAI 兼容端点）、`cmd/ai`（挂载）。管理面契约 = `docs/ai/admin-openapi.yaml` 里的 `ai-admin-llm` 标签。
-> 状态基线：2026-10-28。
+> 状态基线：2026-12-09（agent 改走 `/v1`，不再在进程内跑网关）。
 
 ## 1. 一句话
 
 所有大模型调用都经过 ai 服务里的同一个网关。供应商 key、模型、路由、场景全部存在 `kun_ai` 库里，只有 ren 能在管理端「LLM 网关配置」（`/ai/llm`）里查看和修改。**没有任何服务需要在环境变量里放供应商 key。**
 
 ```
-agent（进程内）──┐
-ai 审核（进程内）─┤                         ┌─► 供应商 A（如 Workers AI）
+ai 审核（进程内）─┐
+agent ───────────┤                         ┌─► 供应商 A（如 Workers AI）
                  ├─► 网关：场景 → 模型链 → 路由 ─┼─► 供应商 B（如 DeepSeek 官方）
 catalog ─────────┤   （负载均衡 + 故障切换）     └─► 供应商 C（如 OpenAI，审核）
 批处理 CLI ──────┘
-   ↑ 经 http://ai:9284/v1 + 访问密钥
+   ↑ 除 ai 审核外，都经 http://ai:9284/v1 + 访问密钥
 ```
 
 ## 2. 概念
@@ -44,14 +44,14 @@ catalog ─────────┤   （负载均衡 + 故障切换）     �
 5. 请求本身有错（400）、调用方取消不会切换。
    - 上下文超长：跳过同一模型的其他路由，改走场景的「上下文超长回退链」，再继续原来的顺序；
    - 内容过滤：场景配了「内容过滤回退链」就改走它，没配就直接返回；
-6. 路由的 **限流**：`max_in_flight`（并发）和 `rpm`（每分钟请求数）在 ai 和 agent 两个进程之间合计（经 Redis）。到了上限的路由直接跳过，不算失败、不计入 6 次；所有路由都满了时返回 `rate_limit`；
+6. 路由的 **限流**：`max_in_flight`（并发）和 `rpm`（每分钟请求数）在 ai 的各个进程之间合计（经 Redis）。到了上限的路由直接跳过，不算失败、不计入 6 次；所有路由都满了时返回 `rate_limit`；
 7. 单次请求类调用（向量、审核、联网搜索、图片）只有一条路由时，临时性失败会在 0.3–0.8 秒后再试一次。
 
 熔断：
 
 - 同一路由连续 3 次临时性失败后暂停一段时间，从 30 秒起倍增，最长 10 分钟；成功一次就恢复；
 - 上游返回 429 或 503 并带了 `Retry-After`（或 `x-ratelimit-reset-*`）时，一次就冷却它要求的时长，限制在 1 秒到 10 分钟之间；
-- 冷却状态经 Redis 在 ai 和 agent 之间共享，每 2 秒同步一次：一个进程踩到的坑，另一个进程不会再踩一遍。没有 Redis 时只在本进程内生效；
+- 冷却状态经 Redis 在 ai 的各个进程之间共享，每 2 秒同步一次：一个进程踩到的坑，另一个进程不会再踩一遍。没有 Redis 时只在本进程内生效；
 - 鉴权或额度失败按 1 分钟、2 分钟、4 分钟……退避，最长 30 分钟，连续 3 次时记一条 `auth_failing` 事件。**路由不会被自动停用**：Workers AI 曾在过载时返回 401，自动停用会把一阵过载变成需要人工恢复的事故；
 - 所有路由都在熔断中时，挑最快恢复的那条硬试一次，不会直接报「无可用路由」。
 
@@ -104,12 +104,12 @@ catalog ─────────┤   （负载均衡 + 故障切换）     �
   - Cloudflare Workers AI 的 OpenAI 兼容地址没有模型列表，只能手动加路由。
   - 视频、语音合成、语音转写、重排序目前只能在目录里看到，网关还不能调用。
 - **访问密钥**：密钥只在创建时显示一次，库里只存哈希。停用或删除后立刻失效。
-- 所有修改最多 30 秒内对 agent 进程生效（快照每 30 秒刷新）；对 ai 进程是立即生效。
+- 所有修改对处理这次修改的 ai 进程立即生效，其他 ai 进程最多 30 秒内跟上（快照每 30 秒刷新）。agent 每 30 秒读一次 `/v1/models` 的场景状态，联网搜索、看图开关最多 30 秒后跟上。
 
 ### 预算、用量与配置
 
 - **预算**：场景和访问密钥都可以设「每日预算」（美元，按北京时间的自然日计算，0 表示不限）。
-  - 花费以上游报的实际费用为准，没有就按价格计算；每次尝试都会累计，经 Redis 在 ai 和 agent 之间合计。
+  - 花费以上游报的实际费用为准，没有就按价格计算；每次尝试都会累计，经 Redis 在 ai 的各个进程之间合计。
   - 当天用完后，这个场景或这把密钥的调用直接返回 `budget_exceeded`（/v1 上是 429），不会换路由重试。
   - 用到 80% 和 100% 时各记一条 `budget_80` / `budget_100` 事件，每天各一次。
   - 场景和密钥列表都显示今日已花多少。
@@ -127,13 +127,13 @@ catalog ─────────┤   （负载均衡 + 故障切换）     �
 
 供应商 key 用 AES-GCM 加密后存库，主密钥是 `KUN_LLM_KEK`（32 字节随机数的 base64，例如 `head -c 32 /dev/urandom | base64`）。这是唯一必须留在环境变量里的东西：
 
-- ai 服务和 agent 项目必须配置**同一个值**；
+- 只有 ai 服务需要它（主机上的 `llm-config` 读的也是 ai 作用域里的这个值）；
 - 没有它，管理端不能保存 key（状态接口返回 `kek_configured: false`，页面上会提示）；
 - 丢了它，库里所有 key 都解不开，只能逐个重新填写。请和数据库备份分开保管。
 
 ## 6. 第一次启动（种子）
 
-`llm_provider` 表为空时，ai 服务（以及 agent）启动时会把旧的环境变量一次性转成网关配置，key 直接加密入库：
+`llm_provider` 表为空时，ai 服务启动时会把旧的环境变量一次性转成网关配置，key 直接加密入库：
 
 - `KUN_AI_UPSTREAM_BASE_URL` / `_TOKEN` / `_MODEL` → 供应商 `cloudflare`，模型 `deepseek-v4-flash`、`qwen3-30b-a3b`、审核用的对话模型（默认 `glm-5.2`）、`qwen3-embedding-0.6b`，以及场景 `agent.assistant`、`agent.search`、`agent.title`、`ai.moderation.llm`、`catalog.embed`；
 - `KUN_AI_OMNI_BASE_URL` / `_TOKEN` / `_MODEL` → 供应商 `openai`，模型 `omni-moderation-latest`，场景 `ai.moderation.omni`。
@@ -146,17 +146,21 @@ ai 服务对内网提供 `http://ai:9284/v1`（本地 `http://127.0.0.1:9284/v1`
 
 | 端点 | 说明 |
 | --- | --- |
-| `GET /v1/models` | 这个密钥能用的模型 |
+| `GET /v1/models` | 这个密钥能用的模型和场景。场景一项带 `"scene": true`，`ready` 表示此刻有可用路由，`kind` 是主模型的种类 |
 | `POST /v1/chat/completions` | 支持流式（`stream: true`，含 `stream_options.include_usage`）、工具调用、`response_format`、多模态 content 等，未识别的字段原样透传给上游 |
 | `POST /v1/embeddings` | 原样返回上游的结果 |
 | `POST /v1/moderations` | 原样返回上游的结果 |
 | `POST /v1/images/generations` | 图片生成（`image` 种类的模型），原样返回上游的结果。xAI 返回的是**临时** URL，调用方要及时下载转存 |
+| `POST /v1/responses` | 联网搜索（`search` 种类的模型），OpenAI Responses 协议，请求体原样转给上游（如 `tools: [{"type":"web_search"}]`），原样返回上游的结果 |
 
 定时任务要用不同种类的模型时（比如用 grok 生成图片），先在管理端为它建一个场景（如 `cron.cover_image` → `grok-imagine-image`，再配好回退），任务里只写场景 key。换模型、加供应商、限流都在管理端改，不用改任务代码。
 
 - 鉴权：`Authorization: Bearer <访问密钥>`。
 - `model` 可以填场景 key（如 `catalog.embed`，走场景的回退链）、模型 key（如 `deepseek-v4-flash`），或某条路由的上游 id（如 `@cf/qwen/qwen3-embedding-0.6b`，兼容旧配置；只走该模型自己的路由）。
 - 错误用 OpenAI 的格式：`{"error":{"message","type","code"}}`。上游的 4xx 带着原状态码和原文透传，所以依赖上游报错文本的逻辑不受影响，例如 catalog 的 embedding 在 `input too big` 时把批次减半。
+  - `code` 是网关的错误种类：没有这个场景或模型是 `model_not_found`（404），密钥不能用它是 `model_not_allowed`（403），场景没有启用的路由是 `no_route`（503），其余同 §3（`rate_limit`、`budget_exceeded`、`content_filtered`、`timeout`……）。
+  - 流式回答开始之后的失败，会作为一帧 `{"error":{…}}` 出现在 `data: [DONE]` 之前。
+- 请求体上限 32 MiB，够 agent 把看图对话里的图片以 base64 内联。
 
 服务和 CLI 统一读这两个环境变量（`pkg/config.LLMBaseURL()` / `LLMToken()`）：
 
@@ -165,7 +169,9 @@ KUN_LLM_GATEWAY_URL=http://ai:9284/v1
 KUN_LLM_GATEWAY_KEY=nmk_…        # 管理端创建的访问密钥
 ```
 
-设置了 `KUN_LLM_GATEWAY_KEY` 时优先走网关；没设置时仍回落到旧的 `KUN_AI_UPSTREAM_BASE_URL` / `_TOKEN` 直连上游，只为了切换期不中断，切换完成后应删除。
+设置了 `KUN_LLM_GATEWAY_KEY` 时优先走网关；没设置时仍回落到旧的 `KUN_AI_UPSTREAM_BASE_URL` / `_TOKEN` 直连上游，只为了切换期不中断，切换完成后应删除。agent 不回落：它只认网关，没有 `KUN_LLM_GATEWAY_KEY` 就不启动。Go 代码里的调用方可以用 `pkg/llmclient`（对话含流式与工具调用、向量、联网搜索、场景状态）。
+
+agent 的访问密钥要能用它的全部场景：`agent.assistant`、`agent.vision`、`agent.title`、`agent.summary`、`agent.memory`、`agent.embed`、`agent.web_search`、`catalog.embed`。`agent.summary`、`agent.memory`、`agent.embed` 只在网关回 `model_not_found` 或 `no_route` 时改用回退场景；密钥不能用某个场景（403）时不回退，直接报错，免得 `agent.embed` 静默换成 `catalog.embed` 的向量。
 
 ## 8. 场景一览
 
@@ -179,9 +185,9 @@ KUN_LLM_GATEWAY_KEY=nmk_…        # 管理端创建的访问密钥
 | `catalog.embed` | 预留给向量检索 | embedding |
 | `agent.web_search` | AI 助手的联网搜索工具 | search |
 | `agent.vision` | 带图片的助手对话（这一轮的上下文里有用户上传的图片时，代替 `agent.assistant`） | chat，模型要能看图 |
-| `agent.summary` | 长对话的滚动摘要（没有可用路由时用 `agent.assistant`） | chat |
-| `agent.memory` | 对话静止后整理用户的长期记忆，输出 JSON（没有可用路由时用 `agent.assistant`） | chat |
-| `agent.embed` | 过去对话的语义索引和检索（没有可用路由时用 `catalog.embed`）。向量取前 256 维再归一化，换模型后旧向量要清空重建 | embedding |
+| `agent.summary` | 长对话的滚动摘要（场景不存在或没有可用路由时用 `agent.assistant`） | chat |
+| `agent.memory` | 对话静止后整理用户的长期记忆，输出 JSON（场景不存在或没有可用路由时用 `agent.assistant`） | chat |
+| `agent.embed` | 过去对话的语义索引和检索（场景不存在或没有可用路由时用 `catalog.embed`）。向量取前 256 维再归一化，换模型后旧向量要清空重建 | embedding |
 | `catalog.text-safety.title` | text-safety 夜间任务的作品名、发行名判定（grok，回退 claude；kimi、deepseek 判标题偏松，不要放进回退） | chat |
 | `catalog.text-safety.review` | 低置信度标题的复审。必须是与 `.title` 不同的模型，所以不配回退 | chat |
 | `catalog.text-safety.intro` | 作品与角色简介的判定、删句、改写（deepseek，`reasoning=off`，回退 grok） | chat |

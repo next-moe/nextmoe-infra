@@ -26,6 +26,12 @@ func upstream(t *testing.T) *httptest.Server {
 		var body map[string]json.RawMessage
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		switch {
+		case strings.HasSuffix(r.URL.Path, "/chat/completions") && body["tools"] != nil:
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"think\"}}]}\n\n" +
+				"data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"search\",\"arguments\":\"{\\\"q\\\":\"}}]}}]}\n\n" +
+				"data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"1}\"}}]},\"finish_reason\":\"tool_calls\"}],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":1}}\n\n" +
+				"data: [DONE]\n\n"))
 		case strings.HasSuffix(r.URL.Path, "/chat/completions"):
 			if _, ok := body["response_format"]; !ok {
 				w.WriteHeader(http.StatusBadRequest)
@@ -44,6 +50,13 @@ func upstream(t *testing.T) *httptest.Server {
 			_, _ = w.Write([]byte(`{"data":[{"index":0,"embedding":[1,2]}],"usage":{"prompt_tokens":1}}`))
 		case strings.HasSuffix(r.URL.Path, "/moderations"):
 			_, _ = w.Write([]byte(`{"results":[{"flagged":true}]}`))
+		case strings.HasSuffix(r.URL.Path, "/responses"):
+			if string(body["tools"]) != `[{"type":"web_search"}]` || string(body["model"]) != `"grok-x"` {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"the responses body was not passed through"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"output":[{"type":"message","content":[{"type":"output_text","text":"found","annotations":[]}]}]}`))
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -78,18 +91,29 @@ func setup(t *testing.T) (*fiber.App, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ids := map[string]int64{}
 	for _, m := range []struct{ key, kind, upstream string }{
 		{"chat-a", llm.ModelChat, "@cf/chat-a"}, {"emb-a", llm.ModelEmbedding, "@cf/qwen/qwen3-embedding-0.6b"}, {"mod-a", llm.ModelModeration, "omni-x"},
+		{"web-a", llm.ModelSearch, "grok-x"}, {"idle-a", llm.ModelChat, ""},
 	} {
 		mv, err := admin.CreateModel(ctx, llm.ModelInput{Key: str(m.key), Kind: str(m.kind)})
 		if err != nil {
 			t.Fatal(err)
 		}
+		ids[m.key] = mv.ID
+		if m.upstream == "" {
+			continue
+		}
 		if _, err := admin.CreateRoute(ctx, llm.RouteInput{ModelID: i64(mv.ID), ProviderID: i64(p.ID), UpstreamID: str(m.upstream)}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	_, secret, err := admin.CreateAccessKey(ctx, llm.AccessKeyInput{Name: str("catalog"), AllowedModels: &[]string{"chat-a", "emb-a", "mod-a"}})
+	for key, model := range map[string]string{"agent.web_search": "web-a", "agent.vision": "idle-a", "agent.memory": "chat-a"} {
+		if _, err := admin.PutScene(ctx, key, llm.SceneInput{ModelID: ids[model]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, secret, err := admin.CreateAccessKey(ctx, llm.AccessKeyInput{Name: str("catalog"), AllowedModels: &[]string{"chat-a", "emb-a", "mod-a", "agent.web_search", "agent.vision"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,11 +152,46 @@ func TestOpenAICompatibleEndpoints(t *testing.T) {
 	if status, _ := do(t, app, "nmk_wrong", "/v1/chat/completions", `{"model":"chat-a"}`); status != http.StatusUnauthorized {
 		t.Fatalf("wrong key = %d", status)
 	}
-	if status, body := do(t, app, secret, "/v1/models", ""); status != 200 || !strings.Contains(body, `"id":"chat-a"`) || !strings.Contains(body, `"id":"emb-a"`) {
+	status, body := do(t, app, secret, "/v1/models", "")
+	if status != 200 || !strings.Contains(body, `"id":"chat-a"`) || !strings.Contains(body, `"id":"emb-a"`) {
 		t.Fatalf("models = %d %s", status, body)
 	}
+	var list struct {
+		Data []struct {
+			ID    string `json:"id"`
+			Kind  string `json:"kind"`
+			Scene bool   `json:"scene"`
+			Ready bool   `json:"ready"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal([]byte(body), &list)
+	scenes := map[string]bool{}
+	for _, m := range list.Data {
+		if m.Scene {
+			scenes[m.ID] = m.Ready
+		}
+		if m.ID == "agent.web_search" && m.Kind != llm.ModelSearch {
+			t.Fatalf("a scene carries its primary model's kind: %s", body)
+		}
+	}
+	if ready, ok := scenes["agent.web_search"]; !ok || !ready {
+		t.Fatalf("a scene with a route must be listed ready: %s", body)
+	}
+	if ready, ok := scenes["agent.vision"]; !ok || ready {
+		t.Fatalf("a scene without a route must be listed, not ready: %s", body)
+	}
+	if _, ok := scenes["agent.memory"]; !ok {
+		t.Fatalf("a scene whose primary model the key may use is listed: %s", body)
+	}
 
-	status, body := do(t, app, secret, "/v1/chat/completions",
+	if status, body = do(t, app, secret, "/v1/responses", `{"model":"agent.web_search","input":"q","tools":[{"type":"web_search"}]}`); status != 200 || !strings.Contains(body, `"text":"found"`) {
+		t.Fatalf("responses = %d %s", status, body)
+	}
+	if status, _ = do(t, app, secret, "/v1/responses", `{"model":"chat-a","input":"q"}`); status != http.StatusBadRequest {
+		t.Fatalf("responses through a chat model = %d", status)
+	}
+
+	status, body = do(t, app, secret, "/v1/chat/completions",
 		`{"model":"@cf/chat-a","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_object"},"max_tokens":32}`)
 	if status != 200 {
 		t.Fatalf("chat = %d %s", status, body)
