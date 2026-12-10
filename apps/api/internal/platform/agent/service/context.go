@@ -10,8 +10,8 @@ import (
 	"unicode/utf8"
 
 	"api/internal/platform/agent/model"
-	"api/internal/platform/llm"
 	"api/internal/platform/settings/keys"
+	"api/pkg/llmclient"
 )
 
 const (
@@ -144,11 +144,22 @@ func speaker(role string) string {
 	return "用户"
 }
 
-func sceneOr(gw *llm.Gateway, preferred, fallback string) string {
-	if _, ok := gw.Ready(preferred); ok {
-		return preferred
+// A scene that the gateway lacks or cannot route falls back; any other failure
+// does not. Choosing by the cached scene list instead would embed with
+// catalog.embed whenever the agent started before the gateway answered, and
+// write vectors from the wrong model into kun_agent.
+func missingScene(err error) bool {
+	k := llmclient.KindOf(err)
+	return k == llmclient.ErrKindModelNotFound || k == llmclient.ErrKindNoRoute
+}
+
+func chatOr(ctx context.Context, gw *llmclient.Client, call llmclient.Call, fallback string) (llmclient.Result, error) {
+	res, err := gw.Chat(ctx, call, nil)
+	if missingScene(err) {
+		call.Scene = fallback
+		res, err = gw.Chat(ctx, call, nil)
 	}
-	return fallback
+	return res, err
 }
 
 func (r *Runner) compact(t Turn, reply []Part) {
@@ -165,13 +176,13 @@ func (r *Runner) compact(t Turn, reply []Part) {
 	if t.Summary != nil {
 		previous = t.Summary.Content
 	}
-	res, err := r.gw.Stream(ctx, llm.Call{
-		Scene: sceneOr(r.gw, llm.SceneSummary, llm.SceneAssistant), Buffered: true, MaxTokens: 2048, Site: t.SiteName, UserID: t.Run.UserID,
-		Messages: []llm.Message{
-			{Role: llm.RoleSystem, Content: keys.AgentPromptSummary.Get()},
-			{Role: llm.RoleUser, Content: foldInput(previous, fold)},
+	res, err := chatOr(ctx, r.gw, llmclient.Call{
+		Scene: SceneSummary, MaxTokens: 2048,
+		Messages: []llmclient.Message{
+			{Role: llmclient.RoleSystem, Content: keys.AgentPromptSummary.Get()},
+			{Role: llmclient.RoleUser, Content: foldInput(previous, fold)},
 		},
-	}, nil)
+	}, SceneAssistant)
 	content := strings.TrimSpace(stripThink(res.Text))
 	if err != nil || content == "" {
 		slog.Warn("agent: summarize", "conversation", t.Run.ConversationID, "err", err)

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"api/internal/platform/llm"
+	"api/pkg/llmclient"
 )
 
 type tagRef struct {
@@ -65,8 +65,8 @@ func traitVariants(kw string) (queries []string, group string) {
 
 type SearchTags struct{ Client *CatalogClient }
 
-func (t *SearchTags) Spec() llm.Tool {
-	return llm.Tool{
+func (t *SearchTags) Spec() llmclient.Tool {
+	return llmclient.Tool{
 		Name: "search_tags",
 		Description: "Turn what the user describes into catalog tags, the first step of finding works or characters by theme, mood or trait. " +
 			"Pass several short keywords at once (each one tag-sized, e.g. 催泪, 虐心, 猫耳, 妹妹, 校园) and try synonyms when a keyword finds nothing. " +
@@ -262,8 +262,8 @@ var workSorts = map[string]string{"popular": "popularity", "classic": "rating_vn
 
 type BrowseWorks struct{ Client *CatalogClient }
 
-func (t *BrowseWorks) Spec() llm.Tool {
-	return llm.Tool{
+func (t *BrowseWorks) Spec() llmclient.Tool {
+	return llmclient.Tool{
 		Name: "browse_works",
 		Description: "List catalog works carrying ALL the given tag ids (from search_tags), up to 8, with tags, companies, ratings and synopsis, and the total that match. " +
 			"sort=popular for what people play most, classic for the best rated, newest for recent releases. " +
@@ -375,8 +375,8 @@ func (t *BrowseWorks) Run(ctx context.Context, args json.RawMessage) (Output, er
 
 type BrowseCharacters struct{ Client *CatalogClient }
 
-func (t *BrowseCharacters) Spec() llm.Tool {
-	return llm.Tool{
+func (t *BrowseCharacters) Spec() llmclient.Tool {
+	return llmclient.Tool{
 		Name:        "browse_characters",
 		Description: "List catalog characters having the given trait ids (from search_tags with for=characters), up to 8, most popular first unless sort=newest, with the total that match.",
 		Parameters: schema(map[string]any{

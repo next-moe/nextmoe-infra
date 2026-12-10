@@ -9,7 +9,7 @@
 agent 服务（:9287，`kun_agent` 库）是全站共用的 AI 助手：对话、流式回复、资料库检索、联网搜索。站点之间的区别只有看板娘（人设、头像、开场白），对话历史按站点隔离，萌萌点全站统一。
 
 ```
-浏览器 ──► 你站后端（BFF） ──► agent :9287 ──► LLM 网关（kun_ai 路由表，多供应商故障转移）
+浏览器 ──► 你站后端（BFF） ──► agent :9287 ──► LLM 网关（ai 服务的 /v1，多供应商故障转移）
                                    ├──► catalog /v2（混合检索：BM25 + 向量）
                                    ├──► 网关场景 agent.web_search（联网搜索，可选）
                                    └──► oauth（萌萌点扣费）
@@ -217,7 +217,7 @@ Idempotency-Key: 3b8f…（每次点击发送生成一个，重试时复用）
 - `remember` / `forget`：`{"memory":{"op":"add"|"update"|"delete","id":"12","content":"…"}}`，适合显示成「已记住：…」「已忘记：…」，并链到记忆页；
 - `search_conversations` / `read_conversation`：`{"conversations":[{"id":"…","title":"…","updated_at":"…"}]}`，适合显示成可以点开的过去对话。
 
-**网关场景。** 摘要用 `agent.summary`，记忆整理用 `agent.memory`，语义索引用 `agent.embed`。没有配置时，前两个退回 `agent.assistant`，向量退回 `catalog.embed`。
+**网关场景。** 摘要用 `agent.summary`，记忆整理用 `agent.memory`，语义索引用 `agent.embed`。网关里没有这个场景、或它没有可用路由时，前两个退回 `agent.assistant`，向量退回 `catalog.embed`。
 
 ## 4. 萌萌点与次数
 
@@ -340,10 +340,9 @@ agent 只保留格式合格的卡片：
 
 ```bash
 go run ./cmd/migrate agent      # kun_agent（先 pnpm dev:db 建库）
-go run ./cmd/migrate ai         # kun_ai 里的 llm_* 路由表
-go run ./cmd/agent              # :9287
+go run ./cmd/agent              # :9287，模型经本地 ai 服务（:9284）的网关
 ```
 
-模型、供应商和 key 都在 LLM 网关里配置（管理端「LLM 网关配置」，仅 ren，见 `docs/ai/llm-gateway.md`）。本地网关为空时，`apps/api/.env` 里的 `KUN_AI_UPSTREAM_BASE_URL` / `KUN_AI_UPSTREAM_TOKEN` 会在第一次启动时被种成第一个供应商；网关里没有可用路由时，每一轮都会失败。`KUN_LLM_KEK` 要和 ai 服务用同一个值。其余可选：`KUN_AGENT_CLIENT_ID` / `KUN_AGENT_CLIENT_SECRET`（不填只有免费次数）、`KUN_AGENT_POW_KEYS`。联网搜索和看图不靠环境变量，由网关里的 `agent.web_search`、`agent.vision` 场景决定（见 `docs/ai/llm-gateway.md` §8）。
+agent 经 ai 服务的 OpenAI 兼容端点调用模型（`KUN_LLM_GATEWAY_URL`，默认 `http://127.0.0.1:9284/v1`）。在管理端「LLM 网关配置」（仅 ren）新建一把访问密钥，写进 `apps/api/.env` 的 `KUN_LLM_GATEWAY_KEY`，没有它 agent 启动即退出。模型、供应商和 key 的配置见 `docs/ai/llm-gateway.md`；网关里没有可用路由时，每一轮都会失败。其余可选：`KUN_AGENT_CLIENT_ID` / `KUN_AGENT_CLIENT_SECRET`（不填只有免费次数）、`KUN_AGENT_POW_KEYS`。联网搜索和看图不靠环境变量，由网关里的 `agent.web_search`、`agent.vision` 场景决定（见 `docs/ai/llm-gateway.md` §8）。
 
 本地还要在设置中心给你的站点打开 `agent.enabled`。

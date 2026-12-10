@@ -10,8 +10,8 @@ import (
 
 	"api/internal/platform/agent/model"
 	"api/internal/platform/agent/tools"
-	"api/internal/platform/llm"
 	"api/internal/platform/settings/keys"
+	"api/pkg/llmclient"
 )
 
 const (
@@ -22,7 +22,7 @@ const (
 
 type userScope struct {
 	store  *Store
-	gw     *llm.Gateway
+	gw     *llmclient.Client
 	userID int64
 	siteID int64
 	convID int64
@@ -51,8 +51,8 @@ func jsonText(v any) string {
 
 type rememberTool struct{ u *userScope }
 
-func (t *rememberTool) Spec() llm.Tool {
-	return llm.Tool{Name: "remember", Description: "把关于用户的一条长期信息记进记忆，以后的对话都能看到。只在用户明确要求记住、或要求改正某条记忆时使用。content 用一句话写，以「用户」开头；改正已有记忆时 replace_id 填它的编号。",
+func (t *rememberTool) Spec() llmclient.Tool {
+	return llmclient.Tool{Name: "remember", Description: "把关于用户的一条长期信息记进记忆，以后的对话都能看到。只在用户明确要求记住、或要求改正某条记忆时使用。content 用一句话写，以「用户」开头；改正已有记忆时 replace_id 填它的编号。",
 		Parameters: json.RawMessage(`{"type":"object","properties":{"content":{"type":"string","maxLength":200},"replace_id":{"type":"integer","description":"要改写的记忆编号"}},"required":["content"]}`)}
 }
 
@@ -89,8 +89,8 @@ func (t *rememberTool) Run(ctx context.Context, args json.RawMessage) (tools.Out
 
 type forgetTool struct{ u *userScope }
 
-func (t *forgetTool) Spec() llm.Tool {
-	return llm.Tool{Name: "forget", Description: "删除一条记忆。用户要求忘掉某件事、或说某条记忆不对时使用，id 是记忆的编号。",
+func (t *forgetTool) Spec() llmclient.Tool {
+	return llmclient.Tool{Name: "forget", Description: "删除一条记忆。用户要求忘掉某件事、或说某条记忆不对时使用，id 是记忆的编号。",
 		Parameters: json.RawMessage(`{"type":"object","properties":{"id":{"type":"integer"}},"required":["id"]}`)}
 }
 
@@ -123,8 +123,8 @@ func conversationsMeta(hits ...PastHit) map[string]any {
 
 type searchPastTool struct{ u *userScope }
 
-func (t *searchPastTool) Spec() llm.Tool {
-	return llm.Tool{Name: "search_conversations", Description: "搜索用户在本站的过去对话（不含当前对话），按标题、内容和意思匹配。query 写用户想找的话题或关键词，多个关键词用空格分开。返回对话 id、标题、日期、相关片段和 cards_shown（那次对话里助手展示过的作品、角色等条目）。",
+func (t *searchPastTool) Spec() llmclient.Tool {
+	return llmclient.Tool{Name: "search_conversations", Description: "搜索用户在本站的过去对话（不含当前对话），按标题、内容和意思匹配。query 写用户想找的话题或关键词，多个关键词用空格分开。返回对话 id、标题、日期、相关片段和 cards_shown（那次对话里助手展示过的作品、角色等条目）。",
 		Parameters: json.RawMessage(`{"type":"object","properties":{"query":{"type":"string","maxLength":100}},"required":["query"]}`)}
 }
 
@@ -151,8 +151,8 @@ func (t *searchPastTool) Run(ctx context.Context, args json.RawMessage) (tools.O
 
 type readPastTool struct{ u *userScope }
 
-func (t *readPastTool) Spec() llm.Tool {
-	return llm.Tool{Name: "read_conversation", Description: "读取用户的一段过去对话（id 来自 search_conversations 或对话列表）。很长的对话较早部分以摘要给出。",
+func (t *readPastTool) Spec() llmclient.Tool {
+	return llmclient.Tool{Name: "read_conversation", Description: "读取用户的一段过去对话（id 来自 search_conversations 或对话列表）。很长的对话较早部分以摘要给出。",
 		Parameters: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}`)}
 }
 

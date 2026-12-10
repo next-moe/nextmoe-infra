@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"api/internal/platform/llm"
+	"api/pkg/llmclient"
 )
 
 const (
@@ -47,7 +47,7 @@ type BrowseLink struct {
 }
 
 type Tool interface {
-	Spec() llm.Tool
+	Spec() llmclient.Tool
 	Run(ctx context.Context, args json.RawMessage) (Output, error)
 }
 
@@ -72,8 +72,8 @@ func (r *Registry) Add(ts ...Tool) *Registry {
 	return r
 }
 
-func (r *Registry) Specs(skip ...string) []llm.Tool {
-	out := make([]llm.Tool, 0, len(r.order))
+func (r *Registry) Specs(skip ...string) []llmclient.Tool {
+	out := make([]llmclient.Tool, 0, len(r.order))
 	for _, name := range r.order {
 		if !contains(skip, name) {
 			out = append(out, r.tools[name].Spec())

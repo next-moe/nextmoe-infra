@@ -41,7 +41,7 @@ func main() {
 
 	logger.Init(cfg.Server.Env)
 
-	application, err := app.New(cfg, app.Options{Name: "kun-ai"})
+	application, err := app.New(cfg, app.Options{Name: "kun-ai", BodyLimit: 32 << 20})
 	if err != nil {
 		slog.Error("app init", "error", err)
 		os.Exit(1)

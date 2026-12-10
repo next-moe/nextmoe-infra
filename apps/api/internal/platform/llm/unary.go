@@ -47,6 +47,10 @@ func (g *Gateway) GenerateImages(ctx context.Context, r Request) (Response, erro
 	return g.unary(ctx, r, ModelImage, "/images/generations")
 }
 
+func (g *Gateway) Search(ctx context.Context, r Request) (Response, error) {
+	return g.unary(ctx, r, ModelSearch, "/responses")
+}
+
 func (g *Gateway) unary(ctx context.Context, r Request, kind, path string) (Response, error) {
 	s := g.snap.Load()
 	if s == nil {
@@ -338,6 +342,29 @@ func (g *Gateway) Ready(scene string) (string, bool) {
 		key = m.Key
 	}
 	return key, len(s.plan(sc, "", g.health, g.stats)) > 0
+}
+
+type SceneStatus struct {
+	Key   string
+	Kind  string
+	Ready bool
+}
+
+func (g *Gateway) Scenes() []SceneStatus {
+	s := g.snap.Load()
+	if s == nil {
+		return nil
+	}
+	out := make([]SceneStatus, 0, len(s.scenes))
+	for key, sc := range s.scenes {
+		st := SceneStatus{Key: key, Ready: len(s.plan(sc, "", g.health, g.stats)) > 0}
+		if m := s.models[sc.ModelID]; m != nil {
+			st.Kind = m.kind()
+		}
+		out = append(out, st)
+	}
+	slices.SortFunc(out, func(a, b SceneStatus) int { return strings.Compare(a.Key, b.Key) })
+	return out
 }
 
 func (g *Gateway) Models() []Model {

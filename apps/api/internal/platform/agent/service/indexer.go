@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"api/internal/platform/agent/model"
-	"api/internal/platform/llm"
 	"api/internal/platform/settings/keys"
+	"api/pkg/llmclient"
 )
 
 const (
@@ -25,13 +25,13 @@ const (
 
 type Indexer struct {
 	store *Store
-	gw    *llm.Gateway
+	gw    *llmclient.Client
 
 	mu     sync.Mutex
 	failed map[int64]failure
 }
 
-func NewIndexer(store *Store, gw *llm.Gateway) *Indexer {
+func NewIndexer(store *Store, gw *llmclient.Client) *Indexer {
 	return &Indexer{store: store, gw: gw, failed: map[int64]failure{}}
 }
 
@@ -211,13 +211,13 @@ func (x *Indexer) extract(ctx context.Context, c idleConversation, branch []mode
 	if err != nil {
 		return err
 	}
-	res, err := x.gw.Stream(ctx, llm.Call{
-		Scene: sceneOr(x.gw, llm.SceneMemory, llm.SceneAssistant), Buffered: true, MaxTokens: 1024, Site: "agent", UserID: c.UserID,
-		Messages: []llm.Message{
-			{Role: llm.RoleSystem, Content: keys.AgentPromptExtract.Get()},
-			{Role: llm.RoleUser, Content: extractInput(mems, fresh)},
+	res, err := chatOr(ctx, x.gw, llmclient.Call{
+		Scene: SceneMemory, MaxTokens: 1024,
+		Messages: []llmclient.Message{
+			{Role: llmclient.RoleSystem, Content: keys.AgentPromptExtract.Get()},
+			{Role: llmclient.RoleUser, Content: extractInput(mems, fresh)},
 		},
-	}, nil)
+	}, SceneAssistant)
 	if err != nil {
 		return err
 	}

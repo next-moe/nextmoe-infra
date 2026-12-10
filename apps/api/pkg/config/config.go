@@ -122,6 +122,8 @@ type AIServiceConfig struct {
 
 type LLMConfig struct {
 	KEK          string
+	GatewayURL   string
+	GatewayKey   string
 	CatalogBase  string
 	OAuthBase    string
 	ClientID     string
@@ -711,6 +713,8 @@ func LoadService(service string) (*Config, error) {
 	}
 	cfg.LLM = LLMConfig{
 		KEK:          getEnv("KUN_LLM_KEK", ""),
+		GatewayURL:   getEnv("KUN_LLM_GATEWAY_URL", "http://127.0.0.1:9284/v1"),
+		GatewayKey:   getEnv("KUN_LLM_GATEWAY_KEY", ""),
 		CatalogBase:  getEnv("KUN_AGENT_CATALOG_BASE", "http://127.0.0.1:9281"),
 		OAuthBase:    getEnv("KUN_AGENT_OAUTH_BASE", "http://127.0.0.1:9277"),
 		ClientID:     getEnv("KUN_AGENT_CLIENT_ID", ""),

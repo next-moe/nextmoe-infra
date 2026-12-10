@@ -26,6 +26,7 @@ func Mount(app *fiber.App, s *Server) {
 	v1.Post("/embeddings", s.embeddings)
 	v1.Post("/moderations", s.moderations)
 	v1.Post("/images/generations", s.images)
+	v1.Post("/responses", s.responses)
 }
 
 const localKey = "llm_access_key"
@@ -111,6 +112,11 @@ func (sv *Server) models(c fiber.Ctx) error {
 			data = append(data, fiber.Map{"id": m.Key, "object": "model", "owned_by": "nextmoe", "kind": m.Kind})
 		}
 	}
+	for _, sc := range sv.GW.Scenes() {
+		if sv.GW.Allows(k, sc.Key) {
+			data = append(data, fiber.Map{"id": sc.Key, "object": "model", "owned_by": "nextmoe", "kind": sc.Kind, "scene": true, "ready": sc.Ready})
+		}
+	}
 	return c.JSON(fiber.Map{"object": "list", "data": data})
 }
 
@@ -133,6 +139,8 @@ func (sv *Server) embeddings(c fiber.Ctx) error { return sv.unary(c, sv.GW.Embed
 func (sv *Server) moderations(c fiber.Ctx) error { return sv.unary(c, sv.GW.Moderate) }
 
 func (sv *Server) images(c fiber.Ctx) error { return sv.unary(c, sv.GW.GenerateImages) }
+
+func (sv *Server) responses(c fiber.Ctx) error { return sv.unary(c, sv.GW.Search) }
 
 var chatKeys = map[string]bool{"model": true, "messages": true, "stream": true, "stream_options": true, "tools": true,
 	"tool_choice": true, "max_tokens": true, "max_completion_tokens": true, "user": true}

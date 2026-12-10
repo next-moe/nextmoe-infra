@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"api/internal/platform/agent/model"
-	"api/internal/platform/llm"
 	"api/internal/platform/settings/keys"
+	"api/pkg/llmclient"
 )
 
-func buildMessages(t Turn, now time.Time) ([]llm.Message, bool) {
+func buildMessages(t Turn, now time.Time) ([]llmclient.Message, bool) {
 	site := uint(0)
 	if t.Run != nil {
 		site = uint(t.Run.SiteID)
@@ -65,28 +65,28 @@ func buildMessages(t Turn, now time.Time) ([]llm.Message, bool) {
 	if summary != "" {
 		system += "\n\n〔本对话较早部分的摘要，之后的消息保持原文〕\n" + summary + "\n〔摘要结束〕"
 	}
-	msgs := []llm.Message{{Role: llm.RoleSystem, Content: system}}
+	msgs := []llmclient.Message{{Role: llmclient.RoleSystem, Content: system}}
 	vision := false
 	shown := ""
 	for _, h := range history {
 		text, images := h.text, h.images
-		role := llm.RoleUser
+		role := llmclient.RoleUser
 		if h.msg.Role == model.RoleAssistant {
-			role = llm.RoleAssistant
+			role = llmclient.RoleAssistant
 		}
 		// qwen3 copied the card note at the end of its own past reply into a new reply, so the note rides on the next question.
-		if role == llm.RoleUser && shown != "" {
+		if role == llmclient.RoleUser && shown != "" {
 			text = fmt.Sprintf("〔上一条回答下方给用户展示了这些卡片：%s〕\n%s", shown, text)
 		}
 		shown = ""
-		if role == llm.RoleAssistant {
+		if role == llmclient.RoleAssistant {
 			shown = h.cards
 		}
 		if text == "" && len(images) == 0 {
 			continue
 		}
-		msg := llm.Message{Role: role, Content: text}
-		if len(images) > 0 && role == llm.RoleUser {
+		msg := llmclient.Message{Role: role, Content: text}
+		if len(images) > 0 && role == llmclient.RoleUser {
 			vision = true
 			content := []map[string]any{{"type": "text", "text": text}}
 			for _, img := range images {

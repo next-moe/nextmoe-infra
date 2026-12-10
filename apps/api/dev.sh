@@ -17,9 +17,10 @@ NC='\033[0m'
 # Tracked binary PIDs (killed on exit). core_pids is the subset whose exit tears
 # the whole stack down so air rebuilds. artifact, ai, agent and telemetry are
 # deliberately NOT in it: artifact needs B2/S3 (often unconfigured in local dev),
-# and ai/agent exit at startup when kun_ai holds provider keys sealed with a
-# KUN_LLM_KEK this box does not have (2026-11-15: "llm provider cloudflare key:
-# KUN_LLM_KEK is not set"). None of them may stop the rest.
+# ai exits at startup when kun_ai holds provider keys sealed with a KUN_LLM_KEK
+# this box does not have (2026-11-15: "llm provider cloudflare key: KUN_LLM_KEK
+# is not set"), and agent exits without KUN_LLM_GATEWAY_KEY. None of them may
+# stop the rest.
 pids=()
 core_pids=()
 tail_pids=()

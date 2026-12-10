@@ -4,14 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math"
 	"sort"
 	"strings"
 	"time"
 
 	"api/internal/platform/agent/model"
-	"api/internal/platform/llm"
+	"api/pkg/llmclient"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -222,7 +221,7 @@ func fuse(limit int, lists ...[]PastHit) []PastHit {
 	return out
 }
 
-func (s *Store) SearchPast(ctx context.Context, gw *llm.Gateway, userID, siteID, except int64, query string, limit int) ([]PastHit, error) {
+func (s *Store) SearchPast(ctx context.Context, gw *llmclient.Client, userID, siteID, except int64, query string, limit int) ([]PastHit, error) {
 	words, err := s.keywordHits(ctx, userID, siteID, except, queryTerms(query), limit*2)
 	if err != nil {
 		return nil, err
@@ -239,34 +238,18 @@ func (s *Store) SearchPast(ctx context.Context, gw *llm.Gateway, userID, siteID,
 	return hits, s.shownIn(ctx, hits)
 }
 
-func embed(ctx context.Context, gw *llm.Gateway, texts []string) ([][]float32, error) {
-	input, _ := json.Marshal(texts)
-	res, err := gw.Embed(ctx, llm.Request{Scene: sceneOr(gw, llm.SceneAgentEmbed, llm.SceneCatalogEmbed), Site: "agent",
-		Body: map[string]json.RawMessage{"input": input}})
+func embed(ctx context.Context, gw *llmclient.Client, texts []string) ([][]float32, error) {
+	vecs, err := gw.Embed(ctx, SceneEmbed, texts)
+	if missingScene(err) {
+		vecs, err = gw.Embed(ctx, SceneCatalogEmbed, texts)
+	}
 	if err != nil {
 		return nil, err
 	}
-	var body struct {
-		Data []struct {
-			Index     int       `json:"index"`
-			Embedding []float32 `json:"embedding"`
-		} `json:"data"`
+	for i, v := range vecs {
+		vecs[i] = shorten(v, embedDims)
 	}
-	if err := json.Unmarshal(res.Body, &body); err != nil {
-		return nil, err
-	}
-	if len(body.Data) != len(texts) {
-		return nil, fmt.Errorf("agent: %d embeddings for %d texts", len(body.Data), len(texts))
-	}
-	out := make([][]float32, len(texts))
-	for i, d := range body.Data {
-		idx := d.Index
-		if idx < 0 || idx >= len(out) {
-			idx = i
-		}
-		out[idx] = shorten(d.Embedding, embedDims)
-	}
-	return out, nil
+	return vecs, nil
 }
 
 func shorten(v []float32, dims int) []float32 {
