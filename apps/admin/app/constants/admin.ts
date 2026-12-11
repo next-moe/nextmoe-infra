@@ -38,12 +38,6 @@ export const SIDEBAR_MENU: SidebarItem[] = [
   },
   { icon: 'lucide:store', label: '萌萌点商店', to: '/shop', renOnly: true },
   {
-    icon: 'lucide:bot',
-    label: 'LLM 网关配置',
-    to: '/ai/llm',
-    renOnly: true
-  },
-  {
     icon: 'lucide:plug',
     label: 'AI 助手 · 站点工具',
     to: '/ai/agent-tools',

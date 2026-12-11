@@ -55,7 +55,7 @@ func main() {
 	rdb := redisCache.Storage().Conn()
 
 	if cfg.LLM.GatewayKey == "" {
-		slog.Error("agent needs KUN_LLM_GATEWAY_KEY: an access key of the LLM gateway (admin /ai/llm) that may use the agent.* scenes")
+		slog.Error("agent needs KUN_LLM_GATEWAY_KEY: an access key of the LLM gateway that may use the agent.* scenes")
 		os.Exit(1)
 	}
 	gw := llmclient.New(cfg.LLM.GatewayURL, cfg.LLM.GatewayKey)

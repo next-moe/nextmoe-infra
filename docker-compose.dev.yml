@@ -535,26 +535,14 @@ services:
       <<: *dev-env
       KUN_AI_HOST: 0.0.0.0
       KUN_AI_PORT: "9284"
-      # The LLM gateway is configured in the admin console (/ai/llm, ren only);
-      # KUN_LLM_KEK lets it store provider keys. KUN_AI_UPSTREAM_* only seed an
-      # empty gateway on its first start. Without either, moderate-text fails
-      # open and nothing upstream is dialled.
-      KUN_LLM_KEK: ${KUN_LLM_KEK:-}
-      KUN_AI_UPSTREAM_BASE_URL: ${KUN_AI_UPSTREAM_BASE_URL:-}
-      KUN_AI_UPSTREAM_TOKEN: ${KUN_AI_UPSTREAM_TOKEN:-}
-      # Tier1 omni-moderation coarse pass (spec 09). Empty token = Tier1 off: the
-      # dev stack runs the Tier2 LLM path only unless you set KUN_AI_OMNI_TOKEN in
-      # the host env (base URL / model default to OpenAI's public API).
-      KUN_AI_OMNI_BASE_URL: "https://api.openai.com"
-      KUN_AI_OMNI_TOKEN: ${KUN_AI_OMNI_TOKEN:-}
-      KUN_AI_OMNI_MODEL: "omni-moderation-latest"
       # Tier1→Tier2 cascade tuning (explicit defaults; spec 09 ruling 3).
       KUN_AI_ESCALATE_THRESHOLD: "0.4"
       KUN_AI_NEGATIVE_SAMPLE_RATE: "0.05"
       KUN_AI_FORCE_ESCALATE: ""
-      # Moderation calls its scenes over the gateway's /v1 with an access key
-      # made at /ai/llm for ai.moderation.llm and ai.moderation.omni.
-      KUN_LLM_GATEWAY_URL: http://127.0.0.1:9284/v1
+      # Moderation calls its scenes over the LLM gateway's /v1 (run it from
+      # KunMoe/nextmoe-ai-geteway) with an access key for ai.moderation.llm and
+      # ai.moderation.omni. Without one, moderate-text fails open.
+      KUN_LLM_GATEWAY_URL: http://127.0.0.1:9288/v1
       KUN_LLM_GATEWAY_KEY: ${KUN_AI_LLM_GATEWAY_KEY:-}
     depends_on:
       migrate: { condition: service_completed_successfully }     # reads oauth_clients
@@ -565,8 +553,8 @@ services:
     restart: unless-stopped
 
   # The AI assistant the product repos' backends proxy (/v2/agent/*). It reaches
-  # models through the ai service's gateway with KUN_LLM_GATEWAY_KEY, an access
-  # key created in admin /ai/llm; without one it exits at startup.
+  # models through the LLM gateway with KUN_LLM_GATEWAY_KEY, an access key made
+  # in the gateway's console; without one it exits at startup.
   agent:
     image: ghcr.io/next-moe/infra-agent:${INFRA_IMAGE_TAG:-latest}
     profiles: ["full"]
@@ -575,7 +563,7 @@ services:
       <<: *dev-env
       KUN_AGENT_HOST: 0.0.0.0
       KUN_AGENT_PORT: "9287"
-      KUN_LLM_GATEWAY_URL: http://127.0.0.1:9284/v1
+      KUN_LLM_GATEWAY_URL: http://127.0.0.1:9288/v1
       KUN_LLM_GATEWAY_KEY: ${KUN_LLM_GATEWAY_KEY:-}
       KUN_AGENT_CLIENT_ID: ${KUN_AGENT_CLIENT_ID:-}
       KUN_AGENT_CLIENT_SECRET: ${KUN_AGENT_CLIENT_SECRET:-}

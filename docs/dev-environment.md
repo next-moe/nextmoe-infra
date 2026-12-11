@@ -50,15 +50,11 @@ This gives two modes:
   telemetry-worker — and the Nuxt frontends. An optional service that exits
   is logged and left down; it never stops the rest. Ctrl-C stops the hot
   stack; the base keeps running. `pnpm dev:down` stops the base. The LLM
-  gateway lives in the ai service, configured in `kun_ai` (admin console
-  `/ai/llm`, ren only; see `docs/ai/llm-gateway.md`). An empty gateway is
-  seeded once from `KUN_AI_UPSTREAM_BASE_URL` / `KUN_AI_UPSTREAM_TOKEN` in
-  `apps/api/.env`; set `KUN_LLM_KEK` (base64 of 32 random bytes) to store
-  keys sealed instead of read from the environment. Once a key is sealed, ai
-  refuses to start without that same KEK (`llm provider <name> key:
-  KUN_LLM_KEK is not set`). agent calls the gateway's `/v1` like any other
-  caller: create an access key in `/ai/llm` and put it in `apps/api/.env` as
-  `KUN_LLM_GATEWAY_KEY`, or agent exits at startup.
+  gateway is not part of this stack: run it from `KunMoe/nextmoe-ai-geteway`
+  (it listens on `127.0.0.1:9288`), make access keys in its console and put
+  them in `apps/api/.env` — `KUN_LLM_GATEWAY_KEY` for agent, catalog and the
+  CLIs, `KUN_AI_LLM_GATEWAY_KEY` for ai's moderation. Without one, agent exits
+  at startup and moderate-text fails open.
 - **Developing a product repo** (letmoe / forum / moyu / …) → you want the WHOLE
   platform from images, no source build. Use `--profile full`:
   `docker compose -f docker-compose.dev.yml --profile full up -d` (or, from the

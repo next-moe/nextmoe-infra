@@ -68,18 +68,18 @@ was starting a second copy of one that was already up.
 - **Optional services never stop the stack.** artifact (only with
   `KUN_ARTIFACT_S3_*`), ai :9284, agent :9287, telemetry :9286 and
   telemetry-worker run under `pnpm dev`, but one that exits is logged and left
-  down. ai exits at startup when `kun_ai` holds provider keys sealed with a
-  `KUN_LLM_KEK` the box lacks — set the same KEK in `apps/api/.env`. agent
-  reaches models only through the gateway's `/v1` and exits without
-  `KUN_LLM_GATEWAY_KEY` (an access key from the local admin `/ai/llm`).
+  down. agent reaches models only through the LLM gateway's `/v1` and exits
+  without `KUN_LLM_GATEWAY_KEY`.
   Logs: `apps/api/logs/<service>.log`. agent (the AI assistant) runs in prod
   as its own Dokploy project (`docker-compose.agent.yml`); site contract:
   `docs/agent/`.
-- **LLM provider keys live in the gateway, not in env.** Providers, models,
-  routes, scenes and internal access keys are in `kun_ai`, managed by ren at
-  admin `/ai/llm`; services and CLIs reach models through the ai service's
-  OpenAI-compatible `/v1` with `KUN_LLM_GATEWAY_URL` / `KUN_LLM_GATEWAY_KEY`.
-  Only `KUN_LLM_KEK` stays in env. Model: `docs/ai/llm-gateway.md`.
+- **LLM provider keys live in the gateway, not here.** The LLM gateway is its
+  own service and repo (`KunMoe/nextmoe-ai-geteway`, own database and
+  console; prod `http://ai-gateway:9288/v1` on dokploy-network, dev
+  `127.0.0.1:9288`). Services and CLIs reach models through its
+  OpenAI-compatible `/v1` with `KUN_LLM_GATEWAY_URL` / `KUN_LLM_GATEWAY_KEY`,
+  an access key made in its console. Never reintroduce provider keys or
+  routing into infra. Callers: `docs/ai/llm-gateway.md`.
 - **Environment variables and secrets live in the config store** (admin
   `/settings/env`, `docs/deploy/18-config-center.md` §18.9): sealed with
   `KUN_CONFIG_KEK`, read once at startup (env > store > code default). A

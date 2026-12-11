@@ -343,6 +343,6 @@ go run ./cmd/migrate agent      # kun_agent（先 pnpm dev:db 建库）
 go run ./cmd/agent              # :9287，模型经本地 ai 服务（:9284）的网关
 ```
 
-agent 经 ai 服务的 OpenAI 兼容端点调用模型（`KUN_LLM_GATEWAY_URL`，默认 `http://127.0.0.1:9284/v1`）。在管理端「LLM 网关配置」（仅 ren）新建一把访问密钥，写进 `apps/api/.env` 的 `KUN_LLM_GATEWAY_KEY`，没有它 agent 启动即退出。模型、供应商和 key 的配置见 `docs/ai/llm-gateway.md`；网关里没有可用路由时，每一轮都会失败。其余可选：`KUN_AGENT_CLIENT_ID` / `KUN_AGENT_CLIENT_SECRET`（不填只有免费次数）、`KUN_AGENT_POW_KEYS`。联网搜索和看图不靠环境变量，由网关里的 `agent.web_search`、`agent.vision` 场景决定（见 `docs/ai/llm-gateway.md` §8）。
+agent 经 LLM 网关（独立服务 `KunMoe/nextmoe-ai-geteway`）的 OpenAI 兼容端点调用模型（`KUN_LLM_GATEWAY_URL`，默认 `http://127.0.0.1:9288/v1`）。在网关后台新建一把访问密钥，写进 `apps/api/.env` 的 `KUN_LLM_GATEWAY_KEY`，没有它 agent 启动即退出。模型、供应商和 key 在网关仓库里配置；网关里没有可用路由时，每一轮都会失败。其余可选：`KUN_AGENT_CLIENT_ID` / `KUN_AGENT_CLIENT_SECRET`（不填只有免费次数）、`KUN_AGENT_POW_KEYS`。联网搜索和看图不靠环境变量，由网关里的 `agent.web_search`、`agent.vision` 场景决定（见网关仓库的 `docs/llm-gateway.md`）。
 
 本地还要在设置中心给你的站点打开 `agent.enabled`。
