@@ -22,6 +22,7 @@ func main() {
 	uploadGap := flag.Duration("upload-gap", 0, "min delay between uploads (0 = none)")
 	replace := flag.Bool("replace", false, "replace a work's existing ai_redraw cover instead of skipping it")
 	drop := flag.String("drop", "", "file of work ids whose ai_redraw covers are deleted without a replacement")
+	sfw := flag.Bool("sfw", false, "products are all-ages variants of explicit covers: insert unpinned and graded safe, pin the origin when nothing is pinned")
 	flag.Parse()
 
 	_ = godotenv.Load("apps/api/.env")
@@ -35,7 +36,7 @@ func main() {
 
 	stats, err := aicovers.Run(context.Background(), cfg, aicovers.Opts{
 		DSN: *dsn, Dir: *dir, Apply: *apply, Limit: *limit,
-		ImageBaseURL: *imageBaseURL, UploadGap: *uploadGap, Replace: *replace, DropFile: *drop,
+		ImageBaseURL: *imageBaseURL, UploadGap: *uploadGap, Replace: *replace, DropFile: *drop, SFW: *sfw,
 	})
 	if stats != nil {
 		slog.Info("import-ai-covers summary", "apply", *apply, "result", stats.String())
