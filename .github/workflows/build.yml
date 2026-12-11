@@ -9,7 +9,6 @@
 #   - account / admin / editor                     ← apps/account/** / apps/admin/** / apps/editor/** + root manifests + nuxt.Dockerfile
 #   - tools (infra-tools)                          ← apps/api/** + docker/tools.Dockerfile
 #   - wdtagger (infra-wdtagger)                    ← docker/wdtagger.Dockerfile + docker/wdtagger/**
-#   - cursorllm (infra-cursor-llm)                 ← docker/cursor-llm.Dockerfile + docker/cursor-llm/**
 # A docs-only push therefore builds nothing and costs ~1 min (the `changes` job).
 #
 # `infra-migrate` and `infra-tools` build in LOCKSTEP with the go services (same
@@ -25,7 +24,7 @@
 #
 # Four Dokploy projects deploy from this repo, and each is redeployed when an
 # image it runs was rebuilt or its compose file changed: the main stack
-# (go/account/admin/editor/cursorllm), the developer portal (infra-developer),
+# (go/account/admin/editor), the developer portal (infra-developer),
 # the MCP server (infra-mcp) and the agent (infra-agent).
 #
 # Images publish to ghcr.io/<repo owner>/* (today: next-moe). The first push
@@ -133,10 +132,6 @@ jobs:
               - 'docker/wdtagger.Dockerfile'
               - 'docker/wdtagger/**'
               - '.github/workflows/build.yml'
-            cursorllm:
-              - 'docker/cursor-llm.Dockerfile'
-              - 'docker/cursor-llm/**'
-              - '.github/workflows/build.yml'
             compose_infra:
               - 'docker-compose.prod.yml'
             compose_developer:
@@ -156,7 +151,6 @@ jobs:
           DEV: ${{ steps.filter.outputs.developer }}
           TOOLS: ${{ steps.filter.outputs.tools }}
           WDTAGGER: ${{ steps.filter.outputs.wdtagger }}
-          CURSORLLM: ${{ steps.filter.outputs.cursorllm }}
           COMPOSE_INFRA: ${{ steps.filter.outputs.compose_infra }}
           COMPOSE_DEVELOPER: ${{ steps.filter.outputs.compose_developer }}
           COMPOSE_MCP: ${{ steps.filter.outputs.compose_mcp }}
@@ -183,8 +177,7 @@ jobs:
             {"name":"infra-editor","file":"docker/nuxt.Dockerfile","args":"APP=editor","group":"editor"},
             {"name":"infra-developer","file":"apps/developer/Dockerfile","args":"","group":"developer"},
             {"name":"infra-tools","file":"docker/tools.Dockerfile","args":"","group":"tools"},
-            {"name":"infra-wdtagger","file":"docker/wdtagger.Dockerfile","args":"","group":"wdtagger"},
-            {"name":"infra-cursor-llm","file":"docker/cursor-llm.Dockerfile","args":"","group":"cursorllm"}
+            {"name":"infra-wdtagger","file":"docker/wdtagger.Dockerfile","args":"","group":"wdtagger"}
           ]'
           if [ "$EVENT" = "workflow_dispatch" ]; then
             if [ "$SCOPE" = "tools" ]; then
@@ -193,8 +186,8 @@ jobs:
               sel=$(jq -cn --argjson c "$push_catalog" '$c')
             fi
           else
-            sel=$(jq -cn --argjson c "$push_catalog" --arg go "$GO" --arg account "$ACCOUNT" --arg admin "$ADMIN" --arg editor "$EDITOR" --arg dev "$DEV" --arg tools "$TOOLS" --arg wdtagger "$WDTAGGER" --arg cursorllm "$CURSORLLM" \
-              '([{g:"go",v:$go},{g:"account",v:$account},{g:"admin",v:$admin},{g:"editor",v:$editor},{g:"developer",v:$dev},{g:"tools",v:$tools},{g:"wdtagger",v:$wdtagger},{g:"cursorllm",v:$cursorllm}] | map(select(.v=="true") | .g)) as $grp
+            sel=$(jq -cn --argjson c "$push_catalog" --arg go "$GO" --arg account "$ACCOUNT" --arg admin "$ADMIN" --arg editor "$EDITOR" --arg dev "$DEV" --arg tools "$TOOLS" --arg wdtagger "$WDTAGGER" \
+              '([{g:"go",v:$go},{g:"account",v:$account},{g:"admin",v:$admin},{g:"editor",v:$editor},{g:"developer",v:$dev},{g:"tools",v:$tools},{g:"wdtagger",v:$wdtagger}] | map(select(.v=="true") | .g)) as $grp
                | $c | map(select(.group as $x | $grp | index($x)))')
           fi
           n=$(jq -n --argjson s "$sel" '$s | length')
@@ -202,7 +195,7 @@ jobs:
           # A compose-only push changes what Dokploy runs without rebuilding an
           # image; #540 (2026-11-18) built nothing, so it went live only by hand.
           deploy() { jq -n --argjson s "$sel" --arg compose "${2:-false}" "(\$s | any(.[]; $1)) or \$compose == \"true\""; }
-          echo "deploy_infra=$(deploy '.group == "go" or .group == "account" or .group == "admin" or .group == "editor" or .group == "cursorllm"' "${COMPOSE_INFRA:-}")" >> "$GITHUB_OUTPUT"
+          echo "deploy_infra=$(deploy '.group == "go" or .group == "account" or .group == "admin" or .group == "editor"' "${COMPOSE_INFRA:-}")" >> "$GITHUB_OUTPUT"
           echo "deploy_developer=$(deploy '.group == "developer"' "${COMPOSE_DEVELOPER:-}")" >> "$GITHUB_OUTPUT"
           echo "deploy_mcp=$(deploy '.name == "infra-mcp"' "${COMPOSE_MCP:-}")" >> "$GITHUB_OUTPUT"
           echo "deploy_agent=$(deploy '.name == "infra-agent"' "${COMPOSE_AGENT:-}")" >> "$GITHUB_OUTPUT"
