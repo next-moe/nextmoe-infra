@@ -412,8 +412,12 @@ func moveBack(tx *gorm.DB, table, column string, src, dst int64, rows []string) 
 	if err != nil {
 		return err
 	}
+	payload := "[" + strings.Join(rows, ",") + "]"
 	cols, err := tableColumns(tx, table)
 	if err != nil {
+		return err
+	}
+	if cols, err = recordedColumns(tx, cols, payload); err != nil {
 		return err
 	}
 	set := []string{fmt.Sprintf(`%q = ?`, column)}
@@ -430,7 +434,6 @@ func moveBack(tx *gorm.DB, table, column string, src, dst int64, rows []string) 
 		}
 	}
 	match, matchArgs := keyMatch(pk, column, dst)
-	payload := "[" + strings.Join(rows, ",") + "]"
 	q := fmt.Sprintf(`UPDATE %[1]s t SET %[2]s
 		FROM jsonb_populate_recordset(NULL::%[1]s, ?::jsonb) r
 		WHERE %[3]s AND t.%[4]q = ?`, table, strings.Join(set, ", "), match, column)
@@ -457,8 +460,12 @@ func restoreRecordedState(tx *gorm.DB, table, column string, src int64, rows []s
 	if err != nil {
 		return err
 	}
+	payload := "[" + strings.Join(rows, ",") + "]"
 	cols, err := tableColumns(tx, table)
 	if err != nil {
+		return err
+	}
+	if cols, err = recordedColumns(tx, cols, payload); err != nil {
 		return err
 	}
 	var set []string
@@ -478,7 +485,7 @@ func restoreRecordedState(tx *gorm.DB, table, column string, src int64, rows []s
 	return tx.Exec(fmt.Sprintf(`UPDATE %[1]s t SET %[2]s
 		FROM jsonb_populate_recordset(NULL::%[1]s, ?::jsonb) r
 		WHERE %[3]s AND t.%[4]q = ?`, table, strings.Join(set, ", "), match, column),
-		append(append([]any{"[" + strings.Join(rows, ",") + "]"}, args...), src)...).Error
+		append(append([]any{payload}, args...), src)...).Error
 }
 
 func keyMatch(pk []string, column string, moved int64) (string, []any) {

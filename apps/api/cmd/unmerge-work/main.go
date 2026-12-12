@@ -1,5 +1,11 @@
 // Undo one executed work merge.
 //
+// -undo takes it back under the source's original id through
+// MergeService.UndoMerge. The editor's undo route reaches that only for
+// editor-filed merges inside the undo window, so a pipeline merge older than
+// the window (Corona Blossom Vol.2/3, 2026-12-11) had no way back but this;
+// -window-days widens the window for one run.
+//
 // MergeService.Unmerge has existed since the merge machinery was written and
 // has never had a route or a CLI, so on 2026-09-05 when the queue adjudicator
 // folded two different games called ふたりぐらし into one work — nine days
@@ -19,36 +25,53 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log/slog"
 	"maps"
 	"os"
 	"slices"
+	"strconv"
+	"strings"
 
 	"api/internal/infrastructure/database"
 	"api/internal/platform/catalog/model"
 	"api/internal/platform/catalog/repository"
 	"api/internal/platform/catalog/service"
+	"api/internal/platform/settings"
+	"api/internal/platform/settings/keys"
+	"api/pkg/config"
 	"api/pkg/logger"
 
+	"github.com/joho/godotenv"
 	"gorm.io/gorm"
 )
 
 func main() {
-	dsn := flag.String("dsn", "", "catalog DSN (REQUIRED)")
+	dsn := flag.String("dsn", "", "catalog DSN (default: KUN_CATALOG_PG_* env)")
 	actor := flag.Int64("actor", 0, "acting user id (REQUIRED)")
 	proposalID := flag.Int64("proposal", 0, "executed merge proposal to undo (REQUIRED)")
 	run := flag.Bool("run", false, "write (default: dry-run preview)")
+	undo := flag.Bool("undo", false, "take the merge back under the source's ORIGINAL id (MergeService.UndoMerge) instead of rebuilding it under a new one; needs recorded merge movements")
+	reason := flag.String("reason", "", "undo: reason recorded on the proposal (REQUIRED with -undo)")
+	windowDays := flag.Int("window-days", 0, "undo: widen catalog.merge_undo_window_days for this run (0 = the setting's default)")
 	flag.Parse()
 
-	logger.Init("development")
-	if *dsn == "" || *actor == 0 || *proposalID == 0 {
-		fmt.Fprintln(os.Stderr, "usage: unmerge-work --dsn <dsn> -actor <uid> -proposal <id> [-run]")
+	if *actor == 0 || *proposalID == 0 || (*undo && strings.TrimSpace(*reason) == "") {
+		fmt.Fprintln(os.Stderr, "usage: unmerge-work [--dsn <dsn>] -actor <uid> -proposal <id> [-undo -reason <text> [-window-days N]] [-run]")
 		os.Exit(2)
 	}
+	if *windowDays > 0 {
+		name := keys.CatalogMergeUndoWindowDays.Name()
+		settings.Resolve(keys.Live(), map[string]json.RawMessage{name: json.RawMessage(strconv.Itoa(*windowDays))}, nil)
+		if got := keys.CatalogMergeUndoWindowDays.Get(); got != int64(*windowDays) {
+			fmt.Fprintf(os.Stderr, "-window-days %d rejected by %s (now %d)\n", *windowDays, name, got)
+			os.Exit(2)
+		}
+	}
 
-	db, err := database.OpenJob(*dsn)
+	db, err := openDB(*dsn)
 	if err != nil {
 		slog.Error("connect", "err", err)
 		os.Exit(1)
@@ -71,12 +94,27 @@ func main() {
 		os.Exit(1)
 	}
 	if !*run {
-		fmt.Printf("DRY-RUN (pass -run) proposal %d: would rebuild work %d from its merged_source snapshot\n",
-			p.ID, p.SourceEntityID)
+		if *undo {
+			fmt.Printf("DRY-RUN (pass -run) proposal %d: would undo the merge and revive work %d under its own id\n",
+				p.ID, p.SourceEntityID)
+		} else {
+			fmt.Printf("DRY-RUN (pass -run) proposal %d: would rebuild work %d from its merged_source snapshot\n",
+				p.ID, p.SourceEntityID)
+		}
 		return
 	}
 
 	merge := service.NewMergeService(db, resolve)
+	if *undo {
+		rep, err := merge.UndoMerge(ctx, p.ID, *actor, *reason)
+		if err != nil {
+			slog.Error("undo", "proposal", p.ID, "err", err)
+			os.Exit(1)
+		}
+		out, _ := json.MarshalIndent(rep, "", "  ")
+		fmt.Printf("APPLIED undo of proposal %d: work %d is live again under its own id\n%s\n", p.ID, p.SourceEntityID, out)
+		return
+	}
 	res, err := merge.Unmerge(ctx, p.ID, actor)
 	if err != nil {
 		slog.Error("unmerge", "proposal", p.ID, "err", err)
@@ -86,6 +124,24 @@ func main() {
 	fmt.Printf("APPLIED proposal %d: work %d rebuilt as %d with its titles and archived rows; refs, releases, "+
 		"credits, tags, covers and characters the merge moved are still on %d and need a separate pass\n",
 		p.ID, p.SourceEntityID, res.NewID, survivor)
+}
+
+func openDB(dsn string) (*gorm.DB, error) {
+	if dsn != "" {
+		logger.Init("development")
+		return database.OpenJob(dsn)
+	}
+	_ = godotenv.Load("apps/api/.env")
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, err
+	}
+	logger.Init(cfg.Server.Env)
+	catalogDB, err := database.NewPostgresDB(cfg.CatalogDatabase)
+	if err != nil {
+		return nil, err
+	}
+	return catalogDB.DB(), nil
 }
 
 func printRestore(a service.ArchiveRestore) {
