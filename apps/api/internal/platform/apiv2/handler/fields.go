@@ -26,7 +26,7 @@ func fieldsProjection(declared map[string]bool) fiber.Handler {
 		if strings.TrimSpace(raw) == "" {
 			return err
 		}
-		if c.Method() != fiber.MethodGet && c.Method() != fiber.MethodHead {
+		if c.Method() != fiber.MethodGet && c.Method() != fiber.MethodHead && c.Method() != fiber.MethodPost {
 			return err
 		}
 		if c.Response().StatusCode() != fiber.StatusOK {

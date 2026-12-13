@@ -72,7 +72,9 @@ func collectionErrors(extra ...int) []int {
 	return append(out, extra...)
 }
 
-type listWorksInput struct {
+// Exported because searchWorksInput embeds it: huma skips the query
+// parameters of an unexported embedded struct.
+type ListWorksInput struct {
 	Cursor         string `query:"cursor" maxLength:"512" doc:"Opaque keyset cursor from a prior next_cursor. Must start with cur_."`
 	Limit          string `query:"limit" maxLength:"8" doc:"Page size 1-100, default 20. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped."`
 	View           string `query:"view" maxLength:"16" doc:"basic (default) or full. Closed vocabulary."`
@@ -138,6 +140,7 @@ func registerCollections(api huma.API, works WorksFunc, cat *Catalog) {
 		Errors:             collectionErrors(http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable),
 		SkipValidateParams: true,
 	}, listWorks(works, cat))
+	registerWorksSearch(api, cat)
 }
 
 type WorksFunc func(ctx context.Context, q collect.Query) (repr.List[repr.Work], error)
@@ -205,31 +208,14 @@ func listProblemTypes(ctx context.Context, in *CollectionInput) (*listProblemsOu
 	return &listProblemsOutput{Body: page}, nil
 }
 
-func listWorks(src WorksFunc, cat *Catalog) func(context.Context, *listWorksInput) (*listWorksOutput, error) {
-	return func(ctx context.Context, in *listWorksInput) (*listWorksOutput, error) {
+func listWorks(src WorksFunc, cat *Catalog) func(context.Context, *ListWorksInput) (*listWorksOutput, error) {
+	return func(ctx context.Context, in *ListWorksInput) (*listWorksOutput, error) {
 		if in == nil {
-			in = &listWorksInput{}
+			in = &ListWorksInput{}
 		}
-		raw := rawFrom(&CollectionInput{
-			Cursor: in.Cursor, Limit: in.Limit, View: in.View, Include: in.Include,
-			Fields: in.Fields, IDs: in.IDs, Refs: in.Refs, IncludeTotal: in.IncludeTotal,
-			Facets: in.Facets, Sort: in.Sort, NSFW: in.NSFW,
-		})
-		raw.Page = in.Page
-		q, err := collect.Parse(raw, collect.WorkListSpec())
-		if err != nil {
-			return nil, withIdent(ctx, err)
-		}
-		modSite, merr := cat.moderationClaimStateSite(ctx, in.ClaimState)
-		if merr != nil {
-			return nil, withIdent(ctx, merr)
-		}
-		filt, ferr := parseWorksFilter(in, modSite != "")
-		if ferr != nil {
-			return nil, withIdent(ctx, ferr)
-		}
-		if serr := fenceModerationSite(filt, modSite); serr != nil {
-			return nil, withIdent(ctx, serr)
+		q, filt, perr := cat.parseWorksRequest(ctx, in)
+		if perr != nil {
+			return nil, withIdent(ctx, perr)
 		}
 		if cat != nil && cat.Public != nil {
 			page, lerr := cat.ListWorksFiltered(ctx, q, filt)
@@ -248,6 +234,31 @@ func listWorks(src WorksFunc, cat *Catalog) func(context.Context, *listWorksInpu
 		}
 		return &listWorksOutput{Body: repr.ListWork{List: page}}, nil
 	}
+}
+
+func (c *Catalog) parseWorksRequest(ctx context.Context, in *ListWorksInput) (collect.Query, worksFilter, *problem.Problem) {
+	raw := rawFrom(&CollectionInput{
+		Cursor: in.Cursor, Limit: in.Limit, View: in.View, Include: in.Include,
+		Fields: in.Fields, IDs: in.IDs, Refs: in.Refs, IncludeTotal: in.IncludeTotal,
+		Facets: in.Facets, Sort: in.Sort, NSFW: in.NSFW,
+	})
+	raw.Page = in.Page
+	q, err := collect.Parse(raw, collect.WorkListSpec())
+	if err != nil {
+		return collect.Query{}, worksFilter{}, err
+	}
+	modSite, err := c.moderationClaimStateSite(ctx, in.ClaimState)
+	if err != nil {
+		return collect.Query{}, worksFilter{}, err
+	}
+	filt, err := parseWorksFilter(in, modSite != "")
+	if err != nil {
+		return collect.Query{}, worksFilter{}, err
+	}
+	if err := fenceModerationSite(filt, modSite); err != nil {
+		return collect.Query{}, worksFilter{}, err
+	}
+	return q, filt, nil
 }
 
 func rawFrom(in *CollectionInput) collect.Raw {

@@ -15473,6 +15473,96 @@ components:
         - title_kind
         - is_machine
       type: object
+    WorksFilterNode:
+      additionalProperties: true
+      properties:
+        and:
+          description: Matches a work every child matches.
+          items:
+            $ref: "#/components/schemas/WorksFilterNode"
+          maxItems: 100
+          minItems: 1
+          type: array
+        company_id:
+          description: "Catalog company id, exactly: company_rollup has no equivalent here."
+          maxLength: 20
+          pattern: ^[0-9]+$
+          type: string
+        engine_id:
+          description: Catalog engine id.
+          maxLength: 20
+          pattern: ^[0-9]+$
+          type: string
+        not:
+          $ref: "#/components/schemas/WorksFilterNode"
+          description: Matches a work the child does not match.
+        olang:
+          description: Original language, an exact BCP-47 tag such as ja or zh-Hans. Open vocabulary; unknown values match nothing.
+          format: bcp47
+          maxLength: 32
+          type: string
+        or:
+          description: Matches a work at least one child matches.
+          items:
+            $ref: "#/components/schemas/WorksFilterNode"
+          maxItems: 100
+          minItems: 1
+          type: array
+        platform:
+          description: Platform token, as the platform parameter. Open vocabulary; unknown values match nothing.
+          maxLength: 16
+          pattern: ^[a-z0-9]+$
+          type: string
+        playtime_max:
+          description: Minutes, inclusive. A work with no recorded playtime never matches.
+          format: int64
+          minimum: 0
+          type: integer
+        playtime_min:
+          description: Minutes, inclusive. A work with no recorded playtime never matches.
+          format: int64
+          minimum: 0
+          type: integer
+        released_after:
+          description: YYYY-MM-DD inclusive, on each work's release_date. A work with no release date never matches.
+          format: date
+          maxLength: 10
+          type: string
+        released_before:
+          description: YYYY-MM-DD inclusive, on each work's release_date. A work with no release date never matches.
+          format: date
+          maxLength: 10
+          type: string
+        series_id:
+          description: Catalog series id.
+          maxLength: 20
+          pattern: ^[0-9]+$
+          type: string
+        tag_id:
+          description: Canonical tag id. Matches a work carrying the tag, from any source and at any spoiler level.
+          maxLength: 20
+          pattern: ^[0-9]+$
+          type: string
+        tag_tree:
+          description: Canonical tag id. As tag_id, and also matches a work carrying any tag below it in the tag hierarchy (Tag.descendant_count counts them).
+          maxLength: 20
+          pattern: ^[0-9]+$
+          type: string
+      type: object
+    WorksSearchBody:
+      additionalProperties: true
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/WorksSearchBody.json
+          format: uri
+          readOnly: true
+          type: string
+        filter:
+          $ref: "#/components/schemas/WorksFilterNode"
+          description: The boolean filter. Absent matches every work the query parameters match.
+      type: object
   securitySchemes:
     applicationKey:
       description: An application key (nmk_...) minted in the developer portal. Required scopes are named in each operation's description; a key without them answers 403 SCOPE_REQUIRED.
@@ -15485,7 +15575,7 @@ components:
 info:
   description: "NextMoe public API v2. Public since 2026-08-25: any application mints its own nmk_ key in the developer portal, no approval required. The /v2/catalog read surface also answers with no credential at all; such calls share one rate limit and daily quota per IPv4 address or IPv6 /64, well below a key's. The shape evolves additively; a breaking change to this document fails CI."
   title: NextMoe Public API v2
-  version: 2.93.0
+  version: 2.94.0
   x-stability: stable
 openapi: 3.1.0
 paths:
@@ -21664,6 +21754,338 @@ paths:
         - userToken: []
         - {}
       summary: List catalog works
+      tags:
+        - catalog
+  /v2/catalog/works/search:
+    post:
+      description: "The works collection with an AND/OR/NOT filter in the body. filter is a tree: every node is an object with exactly one key, either and, or (arrays of nodes), not (one node), or a leaf: tag_id, tag_tree, company_id, series_id, engine_id, platform, olang, released_after, released_before, playtime_min, playtime_max. A range is two sibling leaves under and. The tree is ANDed with every query parameter, which mean what they mean on GET /v2/catalog/works, and with the same nsfw and ban gates, so a filter only narrows what that GET would answer. At most 5 levels and 100 leaves; a node that breaks a rule is 422 VALIDATION_FAILED with a JSON pointer to it. This operation always reads the search index: sort defaults to relevance with q= and to popularity without it. next_cursor carries only the page number, so send the same body with it, or use page=. ids=, refs=, owner_uid= and site= are refused. Anonymous calls are allowed and limited per IP address, as on GET /v2/catalog/works. include= takes titles, refs, intros, covers, companies, ratings, tags, credits, playtimes. view=full is titles, refs, intros, covers, companies, ratings, tags; credits, playtimes come only when include= names them."
+      operationId: searchCatalogWorks
+      parameters:
+        - description: Opaque keyset cursor from a prior next_cursor. Must start with cur_.
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque keyset cursor from a prior next_cursor. Must start with cur_.
+            maxLength: 512
+            type: string
+        - description: Page size 1-100, default 20. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped.
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: Page size 1-100, default 20. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped.
+            maxLength: 8
+            type: string
+        - description: basic (default) or full. Closed vocabulary.
+          explode: false
+          in: query
+          name: view
+          schema:
+            description: basic (default) or full. Closed vocabulary.
+            maxLength: 16
+            type: string
+        - description: Comma-separated blocks. Unknown token is 400 UNKNOWN_INCLUDE.
+          explode: false
+          in: query
+          name: include
+          schema:
+            description: Comma-separated blocks. Unknown token is 400 UNKNOWN_INCLUDE.
+            maxLength: 1024
+            type: string
+        - description: Comma-separated top-level keys after view/include. Unknown token is 400 UNKNOWN_FIELD. object and id are always kept.
+          explode: false
+          in: query
+          name: fields
+          schema:
+            description: Comma-separated top-level keys after view/include. Unknown token is 400 UNKNOWN_FIELD. object and id are always kept.
+            maxLength: 1024
+            type: string
+        - description: "Comma-separated ids, max 100. Batch lane: no pagination."
+          explode: false
+          in: query
+          name: ids
+          schema:
+            description: "Comma-separated ids, max 100. Batch lane: no pagination."
+            maxLength: 4096
+            type: string
+        - description: "Comma-separated source:external_id, max 100. Batch lane: no pagination."
+          explode: false
+          in: query
+          name: refs
+          schema:
+            description: "Comma-separated source:external_id, max 100. Batch lane: no pagination."
+            maxLength: 4096
+            type: string
+        - description: true to include total. Only true or false.
+          explode: false
+          in: query
+          name: include_total
+          schema:
+            description: true to include total. Only true or false.
+            maxLength: 8
+            type: string
+        - description: Comma-separated facet names. Unknown token is 400 UNKNOWN_FACET.
+          explode: false
+          in: query
+          name: facets
+          schema:
+            description: Comma-separated facet names. Unknown token is 400 UNKNOWN_FACET.
+            maxLength: 512
+            type: string
+        - description: Closed per-collection sort key.
+          explode: false
+          in: query
+          name: sort
+          schema:
+            description: Closed per-collection sort key.
+            maxLength: 32
+            type: string
+        - description: true includes r18. false or absent hides r18. Only true or false.
+          explode: false
+          in: query
+          name: nsfw
+          schema:
+            description: true includes r18. false or absent hides r18. Only true or false.
+            maxLength: 8
+            type: string
+        - description: Work title search. Switches this collection to the search index; sort defaults to relevance. Must not be used as a discriminant.
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Work title search. Switches this collection to the search index; sort defaults to relevance. Must not be used as a discriminant.
+            maxLength: 512
+            type: string
+        - description: "Closed: all_ages, sensitive, r18. r18 requires nsfw=true."
+          explode: false
+          in: query
+          name: content_rating
+          schema:
+            description: "Closed: all_ages, sensitive, r18. r18 requires nsfw=true."
+            maxLength: 16
+            type: string
+        - description: true or false. Absent = no gate.
+          explode: false
+          in: query
+          name: claimed
+          schema:
+            description: true or false. Absent = no gate.
+            maxLength: 8
+            type: string
+        - description: "Comma-separated closed states: none, live, draft. pending, declined and hidden are the per-site moderation queue: they need a key holding claim_events:read and a site= naming the caller's own site, and are otherwise not in the vocabulary."
+          explode: false
+          in: query
+          name: claim_state
+          schema:
+            description: "Comma-separated closed states: none, live, draft. pending, declined and hidden are the per-site moderation queue: they need a key holding claim_events:read and a site= naming the caller's own site, and are otherwise not in the vocabulary."
+            maxLength: 128
+            type: string
+        - description: "Comma-separated closed editorial axis: sfw, nsfw."
+          explode: false
+          in: query
+          name: content_limit
+          schema:
+            description: "Comma-separated closed editorial axis: sfw, nsfw."
+            maxLength: 32
+            type: string
+        - description: Claiming site key. Open vocabulary; unknown values match nothing.
+          explode: false
+          in: query
+          name: site
+          schema:
+            description: Claiming site key. Open vocabulary; unknown values match nothing.
+            maxLength: 64
+            type: string
+        - description: The claiming site's own user id of the claim owner. Requires site=. Live registry filter; cannot be combined with q=, page= or search sorts.
+          explode: false
+          in: query
+          name: owner_uid
+          schema:
+            description: The claiming site's own user id of the claim owner. Requires site=. Live registry filter; cannot be combined with q=, page= or search sorts.
+            maxLength: 20
+            type: string
+        - description: Catalog company id. Live registry filter when q= is absent.
+          explode: false
+          in: query
+          name: company_id
+          schema:
+            description: Catalog company id. Live registry filter when q= is absent.
+            maxLength: 20
+            type: string
+        - description: true expands company_id one hop down imprint/subsidiary. Only true or false.
+          explode: false
+          in: query
+          name: company_rollup
+          schema:
+            description: true expands company_id one hop down imprint/subsidiary. Only true or false.
+            maxLength: 8
+            type: string
+        - description: Comma-separated canonical tag ids, AND, max 10.
+          explode: false
+          in: query
+          name: tag_id
+          schema:
+            description: Comma-separated canonical tag ids, AND, max 10.
+            maxLength: 256
+            type: string
+        - description: "Comma-separated canonical tag ids, max 100. Drops every work that carries any of them, from any source and at any spoiler level. ANDed with the other filters, tag_id included: a tag named in both leaves nothing."
+          explode: false
+          in: query
+          name: exclude_tag_id
+          schema:
+            description: "Comma-separated canonical tag ids, max 100. Drops every work that carries any of them, from any source and at any spoiler level. ANDed with the other filters, tag_id included: a tag named in both leaves nothing."
+            maxLength: 2048
+            type: string
+        - description: Comma-separated canonical tag ids, max 100. As exclude_tag_id, and each id also drops the works carrying any tag below it in the tag hierarchy (Tag.descendant_count counts them).
+          explode: false
+          in: query
+          name: exclude_tag_tree
+          schema:
+            description: Comma-separated canonical tag ids, max 100. As exclude_tag_id, and each id also drops the works carrying any tag below it in the tag hierarchy (Tag.descendant_count counts them).
+            maxLength: 2048
+            type: string
+        - description: Catalog series id.
+          explode: false
+          in: query
+          name: series_id
+          schema:
+            description: Catalog series id.
+            maxLength: 20
+            type: string
+        - description: Catalog engine id.
+          explode: false
+          in: query
+          name: engine_id
+          schema:
+            description: Catalog engine id.
+            maxLength: 20
+            type: string
+        - description: Open vocabulary platform token. Unknown matches nothing.
+          explode: false
+          in: query
+          name: platform
+          schema:
+            description: Open vocabulary platform token. Unknown matches nothing.
+            maxLength: 64
+            type: string
+        - description: YYYY-MM-DD inclusive, on each work's release_date.
+          explode: false
+          in: query
+          name: released_after
+          schema:
+            description: YYYY-MM-DD inclusive, on each work's release_date.
+            maxLength: 10
+            type: string
+        - description: YYYY-MM-DD inclusive, on each work's release_date.
+          explode: false
+          in: query
+          name: released_before
+          schema:
+            description: YYYY-MM-DD inclusive, on each work's release_date.
+            maxLength: 10
+            type: string
+        - description: Comma-separated BCP-47, or all. Open vocabulary; unknown values match nothing. Absent = no language gate.
+          explode: false
+          in: query
+          name: olang
+          schema:
+            description: Comma-separated BCP-47, or all. Open vocabulary; unknown values match nothing. Absent = no language gate.
+            maxLength: 64
+            type: string
+        - description: "lexical (default) ranks q= by title and alias matching. hybrid also matches q= by meaning against each work's titles, tags and intro, so a description such as a half-remembered premise finds the work; it requires q=, ranks at most 100 hits, and cannot be combined with facets= or a sort other than relevance. The list's search_mode reports the mode that actually ranked the page: hybrid falls back to lexical when the semantic side is unavailable."
+          explode: false
+          in: query
+          name: search_mode
+          schema:
+            description: "lexical (default) ranks q= by title and alias matching. hybrid also matches q= by meaning against each work's titles, tags and intro, so a description such as a half-remembered premise finds the work; it requires q=, ranks at most 100 hits, and cannot be combined with facets= or a sort other than relevance. The list's search_mode reports the mode that actually ranked the page: hybrid falls back to lexical when the semantic side is unavailable."
+            enum:
+              - lexical
+              - hybrid
+            maxLength: 16
+            type: string
+            x-vocabulary-closed: true
+        - description: "1-based page number. Selects page mode: the response carries total and total_relation and no next_cursor. page times limit may not exceed 10000; the last reachable page is min(ceil(total/limit), floor(10000/limit)). Cannot be combined with cursor, ids or refs."
+          explode: false
+          in: query
+          name: page
+          schema:
+            description: "1-based page number. Selects page mode: the response carries total and total_relation and no next_cursor. page times limit may not exceed 10000; the last reachable page is min(ceil(total/limit), floor(10000/limit)). Cannot be combined with cursor, ids or refs."
+            maxLength: 8
+            type: string
+        - description: "Makes the request safe to retry. The same key with the same body within 24 hours replays the first response with Idempotency-Replayed: true; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED; a retry while the first request is still running is 409 IDEMPOTENCY_REQUEST_IN_PROGRESS. Scoped to the caller and the path."
+          in: header
+          name: Idempotency-Key
+          schema:
+            description: "Makes the request safe to retry. The same key with the same body within 24 hours replays the first response with Idempotency-Replayed: true; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED; a retry while the first request is still running is 409 IDEMPOTENCY_REQUEST_IN_PROGRESS. Scoped to the caller and the path."
+            maxLength: 255
+            minLength: 1
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorksSearchBody"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListWork"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      security:
+        - applicationKey: []
+        - userToken: []
+        - {}
+      summary: Search catalog works with a boolean filter
       tags:
         - catalog
   /v2/catalog/works/{id}:

@@ -183,7 +183,7 @@ func nameLookups(works WorksFunc, cat *Catalog) map[string]nameLookup {
 	batch := func(ids, nsfw string) CollectionInput { return CollectionInput{IDs: ids, NSFW: nsfw} }
 	return map[string]nameLookup{
 		"work": func(ctx context.Context, ids, nsfw string) (map[string]refLabel, error) {
-			out, err := listWorks(works, cat)(ctx, &listWorksInput{IDs: ids, NSFW: nsfw, Include: "titles"})
+			out, err := listWorks(works, cat)(ctx, &ListWorksInput{IDs: ids, NSFW: nsfw, Include: "titles"})
 			if err != nil {
 				return nil, err
 			}

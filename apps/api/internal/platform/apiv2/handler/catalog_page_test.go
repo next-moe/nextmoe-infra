@@ -137,7 +137,7 @@ func TestListWorksFilteredPageSelectsSearchLane(t *testing.T) {
 
 func TestListWorksFilteredRefusesOwnerUIDOnPage(t *testing.T) {
 	cat := &Catalog{Public: &catsvc.PublicService{}}
-	f, perr := parseWorksFilter(&listWorksInput{OwnerUID: "7", Site: "kungal"}, false)
+	f, perr := parseWorksFilter(&ListWorksInput{OwnerUID: "7", Site: "kungal"}, false)
 	if perr != nil {
 		t.Fatal(perr)
 	}
@@ -229,7 +229,7 @@ func TestPageDeclaredOnPageModeOperations(t *testing.T) {
 		}
 	}
 	sort.Strings(ops)
-	want := []string{"listCatalogCharacters", "listCatalogRankings", "listCatalogWorks", "searchCatalog"}
+	want := []string{"listCatalogCharacters", "listCatalogRankings", "listCatalogWorks", "searchCatalog", "searchCatalogWorks"}
 	if !slices.Equal(ops, want) {
 		t.Fatalf("page ops=%v want %v", ops, want)
 	}

@@ -92046,6 +92046,4136 @@ export const docsModel: DocsModel = {
               "curl": "curl \"https://api.nextmoe.dev/v2/catalog/works\""
             },
             {
+              "id": "searchCatalogWorks",
+              "method": "post",
+              "path": "/v2/catalog/works/search",
+              "summary": "Search catalog works with a boolean filter",
+              "description": "The works collection with an AND/OR/NOT filter in the body. filter is a tree: every node is an object with exactly one key, either and, or (arrays of nodes), not (one node), or a leaf: tag_id, tag_tree, company_id, series_id, engine_id, platform, olang, released_after, released_before, playtime_min, playtime_max. A range is two sibling leaves under and. The tree is ANDed with every query parameter, which mean what they mean on GET /v2/catalog/works, and with the same nsfw and ban gates, so a filter only narrows what that GET would answer. At most 5 levels and 100 leaves; a node that breaks a rule is 422 VALIDATION_FAILED with a JSON pointer to it. This operation always reads the search index: sort defaults to relevance with q= and to popularity without it. next_cursor carries only the page number, so send the same body with it, or use page=. ids=, refs=, owner_uid= and site= are refused. Anonymous calls are allowed and limited per IP address, as on GET /v2/catalog/works. include= takes titles, refs, intros, covers, companies, ratings, tags, credits, playtimes. view=full is titles, refs, intros, covers, companies, ratings, tags; credits, playtimes come only when include= names them.",
+              "scope": "catalog:read",
+              "auth": {
+                "kind": "optional",
+                "curl": "",
+                "display": "可匿名调用",
+                "note": "不带凭据按 IPv4 地址或 IPv6 /64 限流（默认 30 次/分钟、1,000 次/天）；带 nmk_ 应用密钥或带 catalog:read 的用户访问令牌则走各自更高的额度"
+              },
+              "params": [
+                {
+                  "name": "cursor",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Opaque keyset cursor from a prior next_cursor. Must start with cur_."
+                },
+                {
+                  "name": "limit",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Page size 1-100, default 20. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped."
+                },
+                {
+                  "name": "view",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "basic (default) or full. Closed vocabulary."
+                },
+                {
+                  "name": "include",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Comma-separated blocks. Unknown token is 400 UNKNOWN_INCLUDE."
+                },
+                {
+                  "name": "fields",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Comma-separated top-level keys after view/include. Unknown token is 400 UNKNOWN_FIELD. object and id are always kept."
+                },
+                {
+                  "name": "ids",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Comma-separated ids, max 100. Batch lane: no pagination."
+                },
+                {
+                  "name": "refs",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Comma-separated source:external_id, max 100. Batch lane: no pagination."
+                },
+                {
+                  "name": "include_total",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "true to include total. Only true or false."
+                },
+                {
+                  "name": "facets",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Comma-separated facet names. Unknown token is 400 UNKNOWN_FACET."
+                },
+                {
+                  "name": "sort",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Closed per-collection sort key."
+                },
+                {
+                  "name": "nsfw",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "true includes r18. false or absent hides r18. Only true or false."
+                },
+                {
+                  "name": "q",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Work title search. Switches this collection to the search index; sort defaults to relevance. Must not be used as a discriminant."
+                },
+                {
+                  "name": "content_rating",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Closed: all_ages, sensitive, r18. r18 requires nsfw=true."
+                },
+                {
+                  "name": "claimed",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "true or false. Absent = no gate."
+                },
+                {
+                  "name": "claim_state",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Comma-separated closed states: none, live, draft. pending, declined and hidden are the per-site moderation queue: they need a key holding claim_events:read and a site= naming the caller's own site, and are otherwise not in the vocabulary."
+                },
+                {
+                  "name": "content_limit",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Comma-separated closed editorial axis: sfw, nsfw."
+                },
+                {
+                  "name": "site",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Claiming site key. Open vocabulary; unknown values match nothing."
+                },
+                {
+                  "name": "owner_uid",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "The claiming site's own user id of the claim owner. Requires site=. Live registry filter; cannot be combined with q=, page= or search sorts."
+                },
+                {
+                  "name": "company_id",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Catalog company id. Live registry filter when q= is absent."
+                },
+                {
+                  "name": "company_rollup",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "true expands company_id one hop down imprint/subsidiary. Only true or false."
+                },
+                {
+                  "name": "tag_id",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Comma-separated canonical tag ids, AND, max 10."
+                },
+                {
+                  "name": "exclude_tag_id",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Comma-separated canonical tag ids, max 100. Drops every work that carries any of them, from any source and at any spoiler level. ANDed with the other filters, tag_id included: a tag named in both leaves nothing."
+                },
+                {
+                  "name": "exclude_tag_tree",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Comma-separated canonical tag ids, max 100. As exclude_tag_id, and each id also drops the works carrying any tag below it in the tag hierarchy (Tag.descendant_count counts them)."
+                },
+                {
+                  "name": "series_id",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Catalog series id."
+                },
+                {
+                  "name": "engine_id",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Catalog engine id."
+                },
+                {
+                  "name": "platform",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Open vocabulary platform token. Unknown matches nothing."
+                },
+                {
+                  "name": "released_after",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "YYYY-MM-DD inclusive, on each work's release_date."
+                },
+                {
+                  "name": "released_before",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "YYYY-MM-DD inclusive, on each work's release_date."
+                },
+                {
+                  "name": "olang",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Comma-separated BCP-47, or all. Open vocabulary; unknown values match nothing. Absent = no language gate."
+                },
+                {
+                  "name": "search_mode",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "lexical (default) ranks q= by title and alias matching. hybrid also matches q= by meaning against each work's titles, tags and intro, so a description such as a half-remembered premise finds the work; it requires q=, ranks at most 100 hits, and cannot be combined with facets= or a sort other than relevance. The list's search_mode reports the mode that actually ranked the page: hybrid falls back to lexical when the semantic side is unavailable.",
+                  "enum": [
+                    "lexical",
+                    "hybrid"
+                  ]
+                },
+                {
+                  "name": "page",
+                  "in": "query",
+                  "required": false,
+                  "type": "string",
+                  "doc": "1-based page number. Selects page mode: the response carries total and total_relation and no next_cursor. page times limit may not exceed 10000; the last reachable page is min(ceil(total/limit), floor(10000/limit)). Cannot be combined with cursor, ids or refs."
+                },
+                {
+                  "name": "Idempotency-Key",
+                  "in": "header",
+                  "required": false,
+                  "type": "string",
+                  "doc": "Makes the request safe to retry. The same key with the same body within 24 hours replays the first response with Idempotency-Replayed: true; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED; a retry while the first request is still running is 409 IDEMPOTENCY_REQUEST_IN_PROGRESS. Scoped to the caller and the path."
+                }
+              ],
+              "requestBody": {
+                "type": "object",
+                "children": [
+                  {
+                    "name": "filter",
+                    "type": "object",
+                    "children": [
+                      {
+                        "name": "and",
+                        "doc": "Matches a work every child matches.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "WorksFilterNode"
+                        }
+                      },
+                      {
+                        "name": "company_id",
+                        "doc": "Catalog company id, exactly: company_rollup has no equivalent here.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "engine_id",
+                        "doc": "Catalog engine id.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "not",
+                        "type": "WorksFilterNode"
+                      },
+                      {
+                        "name": "olang",
+                        "doc": "Original language, an exact BCP-47 tag such as ja or zh-Hans. Open vocabulary; unknown values match nothing.",
+                        "format": "bcp47",
+                        "type": "string"
+                      },
+                      {
+                        "name": "or",
+                        "doc": "Matches a work at least one child matches.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "WorksFilterNode"
+                        }
+                      },
+                      {
+                        "name": "platform",
+                        "doc": "Platform token, as the platform parameter. Open vocabulary; unknown values match nothing.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "playtime_max",
+                        "doc": "Minutes, inclusive. A work with no recorded playtime never matches.",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "name": "playtime_min",
+                        "doc": "Minutes, inclusive. A work with no recorded playtime never matches.",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "name": "released_after",
+                        "doc": "YYYY-MM-DD inclusive, on each work's release_date. A work with no release date never matches.",
+                        "format": "date",
+                        "type": "string"
+                      },
+                      {
+                        "name": "released_before",
+                        "doc": "YYYY-MM-DD inclusive, on each work's release_date. A work with no release date never matches.",
+                        "format": "date",
+                        "type": "string"
+                      },
+                      {
+                        "name": "series_id",
+                        "doc": "Catalog series id.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "tag_id",
+                        "doc": "Canonical tag id. Matches a work carrying the tag, from any source and at any spoiler level.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "tag_tree",
+                        "doc": "Canonical tag id. As tag_id, and also matches a work carrying any tag below it in the tag hierarchy (Tag.descendant_count counts them).",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "responses": [
+                {
+                  "status": "200",
+                  "description": "OK",
+                  "schema": {
+                    "type": "object",
+                    "children": [
+                      {
+                        "name": "facets",
+                        "doc": "Named facet buckets. Present only when facets= is requested.",
+                        "type": "map",
+                        "itemsOf": {
+                          "nullable": true,
+                          "type": "array",
+                          "itemsOf": {
+                            "type": "object",
+                            "children": [
+                              {
+                                "name": "count",
+                                "required": true,
+                                "doc": "Hits in this bucket after the same filters as items.",
+                                "format": "int64",
+                                "type": "integer"
+                              },
+                              {
+                                "name": "display_name",
+                                "required": true,
+                                "doc": "Must not be used as a discriminant.",
+                                "type": "string"
+                              },
+                              {
+                                "name": "value",
+                                "required": true,
+                                "doc": "Token to pass back to the same filter. Must not be used as a discriminant.",
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "name": "items",
+                        "required": true,
+                        "doc": "Members of this page. Empty array, never null.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "banner",
+                              "required": true,
+                              "type": "object",
+                              "children": [
+                                {
+                                  "name": "hash",
+                                  "required": true,
+                                  "doc": "Image-service content hash.",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "height",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Pixel height. null if unknown.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "origin",
+                                  "required": true,
+                                  "doc": "Which pool the image was elected from. screenshot only ever appears on banner, as the fallback for a work with no landscape cover. censored is a first-party blurred stand-in derived from explicit official art, served on the portrait slot when nothing else may fill it.",
+                                  "enum": [
+                                    "cover",
+                                    "screenshot",
+                                    "censored"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "sexual",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Sexual depiction. null means not assessed.",
+                                  "enum": [
+                                    "safe",
+                                    "suggestive",
+                                    "explicit"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "source",
+                                  "required": true,
+                                  "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "thumbhash",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Thumbhash. null if unknown.",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "url",
+                                  "required": true,
+                                  "doc": "Absolute image URL. Never a bare hash.",
+                                  "format": "uri",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "violence",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Violent depiction. null means not assessed. Currently no catalog row has an assessment; the value is always null.",
+                                  "enum": [
+                                    "tame",
+                                    "violent",
+                                    "brutal"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "width",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Pixel width. null if unknown.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                }
+                              ],
+                              "nullable": true,
+                              "doc": "Selected landscape image. null if none. origin=screenshot marks the fallback for a work with no landscape cover."
+                            },
+                            {
+                              "name": "characters",
+                              "doc": "Present when include=characters. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "display_name",
+                                    "required": true,
+                                    "doc": "Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "figure",
+                                    "required": true,
+                                    "type": "object",
+                                    "children": [
+                                      {
+                                        "name": "hash",
+                                        "required": true,
+                                        "doc": "Image-service content hash.",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "height",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Pixel height. null if unknown.",
+                                        "format": "int64",
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "name": "sexual",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Sexual depiction. null means not assessed.",
+                                        "enum": [
+                                          "safe",
+                                          "suggestive",
+                                          "explicit"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "source",
+                                        "required": true,
+                                        "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "thumbhash",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Thumbhash. null if unknown.",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "url",
+                                        "required": true,
+                                        "doc": "Absolute image URL. Never a bare hash.",
+                                        "format": "uri",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "violence",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Violent depiction. null means not assessed. Currently no catalog row has an assessment; the value is always null.",
+                                        "enum": [
+                                          "tame",
+                                          "violent",
+                                          "brutal"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "width",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Pixel width. null if unknown.",
+                                        "format": "int64",
+                                        "type": "integer"
+                                      }
+                                    ],
+                                    "nullable": true,
+                                    "doc": "Figure image. null if none."
+                                  },
+                                  {
+                                    "name": "id",
+                                    "required": true,
+                                    "doc": "Catalog character id.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "identity",
+                                    "doc": "Opaque roster row identity for a catalog.work.roster.suppressed proposal; echo it back, never rebuild it. Absent when the character is reached only through a voice credit, where roster_role is unknown and spoiler is none. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "image",
+                                    "required": true,
+                                    "type": "object",
+                                    "children": [
+                                      {
+                                        "name": "hash",
+                                        "required": true,
+                                        "doc": "Image-service content hash.",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "height",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Pixel height. null if unknown.",
+                                        "format": "int64",
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "name": "sexual",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Sexual depiction. null means not assessed.",
+                                        "enum": [
+                                          "safe",
+                                          "suggestive",
+                                          "explicit"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "source",
+                                        "required": true,
+                                        "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "thumbhash",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Thumbhash. null if unknown.",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "url",
+                                        "required": true,
+                                        "doc": "Absolute image URL. Never a bare hash.",
+                                        "format": "uri",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "violence",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Violent depiction. null means not assessed. Currently no catalog row has an assessment; the value is always null.",
+                                        "enum": [
+                                          "tame",
+                                          "violent",
+                                          "brutal"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "width",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Pixel width. null if unknown.",
+                                        "format": "int64",
+                                        "type": "integer"
+                                      }
+                                    ],
+                                    "nullable": true,
+                                    "doc": "Character image. null if none."
+                                  },
+                                  {
+                                    "name": "latin",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "null if unrecorded. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "localized",
+                                    "required": true,
+                                    "doc": "BCP-47 keys. Empty object if none. Must not be used as a discriminant.",
+                                    "type": "map",
+                                    "itemsOf": {
+                                      "type": "object",
+                                      "children": [
+                                        {
+                                          "name": "is_machine",
+                                          "required": true,
+                                          "doc": "Whether this value is machine-translated.",
+                                          "type": "boolean"
+                                        },
+                                        {
+                                          "name": "value",
+                                          "required": true,
+                                          "doc": "Must not be used as a discriminant.",
+                                          "type": "string"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "name": "object",
+                                    "required": true,
+                                    "doc": "Type discriminant. Always character.",
+                                    "enum": [
+                                      "character"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "roster_role",
+                                    "required": true,
+                                    "doc": "Appearance strength on this work.",
+                                    "enum": [
+                                      "main",
+                                      "secondary",
+                                      "appears",
+                                      "unknown"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "spoiler",
+                                    "required": true,
+                                    "doc": "Spoiler level of this appearance.",
+                                    "enum": [
+                                      "none",
+                                      "minor",
+                                      "major"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "voices",
+                                    "required": true,
+                                    "doc": "Voice credits on this appearance. Empty array, never null.",
+                                    "type": "array",
+                                    "itemsOf": {
+                                      "type": "object",
+                                      "children": [
+                                        {
+                                          "name": "aliases",
+                                          "doc": "Alternate spellings of THIS credited name, not of the person. Present when include=aliases, detail face only. Empty array if none.",
+                                          "type": "array",
+                                          "itemsOf": {
+                                            "type": "object",
+                                            "children": [
+                                              {
+                                                "name": "alias_kind",
+                                                "required": true,
+                                                "doc": "search_hint is internal and never appears on this type.",
+                                                "enum": [
+                                                  "translation",
+                                                  "spelling_variant"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              {
+                                                "name": "is_machine",
+                                                "required": true,
+                                                "doc": "Whether this name is machine-translated.",
+                                                "type": "boolean"
+                                              },
+                                              {
+                                                "name": "lang",
+                                                "required": true,
+                                                "doc": "BCP-47 language tag.",
+                                                "format": "bcp47",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "name": "value",
+                                                "required": true,
+                                                "doc": "Must not be used as a discriminant.",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "name": "birth_day",
+                                          "doc": "Person-level fact reached through the person link. Present on the detail face; absent when unrecorded or the name has no public person link.",
+                                          "format": "int64",
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "name": "birth_month",
+                                          "doc": "Person-level fact reached through the person link. Present on the detail face; absent when unrecorded or the name has no public person link.",
+                                          "format": "int64",
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "name": "birth_year",
+                                          "doc": "Person-level fact reached through the person link. Present on the detail face; absent when unrecorded or the name has no public person link. The three birth parts are independently fuzzy: a year can exist with no month or day.",
+                                          "format": "int64",
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "name": "display_name",
+                                          "required": true,
+                                          "doc": "Must not be used as a discriminant.",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "gender",
+                                          "doc": "Person-level fact reached through the person link. Present on the detail face; absent when unrecorded or the name has no public person link.",
+                                          "enum": [
+                                            "male",
+                                            "female",
+                                            "other"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "id",
+                                          "required": true,
+                                          "doc": "Catalog credit-name id.",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "intros",
+                                          "doc": "Biography of the linked person, one per language. Present when include=intros, detail face only. Empty array if none.",
+                                          "type": "array",
+                                          "itemsOf": {
+                                            "type": "object",
+                                            "children": [
+                                              {
+                                                "name": "is_machine",
+                                                "required": true,
+                                                "doc": "Whether this intro is machine-translated.",
+                                                "type": "boolean"
+                                              },
+                                              {
+                                                "name": "lang",
+                                                "required": true,
+                                                "doc": "BCP-47 language tag.",
+                                                "format": "bcp47",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "name": "source",
+                                                "required": true,
+                                                "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "name": "value",
+                                                "required": true,
+                                                "doc": "Must not be used as a discriminant.",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "name": "lang",
+                                          "required": true,
+                                          "nullable": true,
+                                          "doc": "BCP-47 language tag of display_name. null if unrecorded. Must not be used as a discriminant.",
+                                          "format": "bcp47",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "latin",
+                                          "required": true,
+                                          "nullable": true,
+                                          "doc": "null if unrecorded. Must not be used as a discriminant.",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "links",
+                                          "doc": "External pages: this credited name's own upstream pages first (vndb staff, bangumi person, erogamescape creater), then the linked person's for any source the name has none of, then the person's related links. Present when include=links, detail face only. Empty array if none.",
+                                          "type": "array",
+                                          "itemsOf": {
+                                            "type": "object",
+                                            "children": [
+                                              {
+                                                "name": "is_identity",
+                                                "required": true,
+                                                "doc": "true: this entity's own page on an upstream catalog, minted from an exact anchor. false: a related web presence such as an official site, a social account or a store page. Identity links come first. Links are unique by address; of two sources naming the same page, the more specific one is kept.",
+                                                "type": "boolean"
+                                              },
+                                              {
+                                                "name": "page_id",
+                                                "doc": "The upstream page's own id as it appears in url: vndb v17, s267, p24, c88; numeric for bangumi, erogamescape, howlongtobeat and steam. Present on identity links only. Not a ref external_id: a credit name's vndb ref is a staff alias id, while its link is the staff page.",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "name": "source",
+                                                "required": true,
+                                                "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "name": "url",
+                                                "required": true,
+                                                "doc": "Absolute URL.",
+                                                "format": "uri",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "name": "localized",
+                                          "required": true,
+                                          "doc": "BCP-47 keys. Empty object if none. Must not be used as a discriminant.",
+                                          "type": "map",
+                                          "itemsOf": {
+                                            "type": "object",
+                                            "children": [
+                                              {
+                                                "name": "is_machine",
+                                                "required": true,
+                                                "doc": "Whether this value is machine-translated.",
+                                                "type": "boolean"
+                                              },
+                                              {
+                                                "name": "value",
+                                                "required": true,
+                                                "doc": "Must not be used as a discriminant.",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "name": "note",
+                                          "doc": "On a voices[] entry only: the version or language this voicing is credited for (PS2, English, Remake...), as the source wrote it. Absent when unrecorded. Show it beside the name when a character has more than one voice on the work. Must not be used as a discriminant.",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "object",
+                                          "required": true,
+                                          "doc": "Type discriminant. Always credit_name.",
+                                          "enum": [
+                                            "credit_name"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "person_id",
+                                          "required": true,
+                                          "nullable": true,
+                                          "doc": "null if this name is not linked to a person.",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "photo",
+                                          "type": "object",
+                                          "children": [
+                                            {
+                                              "name": "hash",
+                                              "required": true,
+                                              "doc": "Image-service content hash.",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "name": "height",
+                                              "required": true,
+                                              "nullable": true,
+                                              "doc": "Pixel height. null if unknown.",
+                                              "format": "int64",
+                                              "type": "integer"
+                                            },
+                                            {
+                                              "name": "sexual",
+                                              "required": true,
+                                              "nullable": true,
+                                              "doc": "Sexual depiction. null means not assessed.",
+                                              "enum": [
+                                                "safe",
+                                                "suggestive",
+                                                "explicit"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            {
+                                              "name": "source",
+                                              "required": true,
+                                              "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "name": "thumbhash",
+                                              "required": true,
+                                              "nullable": true,
+                                              "doc": "Thumbhash. null if unknown.",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "name": "url",
+                                              "required": true,
+                                              "doc": "Absolute image URL. Never a bare hash.",
+                                              "format": "uri",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "name": "violence",
+                                              "required": true,
+                                              "nullable": true,
+                                              "doc": "Violent depiction. null means not assessed. Currently no catalog row has an assessment; the value is always null.",
+                                              "enum": [
+                                                "tame",
+                                                "violent",
+                                                "brutal"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            {
+                                              "name": "width",
+                                              "required": true,
+                                              "nullable": true,
+                                              "doc": "Pixel width. null if unknown.",
+                                              "format": "int64",
+                                              "type": "integer"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "name": "refs",
+                                          "doc": "Exact upstream anchors of this credited name. Present when include=refs, detail face only. Empty array if none.",
+                                          "type": "array",
+                                          "itemsOf": {
+                                            "type": "object",
+                                            "children": [
+                                              {
+                                                "name": "external_id",
+                                                "required": true,
+                                                "doc": "Verbatim upstream id. Must not be used as a discriminant beyond exact match. It is an identity anchor at this entity's own granularity, not necessarily an addressable page: a credit-name vndb ref is a staff-alias id with no page of its own. Browseable URLs come from links.",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "name": "source",
+                                                "required": true,
+                                                "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "name": "siblings",
+                                          "doc": "The same person's other publicly linked names, as basic entries. Present when include=siblings, detail face only. Empty array if none.",
+                                          "type": "array",
+                                          "itemsOf": {
+                                            "type": "CreditName"
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "claim",
+                              "required": true,
+                              "type": "object",
+                              "children": [
+                                {
+                                  "name": "content_limit",
+                                  "required": true,
+                                  "doc": "Editorial display axis for this claim.",
+                                  "enum": [
+                                    "sfw",
+                                    "nsfw"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "site",
+                                  "required": true,
+                                  "doc": "Claiming site key.",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "site_work_id",
+                                  "required": true,
+                                  "doc": "The site's own work id. kungal, moyu and letmoe number their pages by catalog id, so there it equals the work's id; other sites number their own.",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "state",
+                                  "required": true,
+                                  "doc": "Claim lifecycle state.",
+                                  "enum": [
+                                    "live",
+                                    "draft",
+                                    "pending",
+                                    "declined",
+                                    "hidden"
+                                  ],
+                                  "type": "string"
+                                }
+                              ],
+                              "nullable": true,
+                              "doc": "null if unclaimed. Never omitted on view=basic."
+                            },
+                            {
+                              "name": "companies",
+                              "doc": "Present when include=companies. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "attribution_role",
+                                    "required": true,
+                                    "doc": "Primary capacity on this work.",
+                                    "enum": [
+                                      "circle",
+                                      "publisher",
+                                      "developer",
+                                      "brand"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "company_kind",
+                                    "required": true,
+                                    "doc": "Company registry class.",
+                                    "enum": [
+                                      "game_brand",
+                                      "bunko",
+                                      "publisher",
+                                      "anime_studio",
+                                      "doujin_circle",
+                                      "group"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "display_name",
+                                    "required": true,
+                                    "doc": "Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "id",
+                                    "required": true,
+                                    "doc": "Catalog company id.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "localized",
+                                    "required": true,
+                                    "doc": "BCP-47 keys. Empty object if none. Must not be used as a discriminant.",
+                                    "type": "map",
+                                    "itemsOf": {
+                                      "type": "object",
+                                      "children": [
+                                        {
+                                          "name": "is_machine",
+                                          "required": true,
+                                          "doc": "Whether this value is machine-translated.",
+                                          "type": "boolean"
+                                        },
+                                        {
+                                          "name": "value",
+                                          "required": true,
+                                          "doc": "Must not be used as a discriminant.",
+                                          "type": "string"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "name": "logo",
+                                    "type": "object",
+                                    "children": [
+                                      {
+                                        "name": "hash",
+                                        "required": true,
+                                        "doc": "Image-service content hash.",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "height",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Pixel height. null if unknown.",
+                                        "format": "int64",
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "name": "sexual",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Sexual depiction. null means not assessed.",
+                                        "enum": [
+                                          "safe",
+                                          "suggestive",
+                                          "explicit"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "source",
+                                        "required": true,
+                                        "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "thumbhash",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Thumbhash. null if unknown.",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "url",
+                                        "required": true,
+                                        "doc": "Absolute image URL. Never a bare hash.",
+                                        "format": "uri",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "violence",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Violent depiction. null means not assessed. Currently no catalog row has an assessment; the value is always null.",
+                                        "enum": [
+                                          "tame",
+                                          "violent",
+                                          "brutal"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "width",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Pixel width. null if unknown.",
+                                        "format": "int64",
+                                        "type": "integer"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "name": "object",
+                                    "required": true,
+                                    "doc": "Type discriminant. Always company.",
+                                    "enum": [
+                                      "company"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "work_count",
+                                    "required": true,
+                                    "doc": "Works GET /v2/catalog/works?company_id={id} lists under the same nsfw and no other filter.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "content_limit",
+                              "required": true,
+                              "doc": "Display axis: whether this work may be shown to a reader who has not opted into adult content. Set on every work, claimed or not, and the value the content_limit filter selects on. It is not content_rating: an r18 game whose cover art is safe is sfw, and a work whose every cover is graded explicit is nsfw whatever its rating. A work whose displayed names were judged sexual or suggestive is nsfw; an unclaimed work whose names were never judged falls back to its rating. A claimed work carries the same value in claim.content_limit.",
+                              "enum": [
+                                "sfw",
+                                "nsfw"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "name": "content_rating",
+                              "required": true,
+                              "doc": "Age axis of the work.",
+                              "enum": [
+                                "all_ages",
+                                "sensitive",
+                                "r18"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "name": "cover",
+                              "required": true,
+                              "type": "object",
+                              "children": [
+                                {
+                                  "name": "hash",
+                                  "required": true,
+                                  "doc": "Image-service content hash.",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "height",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Pixel height. null if unknown.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "origin",
+                                  "required": true,
+                                  "doc": "Which pool the image was elected from. screenshot only ever appears on banner, as the fallback for a work with no landscape cover. censored is a first-party blurred stand-in derived from explicit official art, served on the portrait slot when nothing else may fill it.",
+                                  "enum": [
+                                    "cover",
+                                    "screenshot",
+                                    "censored"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "sexual",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Sexual depiction. null means not assessed.",
+                                  "enum": [
+                                    "safe",
+                                    "suggestive",
+                                    "explicit"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "source",
+                                  "required": true,
+                                  "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "thumbhash",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Thumbhash. null if unknown.",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "url",
+                                  "required": true,
+                                  "doc": "Absolute image URL. Never a bare hash.",
+                                  "format": "uri",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "violence",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Violent depiction. null means not assessed. Currently no catalog row has an assessment; the value is always null.",
+                                  "enum": [
+                                    "tame",
+                                    "violent",
+                                    "brutal"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "width",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Pixel width. null if unknown.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                }
+                              ],
+                              "nullable": true,
+                              "doc": "Selected portrait image. An editor's pin comes first, then the cover row with strictly the most votes (a tie elects neither), then the official cover art ladder. A cover an editor uploaded through the catalog editor ranks as a pin, after an explicit pin and ahead of votes and official art; other covers uploaded to this platform are elected only while the work has no official cover art. With nsfw=true on a work whose content_limit is nsfw, a VNDB cover replaces the Bangumi ones, which Bangumi serves censored for adult games. An AI-redrawn or AI-enlarged cover (source ai_redraw) stands in for official art that is landscape or under 1080px on its long edge, and yields once the work holds an official portrait of at least 1080px. Every step is under the work's nsfw gate. null if none."
+                            },
+                            {
+                              "name": "cover_sfw",
+                              "type": "object",
+                              "children": [
+                                {
+                                  "name": "hash",
+                                  "required": true,
+                                  "doc": "Image-service content hash.",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "height",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Pixel height. null if unknown.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "origin",
+                                  "required": true,
+                                  "doc": "Which pool the image was elected from. screenshot only ever appears on banner, as the fallback for a work with no landscape cover. censored is a first-party blurred stand-in derived from explicit official art, served on the portrait slot when nothing else may fill it.",
+                                  "enum": [
+                                    "cover",
+                                    "screenshot",
+                                    "censored"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "sexual",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Sexual depiction. null means not assessed.",
+                                  "enum": [
+                                    "safe",
+                                    "suggestive",
+                                    "explicit"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "source",
+                                  "required": true,
+                                  "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "thumbhash",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Thumbhash. null if unknown.",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "url",
+                                  "required": true,
+                                  "doc": "Absolute image URL. Never a bare hash.",
+                                  "format": "uri",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "violence",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Violent depiction. null means not assessed. Currently no catalog row has an assessment; the value is always null.",
+                                  "enum": [
+                                    "tame",
+                                    "violent",
+                                    "brutal"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "width",
+                                  "required": true,
+                                  "nullable": true,
+                                  "doc": "Pixel width. null if unknown.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "covers",
+                              "doc": "Present when include=covers. Every cover row the work holds, in gallery order: not ranked by the election, so render cover, not covers[0], as the work's portrait. Rows of every sexual grade are listed whatever nsfw says, Bangumi's censored art of adult games and the blurred censored stand-in among them; filter on sexual and source before showing a row. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "cover_kind",
+                                    "required": true,
+                                    "doc": "Upstream cover class from the pinning ladder: main, dig, pkgfront, pkgback and friends. Open vocabulary. Empty if unrecorded. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "hash",
+                                    "required": true,
+                                    "doc": "Image-service content hash.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "height",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Pixel height. null if unknown.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "name": "id",
+                                    "required": true,
+                                    "doc": "catalog_work_cover row id, not the image hash.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "identity",
+                                    "required": true,
+                                    "doc": "Opaque row identity for a catalog.work.covers.suppressed proposal; echo it back, never rebuild it. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "portrait_pinned",
+                                    "required": true,
+                                    "doc": "Whether this row is pinned as the portrait cover. An editor's pin outranks votes; an importer's pin does not, so read the work's cover for the elected portrait.",
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "name": "sexual",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Sexual depiction. null means not assessed.",
+                                    "enum": [
+                                      "safe",
+                                      "suggestive",
+                                      "explicit"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "source",
+                                    "required": true,
+                                    "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "thumbhash",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Thumbhash. null if unknown.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "url",
+                                    "required": true,
+                                    "doc": "Absolute image URL. Never a bare hash.",
+                                    "format": "uri",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "violence",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Violent depiction. null means not assessed. Currently always null.",
+                                    "enum": [
+                                      "tame",
+                                      "violent",
+                                      "brutal"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "vote_count",
+                                    "required": true,
+                                    "doc": "Net votes on this cover row. The row with strictly the most votes the reader may see is the work's portrait cover unless an editor pinned another.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "name": "width",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Pixel width. null if unknown.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "created_at",
+                              "required": true,
+                              "doc": "RFC 3339 UTC.",
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            {
+                              "name": "credits",
+                              "doc": "Present when include=credits. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "credits",
+                                    "required": true,
+                                    "doc": "Names credited in this role. Empty array, never null.",
+                                    "type": "array",
+                                    "itemsOf": {
+                                      "type": "object",
+                                      "children": [
+                                        {
+                                          "name": "character_id",
+                                          "required": true,
+                                          "nullable": true,
+                                          "doc": "null if this credit is not a voice on a character.",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "display_name",
+                                          "required": true,
+                                          "doc": "Must not be used as a discriminant.",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "id",
+                                          "required": true,
+                                          "doc": "Catalog credit-name id.",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "identity",
+                                          "required": true,
+                                          "doc": "Opaque credit row identity for a catalog.work.credits.suppressed proposal; echo it back, never rebuild it. It cannot be reconstructed from this object: role_id is not published. Must not be used as a discriminant.",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "latin",
+                                          "required": true,
+                                          "nullable": true,
+                                          "doc": "null if unrecorded. Must not be used as a discriminant.",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "localized",
+                                          "required": true,
+                                          "doc": "BCP-47 keys. Empty object if none. Must not be used as a discriminant.",
+                                          "type": "map",
+                                          "itemsOf": {
+                                            "type": "object",
+                                            "children": [
+                                              {
+                                                "name": "is_machine",
+                                                "required": true,
+                                                "doc": "Whether this value is machine-translated.",
+                                                "type": "boolean"
+                                              },
+                                              {
+                                                "name": "value",
+                                                "required": true,
+                                                "doc": "Must not be used as a discriminant.",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "name": "object",
+                                          "required": true,
+                                          "doc": "Type discriminant. Always credit_name.",
+                                          "enum": [
+                                            "credit_name"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "name": "role_key",
+                                    "required": true,
+                                    "doc": "Registry token; joins /v2/catalog/roles. Not always ASCII: 39 of the ~231 live registry keys are CJK and others start with a digit, so the ascii-slug pattern this once declared rejected most real credit groups. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "role_name",
+                                    "required": true,
+                                    "doc": "Must not be used as a discriminant.",
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "display_name",
+                              "required": true,
+                              "doc": "Primary label. Never empty. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "engines",
+                              "doc": "Present when include=engines. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "display_name",
+                                    "required": true,
+                                    "doc": "Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "id",
+                                    "required": true,
+                                    "doc": "Catalog engine id.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "object",
+                                    "required": true,
+                                    "doc": "Type discriminant. Always engine.",
+                                    "enum": [
+                                      "engine"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "work_count",
+                                    "required": true,
+                                    "doc": "Works GET /v2/catalog/works?engine_id={id} lists under the same nsfw and no other filter.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "id",
+                              "required": true,
+                              "doc": "Catalog work id. JSON string of a decimal integer.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "intros",
+                              "doc": "Present when include=intros. On a work whose content_limit is sfw, only text a safety review cleared: the original, a redacted version, or a rewritten one (is_machine true); a language with none of those falls back to its next source or is left out, and text not reviewed yet is never served. The originals are served only to nsfw=true callers on an nsfw work. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "is_machine",
+                                    "required": true,
+                                    "doc": "Whether this intro is machine-translated.",
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "name": "lang",
+                                    "required": true,
+                                    "doc": "BCP-47 language tag.",
+                                    "format": "bcp47",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "source",
+                                    "required": true,
+                                    "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "value",
+                                    "required": true,
+                                    "doc": "Must not be used as a discriminant.",
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "latin",
+                              "required": true,
+                              "nullable": true,
+                              "doc": "Romanization. null if unrecorded. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "links",
+                              "doc": "Present when include=links. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "is_identity",
+                                    "required": true,
+                                    "doc": "true: this entity's own page on an upstream catalog, minted from an exact anchor. false: a related web presence such as an official site, a social account or a store page. Identity links come first. Links are unique by address; of two sources naming the same page, the more specific one is kept.",
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "name": "page_id",
+                                    "doc": "The upstream page's own id as it appears in url: vndb v17, s267, p24, c88; numeric for bangumi, erogamescape, howlongtobeat and steam. Present on identity links only. Not a ref external_id: a credit name's vndb ref is a staff alias id, while its link is the staff page.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "source",
+                                    "required": true,
+                                    "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "url",
+                                    "required": true,
+                                    "doc": "Absolute URL.",
+                                    "format": "uri",
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "localized",
+                              "required": true,
+                              "doc": "BCP-47 keys, sparse. Empty object if none. Must not be used as a discriminant.",
+                              "type": "map",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "is_machine",
+                                    "required": true,
+                                    "doc": "Whether this value is machine-translated.",
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "name": "value",
+                                    "required": true,
+                                    "doc": "Must not be used as a discriminant.",
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "medium",
+                              "required": true,
+                              "doc": "Never null.",
+                              "enum": [
+                                "galgame",
+                                "manga",
+                                "novel",
+                                "anime",
+                                "asmr",
+                                "doujin_game",
+                                "music"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "name": "object",
+                              "required": true,
+                              "doc": "Type discriminant. Always work.",
+                              "enum": [
+                                "work"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "name": "olang",
+                              "required": true,
+                              "doc": "Original language, BCP-47. Open vocabulary languages.",
+                              "format": "bcp47",
+                              "type": "string"
+                            },
+                            {
+                              "name": "platforms",
+                              "doc": "Present when include=platforms. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "platform",
+                                    "required": true,
+                                    "doc": "Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "source",
+                                    "required": true,
+                                    "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "playtimes",
+                              "doc": "Present when include=playtimes. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "minutes",
+                                    "required": true,
+                                    "doc": "Estimated minutes.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "name": "source",
+                                    "required": true,
+                                    "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "vote_count",
+                                    "required": true,
+                                    "doc": "Votes backing the estimate.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "popularity",
+                              "doc": "Present when include=popularity. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "metric",
+                                    "required": true,
+                                    "doc": "Source-native metric token. The one exception is nextmoe/favorites, which is ours: the number of distinct users holding this work in a folder. Unlike every other row it is always present, so 0 means nobody rather than unknown.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "source",
+                                    "required": true,
+                                    "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "value",
+                                    "required": true,
+                                    "doc": "Metric value. Never sum across sources — a DLsite sale and a Bangumi wish are different units.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "ratings",
+                              "doc": "Present when include=ratings. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "distribution",
+                                    "doc": "Vote histogram on the source-native scale, ascending and sparse: a value with no votes has no bucket. Present on the work detail face and on works/{id}/ratings only, never on a list face. The bars do not share one denominator: bangumi, dlsite and howlongtobeat publish the histogram beside the aggregate, so their bars sum to vote_count; erogamescape bars come from an independently synced reviews mirror, so their sum is its own denominator and need not equal vote_count; vndb bars omit votes held on private lists, so they sum to at most vote_count.",
+                                    "type": "array",
+                                    "itemsOf": {
+                                      "type": "object",
+                                      "children": [
+                                        {
+                                          "name": "count",
+                                          "required": true,
+                                          "doc": "Votes cast at this value.",
+                                          "format": "int64",
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "name": "score",
+                                          "required": true,
+                                          "doc": "Bucket value on the source-native scale: bangumi 1-10, dlsite 1-5, vndb 1-10, erogamescape 0-100 in decile steps.",
+                                          "format": "double",
+                                          "type": "number"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "name": "rank",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Source rank. null if unrecorded.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "name": "score",
+                                    "required": true,
+                                    "doc": "Source-native aggregate score.",
+                                    "format": "double",
+                                    "type": "number"
+                                  },
+                                  {
+                                    "name": "source",
+                                    "required": true,
+                                    "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "stats",
+                                    "type": "object",
+                                    "children": [
+                                      {
+                                        "name": "average",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Plain mean on the source-native scale. Not score: erogamescape's score is the median and vndb's is bayesian-smoothed. null if this source publishes none.",
+                                        "format": "double",
+                                        "type": "number"
+                                      },
+                                      {
+                                        "name": "max",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Highest vote cast. null if this source publishes none.",
+                                        "format": "double",
+                                        "type": "number"
+                                      },
+                                      {
+                                        "name": "min",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Lowest vote cast. null if this source publishes none.",
+                                        "format": "double",
+                                        "type": "number"
+                                      },
+                                      {
+                                        "name": "stdev",
+                                        "required": true,
+                                        "nullable": true,
+                                        "doc": "Standard deviation of the vote population. null if this source publishes none.",
+                                        "format": "double",
+                                        "type": "number"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "name": "vote_count",
+                                    "required": true,
+                                    "doc": "Votes backing score.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "refs",
+                              "doc": "Present when include=refs. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "external_id",
+                                    "required": true,
+                                    "doc": "Verbatim upstream id. Must not be used as a discriminant beyond exact match. It is an identity anchor at this entity's own granularity, not necessarily an addressable page: a credit-name vndb ref is a staff-alias id with no page of its own. Browseable URLs come from links.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "source",
+                                    "required": true,
+                                    "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "relations",
+                              "doc": "Present when include=relations. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "phrase",
+                                    "required": true,
+                                    "doc": "Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "relation_type",
+                                    "required": true,
+                                    "doc": "Relation token.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "work",
+                                    "type": "Work",
+                                    "required": true
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "release_date",
+                              "required": true,
+                              "nullable": true,
+                              "doc": "Calendar date of the work's release: its earliest dated default, digital or physical release. A trial or patch dates the work only when it has none of those, so a work with an undated full release is undated. null when release_status is announced, cancelled, or unknown.",
+                              "format": "date",
+                              "type": "string"
+                            },
+                            {
+                              "name": "release_date_precision",
+                              "required": true,
+                              "nullable": true,
+                              "doc": "null when release_date is null. month dates sit on the 1st; year dates sit on January 1.",
+                              "enum": [
+                                "day",
+                                "month",
+                                "year"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "name": "release_status",
+                              "required": true,
+                              "doc": "World state of the release, distinct from our knowledge gap.",
+                              "enum": [
+                                "released",
+                                "dated",
+                                "announced",
+                                "cancelled",
+                                "unknown"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "name": "releases",
+                              "doc": "Present when include=releases. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "date",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Calendar date. null if undated.",
+                                    "format": "date",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "engine",
+                                    "type": "object",
+                                    "children": [
+                                      {
+                                        "name": "display_name",
+                                        "required": true,
+                                        "doc": "Must not be used as a discriminant.",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "id",
+                                        "required": true,
+                                        "doc": "Catalog engine id.",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "object",
+                                        "required": true,
+                                        "doc": "Type discriminant. Always engine.",
+                                        "enum": [
+                                          "engine"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "name": "freeware",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Whether the release is free of charge. null if unrecorded.",
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "name": "id",
+                                    "required": true,
+                                    "doc": "Catalog release id.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "lang",
+                                    "required": true,
+                                    "doc": "BCP-47. Empty if unrecorded.",
+                                    "format": "bcp47",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "languages",
+                                    "required": true,
+                                    "doc": "Every language this release is available in, BCP-47. Empty array, never null. lang is the release's original language, a separate fact.",
+                                    "type": "array",
+                                    "itemsOf": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  {
+                                    "name": "min_age",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Minimum age rating in years. null if unrecorded.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "name": "object",
+                                    "required": true,
+                                    "doc": "Type discriminant. Always release.",
+                                    "enum": [
+                                      "release"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "official",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Whether the release is an official one (false: a fan translation or other unofficial release). null if unrecorded.",
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "name": "platform",
+                                    "required": true,
+                                    "doc": "Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "platforms",
+                                    "required": true,
+                                    "doc": "Every platform on this release. Empty array, never null.",
+                                    "type": "array",
+                                    "itemsOf": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  {
+                                    "name": "refs",
+                                    "required": true,
+                                    "doc": "Exact upstream anchors. Empty array, never null.",
+                                    "type": "array",
+                                    "itemsOf": {
+                                      "type": "object",
+                                      "children": [
+                                        {
+                                          "name": "external_id",
+                                          "required": true,
+                                          "doc": "Verbatim upstream id. Must not be used as a discriminant beyond exact match. It is an identity anchor at this entity's own granularity, not necessarily an addressable page: a credit-name vndb ref is a staff-alias id with no page of its own. Browseable URLs come from links.",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "source",
+                                          "required": true,
+                                          "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                          "type": "string"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "name": "release_kind",
+                                    "required": true,
+                                    "doc": "Release class.",
+                                    "enum": [
+                                      "default",
+                                      "digital",
+                                      "physical",
+                                      "trial",
+                                      "patch"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "title",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Must not be used as a discriminant. null when unrecorded, and on a work whose content_limit is sfw also when the title has not cleared a safety review.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "work_id",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Parent catalog work id. null on a work sub-resource, where the work is the URL.",
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "screenshots",
+                              "doc": "Present when include=screenshots. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "caption",
+                                    "required": true,
+                                    "doc": "Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "hash",
+                                    "required": true,
+                                    "doc": "Image-service content hash.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "height",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Pixel height. null if unknown.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "name": "identity",
+                                    "required": true,
+                                    "doc": "Opaque row identity for a catalog.work.screenshots.suppressed proposal; echo it back, never rebuild it. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "sexual",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Sexual depiction. null means not assessed.",
+                                    "enum": [
+                                      "safe",
+                                      "suggestive",
+                                      "explicit"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "source",
+                                    "required": true,
+                                    "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "thumbhash",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Thumbhash. null if unknown.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "url",
+                                    "required": true,
+                                    "doc": "Absolute image URL. Never a bare hash.",
+                                    "format": "uri",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "violence",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Violent depiction. null means not assessed. Currently always null.",
+                                    "enum": [
+                                      "tame",
+                                      "violent",
+                                      "brutal"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "width",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Pixel width. null if unknown.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "series",
+                              "doc": "Present when include=series. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "display_name",
+                                    "required": true,
+                                    "doc": "Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "id",
+                                    "required": true,
+                                    "doc": "Catalog series id.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "member_count",
+                                    "required": true,
+                                    "doc": "Works GET /v2/catalog/works?series_id={id} lists under the same nsfw and no other filter.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "name": "object",
+                                    "required": true,
+                                    "doc": "Type discriminant. Always series.",
+                                    "enum": [
+                                      "series"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "source",
+                                    "required": true,
+                                    "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "single_ending",
+                              "doc": "Present on work detail only: true when reviewed editors marked the game as having a single ending, so there is no route to follow and a site may say no walkthrough is needed in place of an empty walkthrough list.",
+                              "type": "boolean"
+                            },
+                            {
+                              "name": "tags",
+                              "doc": "Present when include=tags. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "display_name",
+                                    "required": true,
+                                    "doc": "Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "id",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Canonical tag id. null if this row is not mapped.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "is_sexual",
+                                    "required": true,
+                                    "doc": "Whether this tag is in the sexual family.",
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "name": "source",
+                                    "required": true,
+                                    "doc": "Open vocabulary sources. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "spoiler",
+                                    "required": true,
+                                    "doc": "Spoiler level of this attachment.",
+                                    "enum": [
+                                      "none",
+                                      "minor",
+                                      "major"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "tag_kind",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Tag vocabulary class. null if unmapped.",
+                                    "enum": [
+                                      "content",
+                                      "meta"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "tier",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Tag inventory tier. null if unmapped.",
+                                    "enum": [
+                                      "core",
+                                      "longtail",
+                                      "hidden"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "work_count",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Works GET /v2/catalog/works?tag_id={id} lists under the same nsfw and no other filter, as of the hourly recount. null if unmapped.",
+                                    "format": "int64",
+                                    "type": "integer"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "titles",
+                              "doc": "Present when include=titles. Empty array if none.",
+                              "type": "array",
+                              "itemsOf": {
+                                "type": "object",
+                                "children": [
+                                  {
+                                    "name": "is_machine",
+                                    "required": true,
+                                    "doc": "Whether this title is machine-translated.",
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "name": "lang",
+                                    "required": true,
+                                    "doc": "BCP-47 language tag.",
+                                    "format": "bcp47",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "latin",
+                                    "required": true,
+                                    "nullable": true,
+                                    "doc": "Romanization. null if unrecorded. Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "title",
+                                    "required": true,
+                                    "doc": "Must not be used as a discriminant.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "title_kind",
+                                    "required": true,
+                                    "doc": "search_hint is internal and never appears on this type.",
+                                    "enum": [
+                                      "official",
+                                      "alias",
+                                      "abbreviation"
+                                    ],
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "updated_at",
+                              "required": true,
+                              "doc": "RFC 3339 UTC.",
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            {
+                              "name": "via_company",
+                              "type": "object",
+                              "children": [
+                                {
+                                  "name": "display_name",
+                                  "required": true,
+                                  "doc": "Must not be used as a discriminant.",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "id",
+                                  "required": true,
+                                  "doc": "Catalog company id.",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "localized",
+                                  "required": true,
+                                  "doc": "BCP-47 keys. Empty object if none. Must not be used as a discriminant.",
+                                  "type": "map",
+                                  "itemsOf": {
+                                    "type": "object",
+                                    "children": [
+                                      {
+                                        "name": "is_machine",
+                                        "required": true,
+                                        "doc": "Whether this value is machine-translated.",
+                                        "type": "boolean"
+                                      },
+                                      {
+                                        "name": "value",
+                                        "required": true,
+                                        "doc": "Must not be used as a discriminant.",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  }
+                                },
+                                {
+                                  "name": "object",
+                                  "required": true,
+                                  "doc": "Type discriminant. Always company.",
+                                  "enum": [
+                                    "company"
+                                  ],
+                                  "type": "string"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "missing",
+                        "doc": "ids requested but not visible. Present only on the ids=/refs= batch lane.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "string"
+                        }
+                      },
+                      {
+                        "name": "next_cursor",
+                        "doc": "Opaque keyset cursor. Omitted on the last page.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "object",
+                        "required": true,
+                        "doc": "Type discriminant. Always list.",
+                        "enum": [
+                          "list"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "name": "search_mode",
+                        "doc": "Present only when search_mode= is requested: the mode that actually ranked items. hybrid degrades to lexical when the semantic side is unavailable.",
+                        "enum": [
+                          "lexical",
+                          "hybrid"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "name": "total",
+                        "doc": "Present when include_total=true, and always in page mode (page=). Same visibility gate as items.",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "name": "total_relation",
+                        "doc": "Present in page mode only. eq: total is exact. gte: total is a lower bound.",
+                        "enum": [
+                          "eq",
+                          "gte"
+                        ],
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "status": "400",
+                  "description": "Bad Request",
+                  "schema": {
+                    "type": "object",
+                    "children": [
+                      {
+                        "name": "code",
+                        "required": true,
+                        "doc": "Top-level error code from the closed registry. UPPER_SNAKE.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "current_id",
+                        "doc": "Canonical id when code is ENTITY_MERGED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_at",
+                        "doc": "When the entity was deleted, RFC 3339 UTC, when code is ENTITY_DELETED.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_reason",
+                        "doc": "Why the entity was deleted, when code is ENTITY_DELETED.",
+                        "enum": [
+                          "not_a_work",
+                          "out_of_scope",
+                          "spam_or_test",
+                          "other"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "name": "detail",
+                        "required": true,
+                        "doc": "English, request-specific. Must not be used as a discriminant. Empty when there is nothing to add.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "errors",
+                        "required": true,
+                        "doc": "Field-level failures. Empty array when this is not a field-level error.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "detail",
+                              "required": true,
+                              "doc": "English, request-specific. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "header",
+                              "doc": "Request header name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "parameter",
+                              "doc": "Query or path parameter name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "params",
+                              "type": "object",
+                              "children": [
+                                {
+                                  "name": "allowed",
+                                  "doc": "Closed vocabulary members that were expected.",
+                                  "type": "array",
+                                  "itemsOf": {
+                                    "type": "string"
+                                  }
+                                },
+                                {
+                                  "name": "max_items",
+                                  "doc": "Maximum array length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "max_length",
+                                  "doc": "Maximum string length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "maximum",
+                                  "doc": "Inclusive numeric upper bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                },
+                                {
+                                  "name": "min_items",
+                                  "doc": "Minimum array length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "min_length",
+                                  "doc": "Minimum string length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "minimum",
+                                  "doc": "Inclusive numeric lower bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "pointer",
+                              "doc": "JSON Pointer (RFC 6901) into the request body. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "reason",
+                              "required": true,
+                              "doc": "Field-level reason from the closed reason registry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "instance",
+                        "required": true,
+                        "doc": "Request path and query string that failed. Empty only if the path is unknown.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "object",
+                        "doc": "Entity family when code is ENTITY_MERGED or ENTITY_DELETED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "request_id",
+                        "required": true,
+                        "doc": "Same value as X-Request-ID. Prefix req_ plus a 26-character ULID.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "status",
+                        "required": true,
+                        "doc": "HTTP status. Matches the response status line.",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "name": "suspects",
+                        "doc": "Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "display_name",
+                              "required": true,
+                              "doc": "The matching entry's display name. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "id",
+                              "required": true,
+                              "doc": "Catalog id of the matching entry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "title",
+                        "required": true,
+                        "doc": "Stable English phrase for this type. Does not vary per request.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "type",
+                        "required": true,
+                        "doc": "Stable problem type URI of the form https://developer.nextmoe.dev/problems/{domain}/{kebab-code}.",
+                        "format": "uri",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "status": "401",
+                  "description": "Unauthorized",
+                  "schema": {
+                    "type": "object",
+                    "children": [
+                      {
+                        "name": "code",
+                        "required": true,
+                        "doc": "Top-level error code from the closed registry. UPPER_SNAKE.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "current_id",
+                        "doc": "Canonical id when code is ENTITY_MERGED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_at",
+                        "doc": "When the entity was deleted, RFC 3339 UTC, when code is ENTITY_DELETED.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_reason",
+                        "doc": "Why the entity was deleted, when code is ENTITY_DELETED.",
+                        "enum": [
+                          "not_a_work",
+                          "out_of_scope",
+                          "spam_or_test",
+                          "other"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "name": "detail",
+                        "required": true,
+                        "doc": "English, request-specific. Must not be used as a discriminant. Empty when there is nothing to add.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "errors",
+                        "required": true,
+                        "doc": "Field-level failures. Empty array when this is not a field-level error.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "detail",
+                              "required": true,
+                              "doc": "English, request-specific. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "header",
+                              "doc": "Request header name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "parameter",
+                              "doc": "Query or path parameter name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "params",
+                              "type": "object",
+                              "children": [
+                                {
+                                  "name": "allowed",
+                                  "doc": "Closed vocabulary members that were expected.",
+                                  "type": "array",
+                                  "itemsOf": {
+                                    "type": "string"
+                                  }
+                                },
+                                {
+                                  "name": "max_items",
+                                  "doc": "Maximum array length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "max_length",
+                                  "doc": "Maximum string length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "maximum",
+                                  "doc": "Inclusive numeric upper bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                },
+                                {
+                                  "name": "min_items",
+                                  "doc": "Minimum array length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "min_length",
+                                  "doc": "Minimum string length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "minimum",
+                                  "doc": "Inclusive numeric lower bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "pointer",
+                              "doc": "JSON Pointer (RFC 6901) into the request body. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "reason",
+                              "required": true,
+                              "doc": "Field-level reason from the closed reason registry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "instance",
+                        "required": true,
+                        "doc": "Request path and query string that failed. Empty only if the path is unknown.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "object",
+                        "doc": "Entity family when code is ENTITY_MERGED or ENTITY_DELETED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "request_id",
+                        "required": true,
+                        "doc": "Same value as X-Request-ID. Prefix req_ plus a 26-character ULID.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "status",
+                        "required": true,
+                        "doc": "HTTP status. Matches the response status line.",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "name": "suspects",
+                        "doc": "Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "display_name",
+                              "required": true,
+                              "doc": "The matching entry's display name. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "id",
+                              "required": true,
+                              "doc": "Catalog id of the matching entry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "title",
+                        "required": true,
+                        "doc": "Stable English phrase for this type. Does not vary per request.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "type",
+                        "required": true,
+                        "doc": "Stable problem type URI of the form https://developer.nextmoe.dev/problems/{domain}/{kebab-code}.",
+                        "format": "uri",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "status": "403",
+                  "description": "Forbidden",
+                  "schema": {
+                    "type": "object",
+                    "children": [
+                      {
+                        "name": "code",
+                        "required": true,
+                        "doc": "Top-level error code from the closed registry. UPPER_SNAKE.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "current_id",
+                        "doc": "Canonical id when code is ENTITY_MERGED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_at",
+                        "doc": "When the entity was deleted, RFC 3339 UTC, when code is ENTITY_DELETED.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_reason",
+                        "doc": "Why the entity was deleted, when code is ENTITY_DELETED.",
+                        "enum": [
+                          "not_a_work",
+                          "out_of_scope",
+                          "spam_or_test",
+                          "other"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "name": "detail",
+                        "required": true,
+                        "doc": "English, request-specific. Must not be used as a discriminant. Empty when there is nothing to add.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "errors",
+                        "required": true,
+                        "doc": "Field-level failures. Empty array when this is not a field-level error.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "detail",
+                              "required": true,
+                              "doc": "English, request-specific. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "header",
+                              "doc": "Request header name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "parameter",
+                              "doc": "Query or path parameter name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "params",
+                              "type": "object",
+                              "children": [
+                                {
+                                  "name": "allowed",
+                                  "doc": "Closed vocabulary members that were expected.",
+                                  "type": "array",
+                                  "itemsOf": {
+                                    "type": "string"
+                                  }
+                                },
+                                {
+                                  "name": "max_items",
+                                  "doc": "Maximum array length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "max_length",
+                                  "doc": "Maximum string length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "maximum",
+                                  "doc": "Inclusive numeric upper bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                },
+                                {
+                                  "name": "min_items",
+                                  "doc": "Minimum array length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "min_length",
+                                  "doc": "Minimum string length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "minimum",
+                                  "doc": "Inclusive numeric lower bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "pointer",
+                              "doc": "JSON Pointer (RFC 6901) into the request body. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "reason",
+                              "required": true,
+                              "doc": "Field-level reason from the closed reason registry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "instance",
+                        "required": true,
+                        "doc": "Request path and query string that failed. Empty only if the path is unknown.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "object",
+                        "doc": "Entity family when code is ENTITY_MERGED or ENTITY_DELETED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "request_id",
+                        "required": true,
+                        "doc": "Same value as X-Request-ID. Prefix req_ plus a 26-character ULID.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "status",
+                        "required": true,
+                        "doc": "HTTP status. Matches the response status line.",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "name": "suspects",
+                        "doc": "Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "display_name",
+                              "required": true,
+                              "doc": "The matching entry's display name. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "id",
+                              "required": true,
+                              "doc": "Catalog id of the matching entry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "title",
+                        "required": true,
+                        "doc": "Stable English phrase for this type. Does not vary per request.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "type",
+                        "required": true,
+                        "doc": "Stable problem type URI of the form https://developer.nextmoe.dev/problems/{domain}/{kebab-code}.",
+                        "format": "uri",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "status": "409",
+                  "description": "Conflict",
+                  "schema": {
+                    "type": "object",
+                    "children": [
+                      {
+                        "name": "code",
+                        "required": true,
+                        "doc": "Top-level error code from the closed registry. UPPER_SNAKE.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "current_id",
+                        "doc": "Canonical id when code is ENTITY_MERGED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_at",
+                        "doc": "When the entity was deleted, RFC 3339 UTC, when code is ENTITY_DELETED.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_reason",
+                        "doc": "Why the entity was deleted, when code is ENTITY_DELETED.",
+                        "enum": [
+                          "not_a_work",
+                          "out_of_scope",
+                          "spam_or_test",
+                          "other"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "name": "detail",
+                        "required": true,
+                        "doc": "English, request-specific. Must not be used as a discriminant. Empty when there is nothing to add.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "errors",
+                        "required": true,
+                        "doc": "Field-level failures. Empty array when this is not a field-level error.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "detail",
+                              "required": true,
+                              "doc": "English, request-specific. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "header",
+                              "doc": "Request header name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "parameter",
+                              "doc": "Query or path parameter name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "params",
+                              "type": "object",
+                              "children": [
+                                {
+                                  "name": "allowed",
+                                  "doc": "Closed vocabulary members that were expected.",
+                                  "type": "array",
+                                  "itemsOf": {
+                                    "type": "string"
+                                  }
+                                },
+                                {
+                                  "name": "max_items",
+                                  "doc": "Maximum array length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "max_length",
+                                  "doc": "Maximum string length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "maximum",
+                                  "doc": "Inclusive numeric upper bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                },
+                                {
+                                  "name": "min_items",
+                                  "doc": "Minimum array length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "min_length",
+                                  "doc": "Minimum string length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "minimum",
+                                  "doc": "Inclusive numeric lower bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "pointer",
+                              "doc": "JSON Pointer (RFC 6901) into the request body. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "reason",
+                              "required": true,
+                              "doc": "Field-level reason from the closed reason registry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "instance",
+                        "required": true,
+                        "doc": "Request path and query string that failed. Empty only if the path is unknown.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "object",
+                        "doc": "Entity family when code is ENTITY_MERGED or ENTITY_DELETED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "request_id",
+                        "required": true,
+                        "doc": "Same value as X-Request-ID. Prefix req_ plus a 26-character ULID.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "status",
+                        "required": true,
+                        "doc": "HTTP status. Matches the response status line.",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "name": "suspects",
+                        "doc": "Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "display_name",
+                              "required": true,
+                              "doc": "The matching entry's display name. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "id",
+                              "required": true,
+                              "doc": "Catalog id of the matching entry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "title",
+                        "required": true,
+                        "doc": "Stable English phrase for this type. Does not vary per request.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "type",
+                        "required": true,
+                        "doc": "Stable problem type URI of the form https://developer.nextmoe.dev/problems/{domain}/{kebab-code}.",
+                        "format": "uri",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "status": "422",
+                  "description": "Unprocessable Entity",
+                  "schema": {
+                    "type": "object",
+                    "children": [
+                      {
+                        "name": "code",
+                        "required": true,
+                        "doc": "Top-level error code from the closed registry. UPPER_SNAKE.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "current_id",
+                        "doc": "Canonical id when code is ENTITY_MERGED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_at",
+                        "doc": "When the entity was deleted, RFC 3339 UTC, when code is ENTITY_DELETED.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_reason",
+                        "doc": "Why the entity was deleted, when code is ENTITY_DELETED.",
+                        "enum": [
+                          "not_a_work",
+                          "out_of_scope",
+                          "spam_or_test",
+                          "other"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "name": "detail",
+                        "required": true,
+                        "doc": "English, request-specific. Must not be used as a discriminant. Empty when there is nothing to add.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "errors",
+                        "required": true,
+                        "doc": "Field-level failures. Empty array when this is not a field-level error.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "detail",
+                              "required": true,
+                              "doc": "English, request-specific. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "header",
+                              "doc": "Request header name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "parameter",
+                              "doc": "Query or path parameter name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "params",
+                              "type": "object",
+                              "children": [
+                                {
+                                  "name": "allowed",
+                                  "doc": "Closed vocabulary members that were expected.",
+                                  "type": "array",
+                                  "itemsOf": {
+                                    "type": "string"
+                                  }
+                                },
+                                {
+                                  "name": "max_items",
+                                  "doc": "Maximum array length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "max_length",
+                                  "doc": "Maximum string length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "maximum",
+                                  "doc": "Inclusive numeric upper bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                },
+                                {
+                                  "name": "min_items",
+                                  "doc": "Minimum array length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "min_length",
+                                  "doc": "Minimum string length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "minimum",
+                                  "doc": "Inclusive numeric lower bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "pointer",
+                              "doc": "JSON Pointer (RFC 6901) into the request body. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "reason",
+                              "required": true,
+                              "doc": "Field-level reason from the closed reason registry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "instance",
+                        "required": true,
+                        "doc": "Request path and query string that failed. Empty only if the path is unknown.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "object",
+                        "doc": "Entity family when code is ENTITY_MERGED or ENTITY_DELETED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "request_id",
+                        "required": true,
+                        "doc": "Same value as X-Request-ID. Prefix req_ plus a 26-character ULID.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "status",
+                        "required": true,
+                        "doc": "HTTP status. Matches the response status line.",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "name": "suspects",
+                        "doc": "Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "display_name",
+                              "required": true,
+                              "doc": "The matching entry's display name. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "id",
+                              "required": true,
+                              "doc": "Catalog id of the matching entry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "title",
+                        "required": true,
+                        "doc": "Stable English phrase for this type. Does not vary per request.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "type",
+                        "required": true,
+                        "doc": "Stable problem type URI of the form https://developer.nextmoe.dev/problems/{domain}/{kebab-code}.",
+                        "format": "uri",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "status": "429",
+                  "description": "Too Many Requests",
+                  "schema": {
+                    "type": "object",
+                    "children": [
+                      {
+                        "name": "code",
+                        "required": true,
+                        "doc": "Top-level error code from the closed registry. UPPER_SNAKE.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "current_id",
+                        "doc": "Canonical id when code is ENTITY_MERGED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_at",
+                        "doc": "When the entity was deleted, RFC 3339 UTC, when code is ENTITY_DELETED.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_reason",
+                        "doc": "Why the entity was deleted, when code is ENTITY_DELETED.",
+                        "enum": [
+                          "not_a_work",
+                          "out_of_scope",
+                          "spam_or_test",
+                          "other"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "name": "detail",
+                        "required": true,
+                        "doc": "English, request-specific. Must not be used as a discriminant. Empty when there is nothing to add.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "errors",
+                        "required": true,
+                        "doc": "Field-level failures. Empty array when this is not a field-level error.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "detail",
+                              "required": true,
+                              "doc": "English, request-specific. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "header",
+                              "doc": "Request header name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "parameter",
+                              "doc": "Query or path parameter name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "params",
+                              "type": "object",
+                              "children": [
+                                {
+                                  "name": "allowed",
+                                  "doc": "Closed vocabulary members that were expected.",
+                                  "type": "array",
+                                  "itemsOf": {
+                                    "type": "string"
+                                  }
+                                },
+                                {
+                                  "name": "max_items",
+                                  "doc": "Maximum array length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "max_length",
+                                  "doc": "Maximum string length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "maximum",
+                                  "doc": "Inclusive numeric upper bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                },
+                                {
+                                  "name": "min_items",
+                                  "doc": "Minimum array length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "min_length",
+                                  "doc": "Minimum string length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "minimum",
+                                  "doc": "Inclusive numeric lower bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "pointer",
+                              "doc": "JSON Pointer (RFC 6901) into the request body. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "reason",
+                              "required": true,
+                              "doc": "Field-level reason from the closed reason registry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "instance",
+                        "required": true,
+                        "doc": "Request path and query string that failed. Empty only if the path is unknown.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "object",
+                        "doc": "Entity family when code is ENTITY_MERGED or ENTITY_DELETED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "request_id",
+                        "required": true,
+                        "doc": "Same value as X-Request-ID. Prefix req_ plus a 26-character ULID.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "status",
+                        "required": true,
+                        "doc": "HTTP status. Matches the response status line.",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "name": "suspects",
+                        "doc": "Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "display_name",
+                              "required": true,
+                              "doc": "The matching entry's display name. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "id",
+                              "required": true,
+                              "doc": "Catalog id of the matching entry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "title",
+                        "required": true,
+                        "doc": "Stable English phrase for this type. Does not vary per request.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "type",
+                        "required": true,
+                        "doc": "Stable problem type URI of the form https://developer.nextmoe.dev/problems/{domain}/{kebab-code}.",
+                        "format": "uri",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "status": "500",
+                  "description": "Internal Server Error",
+                  "schema": {
+                    "type": "object",
+                    "children": [
+                      {
+                        "name": "code",
+                        "required": true,
+                        "doc": "Top-level error code from the closed registry. UPPER_SNAKE.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "current_id",
+                        "doc": "Canonical id when code is ENTITY_MERGED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_at",
+                        "doc": "When the entity was deleted, RFC 3339 UTC, when code is ENTITY_DELETED.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_reason",
+                        "doc": "Why the entity was deleted, when code is ENTITY_DELETED.",
+                        "enum": [
+                          "not_a_work",
+                          "out_of_scope",
+                          "spam_or_test",
+                          "other"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "name": "detail",
+                        "required": true,
+                        "doc": "English, request-specific. Must not be used as a discriminant. Empty when there is nothing to add.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "errors",
+                        "required": true,
+                        "doc": "Field-level failures. Empty array when this is not a field-level error.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "detail",
+                              "required": true,
+                              "doc": "English, request-specific. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "header",
+                              "doc": "Request header name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "parameter",
+                              "doc": "Query or path parameter name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "params",
+                              "type": "object",
+                              "children": [
+                                {
+                                  "name": "allowed",
+                                  "doc": "Closed vocabulary members that were expected.",
+                                  "type": "array",
+                                  "itemsOf": {
+                                    "type": "string"
+                                  }
+                                },
+                                {
+                                  "name": "max_items",
+                                  "doc": "Maximum array length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "max_length",
+                                  "doc": "Maximum string length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "maximum",
+                                  "doc": "Inclusive numeric upper bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                },
+                                {
+                                  "name": "min_items",
+                                  "doc": "Minimum array length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "min_length",
+                                  "doc": "Minimum string length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "minimum",
+                                  "doc": "Inclusive numeric lower bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "pointer",
+                              "doc": "JSON Pointer (RFC 6901) into the request body. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "reason",
+                              "required": true,
+                              "doc": "Field-level reason from the closed reason registry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "instance",
+                        "required": true,
+                        "doc": "Request path and query string that failed. Empty only if the path is unknown.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "object",
+                        "doc": "Entity family when code is ENTITY_MERGED or ENTITY_DELETED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "request_id",
+                        "required": true,
+                        "doc": "Same value as X-Request-ID. Prefix req_ plus a 26-character ULID.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "status",
+                        "required": true,
+                        "doc": "HTTP status. Matches the response status line.",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "name": "suspects",
+                        "doc": "Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "display_name",
+                              "required": true,
+                              "doc": "The matching entry's display name. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "id",
+                              "required": true,
+                              "doc": "Catalog id of the matching entry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "title",
+                        "required": true,
+                        "doc": "Stable English phrase for this type. Does not vary per request.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "type",
+                        "required": true,
+                        "doc": "Stable problem type URI of the form https://developer.nextmoe.dev/problems/{domain}/{kebab-code}.",
+                        "format": "uri",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "status": "503",
+                  "description": "Service Unavailable",
+                  "schema": {
+                    "type": "object",
+                    "children": [
+                      {
+                        "name": "code",
+                        "required": true,
+                        "doc": "Top-level error code from the closed registry. UPPER_SNAKE.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "current_id",
+                        "doc": "Canonical id when code is ENTITY_MERGED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_at",
+                        "doc": "When the entity was deleted, RFC 3339 UTC, when code is ENTITY_DELETED.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "name": "deleted_reason",
+                        "doc": "Why the entity was deleted, when code is ENTITY_DELETED.",
+                        "enum": [
+                          "not_a_work",
+                          "out_of_scope",
+                          "spam_or_test",
+                          "other"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "name": "detail",
+                        "required": true,
+                        "doc": "English, request-specific. Must not be used as a discriminant. Empty when there is nothing to add.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "errors",
+                        "required": true,
+                        "doc": "Field-level failures. Empty array when this is not a field-level error.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "detail",
+                              "required": true,
+                              "doc": "English, request-specific. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "header",
+                              "doc": "Request header name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "parameter",
+                              "doc": "Query or path parameter name. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "params",
+                              "type": "object",
+                              "children": [
+                                {
+                                  "name": "allowed",
+                                  "doc": "Closed vocabulary members that were expected.",
+                                  "type": "array",
+                                  "itemsOf": {
+                                    "type": "string"
+                                  }
+                                },
+                                {
+                                  "name": "max_items",
+                                  "doc": "Maximum array length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "max_length",
+                                  "doc": "Maximum string length the value exceeded.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "maximum",
+                                  "doc": "Inclusive numeric upper bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                },
+                                {
+                                  "name": "min_items",
+                                  "doc": "Minimum array length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "min_length",
+                                  "doc": "Minimum string length the value failed.",
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                {
+                                  "name": "minimum",
+                                  "doc": "Inclusive numeric lower bound the value missed.",
+                                  "format": "double",
+                                  "type": "number"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "pointer",
+                              "doc": "JSON Pointer (RFC 6901) into the request body. Exactly one of pointer, parameter, or header is set.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "reason",
+                              "required": true,
+                              "doc": "Field-level reason from the closed reason registry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "instance",
+                        "required": true,
+                        "doc": "Request path and query string that failed. Empty only if the path is unknown.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "object",
+                        "doc": "Entity family when code is ENTITY_MERGED or ENTITY_DELETED.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "request_id",
+                        "required": true,
+                        "doc": "Same value as X-Request-ID. Prefix req_ plus a 26-character ULID.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "status",
+                        "required": true,
+                        "doc": "HTTP status. Matches the response status line.",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "name": "suspects",
+                        "doc": "Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation.",
+                        "type": "array",
+                        "itemsOf": {
+                          "type": "object",
+                          "children": [
+                            {
+                              "name": "display_name",
+                              "required": true,
+                              "doc": "The matching entry's display name. Must not be used as a discriminant.",
+                              "type": "string"
+                            },
+                            {
+                              "name": "id",
+                              "required": true,
+                              "doc": "Catalog id of the matching entry.",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "title",
+                        "required": true,
+                        "doc": "Stable English phrase for this type. Does not vary per request.",
+                        "type": "string"
+                      },
+                      {
+                        "name": "type",
+                        "required": true,
+                        "doc": "Stable problem type URI of the form https://developer.nextmoe.dev/problems/{domain}/{kebab-code}.",
+                        "format": "uri",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "curl": "curl -X POST \"https://api.nextmoe.dev/v2/catalog/works/search\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"filter\":{\"and\":[null],\"company_id\":\"1\",\"engine_id\":\"1\",\"not\":null,\"olang\":\"string\",\"or\":[null],\"platform\":\"string\",\"playtime_max\":0,\"playtime_min\":0,\"released_after\":\"2020-01-01\",\"released_before\":\"2020-01-01\",\"series_id\":\"1\",\"tag_id\":\"1\",\"tag_tree\":\"1\"}}'"
+            },
+            {
               "id": "getCatalogWork",
               "method": "get",
               "path": "/v2/catalog/works/{id}",

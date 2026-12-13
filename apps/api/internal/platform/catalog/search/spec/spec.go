@@ -36,9 +36,29 @@ type WorksFilter struct {
 	LabelID          int64
 	EngineID         int64
 	SeriesID         int64
+	Platform         string
 	ReleasedAfter    int64
 	ReleasedBefore   int64
 	OLang            OLang
+	Tree             *FilterNode
+}
+
+type FilterOp uint8
+
+const (
+	FilterAnd FilterOp = iota + 1
+	FilterOr
+	FilterNot
+	FilterTerms
+	FilterRange
+)
+
+type FilterNode struct {
+	Op       FilterOp
+	Children []FilterNode
+	Attr     string
+	AnyOf    []any
+	Gte, Lte *int64
 }
 
 type WorksQuery struct {

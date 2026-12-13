@@ -11,19 +11,19 @@ import (
 )
 
 func TestParseWorksFilterClosedVocab(t *testing.T) {
-	_, err := parseWorksFilter(&listWorksInput{ContentRating: "r17"}, false)
+	_, err := parseWorksFilter(&ListWorksInput{ContentRating: "r17"}, false)
 	if err == nil || err.Code != problem.CodeUnknownEnumValue {
 		t.Fatalf("content_rating: %v", err)
 	}
-	_, err = parseWorksFilter(&listWorksInput{ClaimState: "live,nope"}, false)
+	_, err = parseWorksFilter(&ListWorksInput{ClaimState: "live,nope"}, false)
 	if err == nil || err.Code != problem.CodeUnknownEnumValue {
 		t.Fatalf("claim_state: %v", err)
 	}
-	_, err = parseWorksFilter(&listWorksInput{ReleasedAfter: "2024-13-01"}, false)
+	_, err = parseWorksFilter(&ListWorksInput{ReleasedAfter: "2024-13-01"}, false)
 	if err == nil {
 		t.Fatal("bad date")
 	}
-	f, err := parseWorksFilter(&listWorksInput{
+	f, err := parseWorksFilter(&ListWorksInput{
 		Q: "千恋", ContentRating: "r18", CompanyID: "12", TagID: "1,2",
 		ReleasedAfter: "2020-01-01", OLang: "ja", Claimed: "true",
 		ClaimState: "live", ContentLimit: "sfw", CompanyRollup: "true",
@@ -43,7 +43,7 @@ func TestParseWorksFilterClosedVocab(t *testing.T) {
 }
 
 func TestParseWorksFilterOLangDefaultAll(t *testing.T) {
-	f, err := parseWorksFilter(&listWorksInput{}, false)
+	f, err := parseWorksFilter(&ListWorksInput{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestListWorksFilteredQAndIDsExclusive(t *testing.T) {
 // the moderation three are now readable, but only behind claim_events:read.
 func TestParseWorksFilterClaimStateIsPublicOnly(t *testing.T) {
 	for _, state := range []string{"pending", "declined", "hidden"} {
-		_, err := parseWorksFilter(&listWorksInput{ClaimState: state}, false)
+		_, err := parseWorksFilter(&ListWorksInput{ClaimState: state}, false)
 		if err == nil || err.Code != problem.CodeUnknownEnumValue {
 			t.Fatalf("claim_state=%s: %v", state, err)
 		}
@@ -116,7 +116,7 @@ func TestParseWorksFilterClaimStateIsPublicOnly(t *testing.T) {
 			t.Fatalf("claim_state=%s must not advertise the wider set: %+v", state, err.Errors)
 		}
 	}
-	f, err := parseWorksFilter(&listWorksInput{ClaimState: "none,live,draft"}, false)
+	f, err := parseWorksFilter(&ListWorksInput{ClaimState: "none,live,draft"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,14 +126,14 @@ func TestParseWorksFilterClaimStateIsPublicOnly(t *testing.T) {
 }
 
 func TestParseWorksFilterClaimStateModerationAllowed(t *testing.T) {
-	f, err := parseWorksFilter(&listWorksInput{ClaimState: "pending", Site: "kungal"}, true)
+	f, err := parseWorksFilter(&ListWorksInput{ClaimState: "pending", Site: "kungal"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(f.ClaimStates) != 1 || f.ClaimStates[0] != catmodel.ClaimStateKeyPending {
 		t.Fatalf("claim_states %+v", f.ClaimStates)
 	}
-	if _, err = parseWorksFilter(&listWorksInput{ClaimState: "nope"}, true); err == nil || err.Code != problem.CodeUnknownEnumValue {
+	if _, err = parseWorksFilter(&ListWorksInput{ClaimState: "nope"}, true); err == nil || err.Code != problem.CodeUnknownEnumValue {
 		t.Fatalf("the wider vocabulary is still closed: %v", err)
 	}
 }
@@ -188,18 +188,18 @@ func TestModerationClaimStateSiteAuthority(t *testing.T) {
 }
 
 func TestParseWorksFilterOwnerUID(t *testing.T) {
-	_, err := parseWorksFilter(&listWorksInput{OwnerUID: "7"}, false)
+	_, err := parseWorksFilter(&ListWorksInput{OwnerUID: "7"}, false)
 	if err == nil || err.Code != problem.CodeValidationFailed {
 		t.Fatalf("owner_uid without site: %v", err)
 	}
 	if len(err.Errors) != 1 || err.Errors[0].Reason != problem.ReasonInconsistentWith {
 		t.Fatalf("owner_uid field error %+v", err.Errors)
 	}
-	_, err = parseWorksFilter(&listWorksInput{OwnerUID: "nope", Site: "kungal"}, false)
+	_, err = parseWorksFilter(&ListWorksInput{OwnerUID: "nope", Site: "kungal"}, false)
 	if err == nil || err.Code != problem.CodeInvalidParameter {
 		t.Fatalf("owner_uid non-numeric: %v", err)
 	}
-	f, err := parseWorksFilter(&listWorksInput{OwnerUID: "7", Site: "kungal"}, false)
+	f, err := parseWorksFilter(&ListWorksInput{OwnerUID: "7", Site: "kungal"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestParseWorksFilterOwnerUID(t *testing.T) {
 
 func TestListWorksFilteredRefusesOwnerUIDOnSearch(t *testing.T) {
 	cat := &Catalog{Public: &catsvc.PublicService{}, Searcher: nil}
-	f, perr := parseWorksFilter(&listWorksInput{OwnerUID: "7", Site: "kungal", Q: "kanon"}, false)
+	f, perr := parseWorksFilter(&ListWorksInput{OwnerUID: "7", Site: "kungal", Q: "kanon"}, false)
 	if perr != nil {
 		t.Fatal(perr)
 	}
