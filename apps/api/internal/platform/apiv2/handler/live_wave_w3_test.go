@@ -188,23 +188,26 @@ func TestLiveUnknownFacetIs400OnEveryListFace(t *testing.T) {
 	require.NotEqual(t, 400, status, "a declared facet must survive the token check: %s", body)
 }
 
-// WorksSearchFilter has no Site and no Platform member, so both were accepted
-// and dropped on the way to the search engine — and facets= alone is enough to switch
-// the collection to search, which is how all three consumers reach that lane.
+// WorksSearchFilter has no Site member, so site= was accepted and dropped on
+// the way to the search engine — and facets= alone is enough to switch the
+// collection to search, which is how all three consumers reach that lane.
 func TestLiveSearchRefusesTheFiltersItCannotApply(t *testing.T) {
 	env := liveCatalog(t)
 	for _, q := range []string{
 		"q=anything&site=" + liveSite,
 		"facets=olang&site=" + liveSite,
-		"sort=popularity&platform=win",
 	} {
 		status, _, body := liveDo(t, env, http.MethodGet, "/v2/catalog/works?"+q, liveAppKey, "")
 		require.Equalf(t, 400, status, "%s: %s", q, body)
 		require.Equal(t, "MUTUALLY_EXCLUSIVE_PARAMETERS", liveProblemCode(t, body), q)
 	}
-	// Control: the same filters on the registry lane are honored, not refused.
+	// Control: the same filter on the registry lane is honored, not refused.
 	status, _, body := liveDo(t, env, http.MethodGet, "/v2/catalog/works?limit=1&site="+liveSite, liveAppKey, "")
 	require.Equal(t, 200, status, string(body))
+	// platform= is an index attribute now. The fixture binds no search backend,
+	// so the discriminant is "not 400", not "200".
+	status, _, body = liveDo(t, env, http.MethodGet, "/v2/catalog/works?sort=popularity&platform=win", liveAppKey, "")
+	require.NotEqual(t, 400, status, string(body))
 }
 
 // Every /v2/catalog/* body varies by credential and declared no cache intent, so
