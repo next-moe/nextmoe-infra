@@ -42,7 +42,7 @@ func TestListWorksRatingSortRidesTheSearchLane(t *testing.T) {
 	}
 	cat := &Catalog{Public: &catsvc.PublicService{}}
 
-	in := &listWorksInput{
+	in := &ListWorksInput{
 		TagID: "3,5", CompanyID: "7", OLang: "ja,zh-Hans", ReleasedAfter: "2010-01-01", ReleasedBefore: "2020-12-31",
 		ContentRating: "sensitive",
 	}

@@ -188,6 +188,30 @@ func (s *PublicService) TagExclusion(ctx context.Context, exact, trees []int64) 
 	return out, nil
 }
 
+func (s *PublicService) TagSubtrees(ctx context.Context, roots []int64) (map[int64][]int64, error) {
+	out := make(map[int64][]int64, len(roots))
+	if len(roots) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		Root int64
+		ID   int64
+	}
+	if err := s.db.WithContext(ctx).Raw(`
+		WITH RECURSIVE d(root, id) AS (
+			SELECT id, id FROM catalog_tag WHERE id IN ?
+			UNION
+			SELECT d.root, p.tag_id FROM catalog_tag_parent p JOIN d ON p.parent_id = d.id
+		)
+		SELECT root, id FROM d ORDER BY root, id`, roots).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.Root] = append(out[r.Root], r.ID)
+	}
+	return out, nil
+}
+
 func tagExclusionWhere(workCol string, ids []int64) (string, []any) {
 	if len(ids) == 0 {
 		return "", nil

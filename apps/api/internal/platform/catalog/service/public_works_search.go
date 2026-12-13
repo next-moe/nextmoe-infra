@@ -44,9 +44,11 @@ type WorksSearchFilter struct {
 	ExcludeTagIDs  []int64
 	EngineID       int64
 	SeriesID       int64
+	Platform       string
 	ReleasedAfter  int64
 	ReleasedBefore int64
 	OLang          PublicOLang
+	Tree           *spec.FilterNode
 	NSFW           bool
 	Sort           string
 	Facets         []string
@@ -201,9 +203,11 @@ func (f WorksSearchFilter) worksFilter(docID string) spec.WorksFilter {
 		LabelID:        f.LabelID,
 		EngineID:       f.EngineID,
 		SeriesID:       f.SeriesID,
+		Platform:       f.Platform,
 		ReleasedAfter:  f.ReleasedAfter,
 		ReleasedBefore: f.ReleasedBefore,
 		OLang:          f.OLang.Spec(),
+		Tree:           f.Tree,
 	}
 	if !f.NSFW {
 		r := model.ContentRatingR18

@@ -127,7 +127,7 @@ func TestEveryOperationDeclaresTheCredentialItsGateDemands(t *testing.T) {
 			}
 			if anon {
 				require.Emptyf(t, op.Security[len(schemes)], "%s: the anonymous alternative is the empty requirement", op.OperationID)
-				require.Equalf(t, http.MethodGet, op.Method,
+				require.Truef(t, op.Method == http.MethodGet || anonymousReadPosts[op.OperationID],
 					"%s: anonymous access was opened for reads; a write under this prefix needs its own decision", op.OperationID)
 				require.Containsf(t, op.Description, anonymousCallsSentence, "%s answers anonymously and must say so", op.OperationID)
 				anonymous++
@@ -147,6 +147,9 @@ func TestEveryOperationDeclaresTheCredentialItsGateDemands(t *testing.T) {
 }
 
 const anonymousCallsSentence = "Anonymous calls are allowed and limited per IP address"
+
+// Reads that take POST only because their query does not fit a URL.
+var anonymousReadPosts = map[string]bool{"searchCatalogWorks": true}
 
 // The gate keys on what fiber matched, and the document is generated from the
 // same predicate, so an unreachable path in one of them is a silent hole in the
