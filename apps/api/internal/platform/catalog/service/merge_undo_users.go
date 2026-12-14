@@ -96,6 +96,17 @@ func restoreUserCollisions(tx *gorm.DB, et int16, proposalID, src, dst int64, ex
 		if err != nil {
 			return err
 		}
+		var payload string
+		if err := tx.Raw(`SELECT coalesce(jsonb_agg(row), '[]')::text FROM catalog_merge_movement
+			WHERE proposal_id = ? AND table_name = ?`, proposalID, t.table).Scan(&payload).Error; err != nil {
+			return err
+		}
+		if cols, err = recordedColumns(tx, cols, payload); err != nil {
+			return err
+		}
+		if len(cols) == 0 {
+			continue
+		}
 		insertCols := make([]string, 0, len(cols))
 		values := make([]string, 0, len(cols))
 		for _, c := range cols {

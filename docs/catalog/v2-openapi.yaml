@@ -176,6 +176,45 @@ components:
       required:
         - items
       type: object
+    BrowsingHistoryChange:
+      additionalProperties: true
+      properties:
+        browsing_history:
+          description: "The account's switch as it stands now. off: delete every entry you keep for this account and record none until an entry says on."
+          enum:
+            - "on"
+            - "off"
+          type: string
+          x-vocabulary-closed: true
+        changed_at:
+          description: RFC 3339 UTC with sub-second precision. When the entry last moved. The feed's order.
+          format: date-time
+          maxLength: 40
+          type: string
+        cleared_at:
+          description: RFC 3339 UTC with sub-second precision. Delete this account's entries viewed at or before it. It is the time of the last switch to off or the last clear across apps, whichever is later; switching back on does not move it.
+          format: date-time
+          maxLength: 40
+          type: string
+        object:
+          description: Type discriminant. Always browsing_history_change.
+          enum:
+            - browsing_history_change
+          type: string
+          x-vocabulary-closed: true
+        user_id:
+          description: The central sign-in user id shared by every NextMoe site, not one site's own user id.
+          maxLength: 20
+          minLength: 1
+          pattern: ^[0-9]+$
+          type: string
+      required:
+        - object
+        - user_id
+        - browsing_history
+        - cleared_at
+        - changed_at
+      type: object
     BrowsingHistoryEntry:
       additionalProperties: true
       properties:
@@ -2039,6 +2078,10 @@ components:
             $ref: "#/components/schemas/LocalizedText"
           description: BCP-47 keys. Empty object if none. Must not be used as a discriminant.
           type: object
+        note:
+          description: "On a voices[] entry only: the version or language this voicing is credited for (PS2, English, Remake...), as the source wrote it. Absent when unrecorded. Show it beside the name when a character has more than one voice on the work. Must not be used as a discriminant."
+          maxLength: 512
+          type: string
         object:
           description: Type discriminant. Always credit_name.
           enum:
@@ -3886,6 +3929,62 @@ components:
           description: Members of this page. Empty array, never null.
           items:
             $ref: "#/components/schemas/Appearance"
+          type: array
+        missing:
+          description: ids requested but not visible. Present only on the ids=/refs= batch lane.
+          items:
+            type: string
+          type: array
+        next_cursor:
+          description: Opaque keyset cursor. Omitted on the last page.
+          maxLength: 512
+          pattern: ^cur_[A-Za-z0-9._~-]+$
+          type: string
+        object:
+          description: Type discriminant. Always list.
+          enum:
+            - list
+          type: string
+          x-vocabulary-closed: true
+        total:
+          description: Present when include_total=true, and always in page mode (page=). Same visibility gate as items.
+          format: int64
+          minimum: 0
+          type: integer
+        total_relation:
+          description: "Present in page mode only. eq: total is exact. gte: total is a lower bound."
+          enum:
+            - eq
+            - gte
+          type: string
+          x-vocabulary-closed: true
+      required:
+        - object
+        - items
+      type: object
+    ListBrowsingHistoryChange:
+      additionalProperties: true
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/ListBrowsingHistoryChange.json
+          format: uri
+          readOnly: true
+          type: string
+        facets:
+          additionalProperties:
+            items:
+              $ref: "#/components/schemas/FacetValue"
+            type:
+              - array
+              - "null"
+          description: Named facet buckets. Present only when facets= is requested.
+          type: object
+        items:
+          description: Members of this page. Empty array, never null.
+          items:
+            $ref: "#/components/schemas/BrowsingHistoryChange"
           type: array
         missing:
           description: ids requested but not visible. Present only on the ids=/refs= batch lane.
@@ -13471,6 +13570,13 @@ components:
             - "off"
           type: string
           x-vocabulary-closed: true
+        browsing_history_cleared_at:
+          description: "RFC 3339 UTC with sub-second precision. Every app must drop this account's history viewed at or before it: it moves when browsing_history is switched off and when every app's history is cleared (DELETE /v2/me/history?scope=all). An app that keeps its own history (topics, resources) hides older entries when it reads this, and deletes them when /v2/browsing-history/changes delivers it. null while neither has happened."
+          format: date-time
+          maxLength: 40
+          type:
+            - string
+            - "null"
         browsing_history_sharing:
           description: per_app, the default, lets each app read only the history it recorded. shared also lets an app holding history:read read every app's history merged, with scope=all.
           enum:
@@ -13511,6 +13617,7 @@ components:
         - followed_companies
         - browsing_history
         - browsing_history_sharing
+        - browsing_history_cleared_at
         - updated_at
       type: object
     UserRating:
@@ -15366,6 +15473,96 @@ components:
         - title_kind
         - is_machine
       type: object
+    WorksFilterNode:
+      additionalProperties: true
+      properties:
+        and:
+          description: Matches a work every child matches.
+          items:
+            $ref: "#/components/schemas/WorksFilterNode"
+          maxItems: 100
+          minItems: 1
+          type: array
+        company_id:
+          description: "Catalog company id, exactly: company_rollup has no equivalent here."
+          maxLength: 20
+          pattern: ^[0-9]+$
+          type: string
+        engine_id:
+          description: Catalog engine id.
+          maxLength: 20
+          pattern: ^[0-9]+$
+          type: string
+        not:
+          $ref: "#/components/schemas/WorksFilterNode"
+          description: Matches a work the child does not match.
+        olang:
+          description: Original language, an exact BCP-47 tag such as ja or zh-Hans. Open vocabulary; unknown values match nothing.
+          format: bcp47
+          maxLength: 32
+          type: string
+        or:
+          description: Matches a work at least one child matches.
+          items:
+            $ref: "#/components/schemas/WorksFilterNode"
+          maxItems: 100
+          minItems: 1
+          type: array
+        platform:
+          description: Platform token, as the platform parameter. Open vocabulary; unknown values match nothing.
+          maxLength: 16
+          pattern: ^[a-z0-9]+$
+          type: string
+        playtime_max:
+          description: Minutes, inclusive. A work with no recorded playtime never matches.
+          format: int64
+          minimum: 0
+          type: integer
+        playtime_min:
+          description: Minutes, inclusive. A work with no recorded playtime never matches.
+          format: int64
+          minimum: 0
+          type: integer
+        released_after:
+          description: YYYY-MM-DD inclusive, on each work's release_date. A work with no release date never matches.
+          format: date
+          maxLength: 10
+          type: string
+        released_before:
+          description: YYYY-MM-DD inclusive, on each work's release_date. A work with no release date never matches.
+          format: date
+          maxLength: 10
+          type: string
+        series_id:
+          description: Catalog series id.
+          maxLength: 20
+          pattern: ^[0-9]+$
+          type: string
+        tag_id:
+          description: Canonical tag id. Matches a work carrying the tag, from any source and at any spoiler level.
+          maxLength: 20
+          pattern: ^[0-9]+$
+          type: string
+        tag_tree:
+          description: Canonical tag id. As tag_id, and also matches a work carrying any tag below it in the tag hierarchy (Tag.descendant_count counts them).
+          maxLength: 20
+          pattern: ^[0-9]+$
+          type: string
+      type: object
+    WorksSearchBody:
+      additionalProperties: true
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/WorksSearchBody.json
+          format: uri
+          readOnly: true
+          type: string
+        filter:
+          $ref: "#/components/schemas/WorksFilterNode"
+          description: The boolean filter. Absent matches every work the query parameters match.
+      type: object
   securitySchemes:
     applicationKey:
       description: An application key (nmk_...) minted in the developer portal. Required scopes are named in each operation's description; a key without them answers 403 SCOPE_REQUIRED.
@@ -15378,10 +15575,87 @@ components:
 info:
   description: "NextMoe public API v2. Public since 2026-08-25: any application mints its own nmk_ key in the developer portal, no approval required. The /v2/catalog read surface also answers with no credential at all; such calls share one rate limit and daily quota per IPv4 address or IPv6 /64, well below a key's. The shape evolves additively; a breaking change to this document fails CI."
   title: NextMoe Public API v2
-  version: 2.91.0
+  version: 2.94.0
   x-stability: stable
 openapi: 3.1.0
 paths:
+  /v2/browsing-history/changes:
+    get:
+      description: "Every account whose browsing history each app must act on, oldest change first, keyset-paginated: it switched browsing_history off or back on, or cleared every app's history. **This is the channel for a site that keeps its own browsing history** of things the catalog does not hold, such as forum topics or resources. Apply each entry as the account's current state: browsing_history off means delete everything you keep for the account and record nothing until an entry says on; either way delete the account's entries viewed at or before cleared_at. An account appears once, at its latest change, so applying entries in order is idempotent. Bootstrap from an empty cursor (the first drain lists every account that ever switched off or cleared), then poll at your own cadence. next_cursor comes only with a full page, so keep the last one you received and poll from it: the partial page after it is read again. A change surfaces five seconds after it commits. Deleted accounts are not listed; they come from the sign-in service's deleted-accounts feed. Requires an application key with the history_changes:read scope on top of catalog:read; a user access token is refused. The scope is granted by an operator, not self-service, because the answer names accounts and when they cleared their history."
+      operationId: listBrowsingHistoryChanges
+      parameters:
+        - description: Opaque keyset cursor from a prior next_cursor.
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque keyset cursor from a prior next_cursor.
+            maxLength: 512
+            type: string
+        - description: Page size 1-100, default 100. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped.
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: Page size 1-100, default 100. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped.
+            maxLength: 8
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListBrowsingHistoryChange"
+          description: OK
+        "304":
+          description: Not Modified. The representation is unchanged.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      security:
+        - applicationKey: []
+      summary: Browsing history switches and clears feed
+      tags:
+        - browsing-history
   /v2/catalog/calendar:
     get:
       description: "One collection. month=/year= pick a window; precision= and status= select among the dated month, year-only, and undated views that were three v1 routes. A work sits where its release_date puts it, the same date the works list shows: a trial before the full release does not move it. content_limit= gates on the editorial display axis, olang= on the original language (absent = ja), and exclude_company_kind= drops works whose every company is of an excluded kind (absent = doujin_circle, so by default the calendar lists Japanese commercial works; olang=all and exclude_company_kind=none widen it). meta carries today plus, on the dated month window, min_month/max_month/has_prev/has_next for month navigation. Anonymous calls are allowed and limited per IP address; an application key or a user access token with catalog:read gets its own, higher limit. ids= is not accepted. include=titles,refs,intros,covers,companies,ratings,tags,credits fills on this lane; view=full is all of them except credits, which is an explicit ask. On a collection lane titles elects latin/localized and covers elects the two cover slots that grade the base cover — the full titles[] and covers[] arrays, and relations/releases/popularity/playtimes/series/platforms/screenshots/characters/engines/links, are per-record blocks and live on /v2/catalog/works/{id} and its sub-resources; asking for one here is 400 UNKNOWN_INCLUDE."
@@ -21480,6 +21754,338 @@ paths:
         - userToken: []
         - {}
       summary: List catalog works
+      tags:
+        - catalog
+  /v2/catalog/works/search:
+    post:
+      description: "The works collection with an AND/OR/NOT filter in the body. filter is a tree: every node is an object with exactly one key, either and, or (arrays of nodes), not (one node), or a leaf: tag_id, tag_tree, company_id, series_id, engine_id, platform, olang, released_after, released_before, playtime_min, playtime_max. A range is two sibling leaves under and. The tree is ANDed with every query parameter, which mean what they mean on GET /v2/catalog/works, and with the same nsfw and ban gates, so a filter only narrows what that GET would answer. At most 5 levels and 100 leaves; a node that breaks a rule is 422 VALIDATION_FAILED with a JSON pointer to it. This operation always reads the search index: sort defaults to relevance with q= and to popularity without it. next_cursor carries only the page number, so send the same body with it, or use page=. ids=, refs=, owner_uid= and site= are refused. Anonymous calls are allowed and limited per IP address, as on GET /v2/catalog/works. include= takes titles, refs, intros, covers, companies, ratings, tags, credits, playtimes. view=full is titles, refs, intros, covers, companies, ratings, tags; credits, playtimes come only when include= names them."
+      operationId: searchCatalogWorks
+      parameters:
+        - description: Opaque keyset cursor from a prior next_cursor. Must start with cur_.
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque keyset cursor from a prior next_cursor. Must start with cur_.
+            maxLength: 512
+            type: string
+        - description: Page size 1-100, default 20. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped.
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: Page size 1-100, default 20. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped.
+            maxLength: 8
+            type: string
+        - description: basic (default) or full. Closed vocabulary.
+          explode: false
+          in: query
+          name: view
+          schema:
+            description: basic (default) or full. Closed vocabulary.
+            maxLength: 16
+            type: string
+        - description: Comma-separated blocks. Unknown token is 400 UNKNOWN_INCLUDE.
+          explode: false
+          in: query
+          name: include
+          schema:
+            description: Comma-separated blocks. Unknown token is 400 UNKNOWN_INCLUDE.
+            maxLength: 1024
+            type: string
+        - description: Comma-separated top-level keys after view/include. Unknown token is 400 UNKNOWN_FIELD. object and id are always kept.
+          explode: false
+          in: query
+          name: fields
+          schema:
+            description: Comma-separated top-level keys after view/include. Unknown token is 400 UNKNOWN_FIELD. object and id are always kept.
+            maxLength: 1024
+            type: string
+        - description: "Comma-separated ids, max 100. Batch lane: no pagination."
+          explode: false
+          in: query
+          name: ids
+          schema:
+            description: "Comma-separated ids, max 100. Batch lane: no pagination."
+            maxLength: 4096
+            type: string
+        - description: "Comma-separated source:external_id, max 100. Batch lane: no pagination."
+          explode: false
+          in: query
+          name: refs
+          schema:
+            description: "Comma-separated source:external_id, max 100. Batch lane: no pagination."
+            maxLength: 4096
+            type: string
+        - description: true to include total. Only true or false.
+          explode: false
+          in: query
+          name: include_total
+          schema:
+            description: true to include total. Only true or false.
+            maxLength: 8
+            type: string
+        - description: Comma-separated facet names. Unknown token is 400 UNKNOWN_FACET.
+          explode: false
+          in: query
+          name: facets
+          schema:
+            description: Comma-separated facet names. Unknown token is 400 UNKNOWN_FACET.
+            maxLength: 512
+            type: string
+        - description: Closed per-collection sort key.
+          explode: false
+          in: query
+          name: sort
+          schema:
+            description: Closed per-collection sort key.
+            maxLength: 32
+            type: string
+        - description: true includes r18. false or absent hides r18. Only true or false.
+          explode: false
+          in: query
+          name: nsfw
+          schema:
+            description: true includes r18. false or absent hides r18. Only true or false.
+            maxLength: 8
+            type: string
+        - description: Work title search. Switches this collection to the search index; sort defaults to relevance. Must not be used as a discriminant.
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Work title search. Switches this collection to the search index; sort defaults to relevance. Must not be used as a discriminant.
+            maxLength: 512
+            type: string
+        - description: "Closed: all_ages, sensitive, r18. r18 requires nsfw=true."
+          explode: false
+          in: query
+          name: content_rating
+          schema:
+            description: "Closed: all_ages, sensitive, r18. r18 requires nsfw=true."
+            maxLength: 16
+            type: string
+        - description: true or false. Absent = no gate.
+          explode: false
+          in: query
+          name: claimed
+          schema:
+            description: true or false. Absent = no gate.
+            maxLength: 8
+            type: string
+        - description: "Comma-separated closed states: none, live, draft. pending, declined and hidden are the per-site moderation queue: they need a key holding claim_events:read and a site= naming the caller's own site, and are otherwise not in the vocabulary."
+          explode: false
+          in: query
+          name: claim_state
+          schema:
+            description: "Comma-separated closed states: none, live, draft. pending, declined and hidden are the per-site moderation queue: they need a key holding claim_events:read and a site= naming the caller's own site, and are otherwise not in the vocabulary."
+            maxLength: 128
+            type: string
+        - description: "Comma-separated closed editorial axis: sfw, nsfw."
+          explode: false
+          in: query
+          name: content_limit
+          schema:
+            description: "Comma-separated closed editorial axis: sfw, nsfw."
+            maxLength: 32
+            type: string
+        - description: Claiming site key. Open vocabulary; unknown values match nothing.
+          explode: false
+          in: query
+          name: site
+          schema:
+            description: Claiming site key. Open vocabulary; unknown values match nothing.
+            maxLength: 64
+            type: string
+        - description: The claiming site's own user id of the claim owner. Requires site=. Live registry filter; cannot be combined with q=, page= or search sorts.
+          explode: false
+          in: query
+          name: owner_uid
+          schema:
+            description: The claiming site's own user id of the claim owner. Requires site=. Live registry filter; cannot be combined with q=, page= or search sorts.
+            maxLength: 20
+            type: string
+        - description: Catalog company id. Live registry filter when q= is absent.
+          explode: false
+          in: query
+          name: company_id
+          schema:
+            description: Catalog company id. Live registry filter when q= is absent.
+            maxLength: 20
+            type: string
+        - description: true expands company_id one hop down imprint/subsidiary. Only true or false.
+          explode: false
+          in: query
+          name: company_rollup
+          schema:
+            description: true expands company_id one hop down imprint/subsidiary. Only true or false.
+            maxLength: 8
+            type: string
+        - description: Comma-separated canonical tag ids, AND, max 10.
+          explode: false
+          in: query
+          name: tag_id
+          schema:
+            description: Comma-separated canonical tag ids, AND, max 10.
+            maxLength: 256
+            type: string
+        - description: "Comma-separated canonical tag ids, max 100. Drops every work that carries any of them, from any source and at any spoiler level. ANDed with the other filters, tag_id included: a tag named in both leaves nothing."
+          explode: false
+          in: query
+          name: exclude_tag_id
+          schema:
+            description: "Comma-separated canonical tag ids, max 100. Drops every work that carries any of them, from any source and at any spoiler level. ANDed with the other filters, tag_id included: a tag named in both leaves nothing."
+            maxLength: 2048
+            type: string
+        - description: Comma-separated canonical tag ids, max 100. As exclude_tag_id, and each id also drops the works carrying any tag below it in the tag hierarchy (Tag.descendant_count counts them).
+          explode: false
+          in: query
+          name: exclude_tag_tree
+          schema:
+            description: Comma-separated canonical tag ids, max 100. As exclude_tag_id, and each id also drops the works carrying any tag below it in the tag hierarchy (Tag.descendant_count counts them).
+            maxLength: 2048
+            type: string
+        - description: Catalog series id.
+          explode: false
+          in: query
+          name: series_id
+          schema:
+            description: Catalog series id.
+            maxLength: 20
+            type: string
+        - description: Catalog engine id.
+          explode: false
+          in: query
+          name: engine_id
+          schema:
+            description: Catalog engine id.
+            maxLength: 20
+            type: string
+        - description: Open vocabulary platform token. Unknown matches nothing.
+          explode: false
+          in: query
+          name: platform
+          schema:
+            description: Open vocabulary platform token. Unknown matches nothing.
+            maxLength: 64
+            type: string
+        - description: YYYY-MM-DD inclusive, on each work's release_date.
+          explode: false
+          in: query
+          name: released_after
+          schema:
+            description: YYYY-MM-DD inclusive, on each work's release_date.
+            maxLength: 10
+            type: string
+        - description: YYYY-MM-DD inclusive, on each work's release_date.
+          explode: false
+          in: query
+          name: released_before
+          schema:
+            description: YYYY-MM-DD inclusive, on each work's release_date.
+            maxLength: 10
+            type: string
+        - description: Comma-separated BCP-47, or all. Open vocabulary; unknown values match nothing. Absent = no language gate.
+          explode: false
+          in: query
+          name: olang
+          schema:
+            description: Comma-separated BCP-47, or all. Open vocabulary; unknown values match nothing. Absent = no language gate.
+            maxLength: 64
+            type: string
+        - description: "lexical (default) ranks q= by title and alias matching. hybrid also matches q= by meaning against each work's titles, tags and intro, so a description such as a half-remembered premise finds the work; it requires q=, ranks at most 100 hits, and cannot be combined with facets= or a sort other than relevance. The list's search_mode reports the mode that actually ranked the page: hybrid falls back to lexical when the semantic side is unavailable."
+          explode: false
+          in: query
+          name: search_mode
+          schema:
+            description: "lexical (default) ranks q= by title and alias matching. hybrid also matches q= by meaning against each work's titles, tags and intro, so a description such as a half-remembered premise finds the work; it requires q=, ranks at most 100 hits, and cannot be combined with facets= or a sort other than relevance. The list's search_mode reports the mode that actually ranked the page: hybrid falls back to lexical when the semantic side is unavailable."
+            enum:
+              - lexical
+              - hybrid
+            maxLength: 16
+            type: string
+            x-vocabulary-closed: true
+        - description: "1-based page number. Selects page mode: the response carries total and total_relation and no next_cursor. page times limit may not exceed 10000; the last reachable page is min(ceil(total/limit), floor(10000/limit)). Cannot be combined with cursor, ids or refs."
+          explode: false
+          in: query
+          name: page
+          schema:
+            description: "1-based page number. Selects page mode: the response carries total and total_relation and no next_cursor. page times limit may not exceed 10000; the last reachable page is min(ceil(total/limit), floor(10000/limit)). Cannot be combined with cursor, ids or refs."
+            maxLength: 8
+            type: string
+        - description: "Makes the request safe to retry. The same key with the same body within 24 hours replays the first response with Idempotency-Replayed: true; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED; a retry while the first request is still running is 409 IDEMPOTENCY_REQUEST_IN_PROGRESS. Scoped to the caller and the path."
+          in: header
+          name: Idempotency-Key
+          schema:
+            description: "Makes the request safe to retry. The same key with the same body within 24 hours replays the first response with Idempotency-Replayed: true; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED; a retry while the first request is still running is 409 IDEMPOTENCY_REQUEST_IN_PROGRESS. Scoped to the caller and the path."
+            maxLength: 255
+            minLength: 1
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorksSearchBody"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListWork"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      security:
+        - applicationKey: []
+        - userToken: []
+        - {}
+      summary: Search catalog works with a boolean filter
       tags:
         - catalog
   /v2/catalog/works/{id}:
@@ -28733,7 +29339,7 @@ paths:
         - me
   /v2/me/history:
     delete:
-      description: "Deletes the bearer's browsing history: this app's with the default scope=app, every app's with scope=all. Recording goes on afterwards; to stop it, set browsing_history to off on PATCH /v2/me/privacy. 204 with no body. Requires a user access token. Any app may call this; no scope is required."
+      description: "Deletes the bearer's browsing history: this app's with the default scope=app, every app's with scope=all. scope=all also moves browsing_history_cleared_at on /v2/me/privacy, and apps that keep their own history (topics, resources) delete theirs when /v2/browsing-history/changes delivers it. Recording goes on afterwards; to stop it, set browsing_history to off on PATCH /v2/me/privacy. 204 with no body. Requires a user access token. Any app may call this; no scope is required."
       operationId: clearMyBrowsingHistory
       parameters:
         - description: "app (the default) acts on the history this app recorded. all acts on every app's history merged per work: listing it needs the history:read scope and the account's browsing_history_sharing set to shared; deleting it needs neither."
@@ -30977,7 +31583,7 @@ paths:
         - me
   /v2/me/privacy:
     get:
-      description: play_records says who may read the bearer's play states and playtimes on /v2/work-records; followed_companies who may read the companies they follow on /v2/followed-companies; browsing_history and browsing_history_sharing govern /v2/me/history. An account that never changed a switch answers play_records public, followed_companies private, browsing_history on and browsing_history_sharing per_app, with a null updated_at. Requires a user access token. Any app may call this; no scope is required.
+      description: play_records says who may read the bearer's play states and playtimes on /v2/work-records; followed_companies who may read the companies they follow on /v2/followed-companies; browsing_history and browsing_history_sharing govern /v2/me/history, and browsing_history_cleared_at says up to when every app must have dropped the account's history. An account that never changed a switch answers play_records public, followed_companies private, browsing_history on and browsing_history_sharing per_app, with a null updated_at. Requires a user access token. Any app may call this; no scope is required.
       operationId: getMyPrivacy
       responses:
         "200":
@@ -31030,7 +31636,7 @@ paths:
       tags:
         - me
     patch:
-      description: "Sets the switches the body names and leaves the others as they are; an empty body changes nothing. The change applies to the next request. browsing_history=off deletes every app's browsing history before it answers. A third-party app may switch browsing history off and sharing back to per_app, never the other way: that is 422 VALIDATION_FAILED with reason NOT_PERMITTED, and nothing in the body is applied. Requires a user access token. Any app may call this; no scope is required."
+      description: "Sets the switches the body names and leaves the others as they are; an empty body changes nothing. The change applies to the next request. browsing_history=off deletes every app's browsing history before it answers and moves browsing_history_cleared_at; apps that keep their own history learn of it from /v2/browsing-history/changes. A third-party app may switch browsing history off and sharing back to per_app, never the other way: that is 422 VALIDATION_FAILED with reason NOT_PERMITTED, and nothing in the body is applied. Requires a user access token. Any app may call this; no scope is required."
       operationId: patchMyPrivacy
       requestBody:
         content:

@@ -15,12 +15,12 @@ func TestListWorksHybridRefusesWhatItCannotRank(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		raw   collect.Raw
-		in    listWorksInput
+		in    ListWorksInput
 		param string
 	}{
-		{"no q", collect.Raw{}, listWorksInput{SearchMode: "hybrid"}, "q"},
-		{"facets", collect.Raw{Facets: "olang"}, listWorksInput{SearchMode: "hybrid", Q: "猫耳"}, "facets"},
-		{"non-relevance sort", collect.Raw{Sort: "popularity"}, listWorksInput{SearchMode: "hybrid", Q: "猫耳"}, "sort"},
+		{"no q", collect.Raw{}, ListWorksInput{SearchMode: "hybrid"}, "q"},
+		{"facets", collect.Raw{Facets: "olang"}, ListWorksInput{SearchMode: "hybrid", Q: "猫耳"}, "facets"},
+		{"non-relevance sort", collect.Raw{Sort: "popularity"}, ListWorksInput{SearchMode: "hybrid", Q: "猫耳"}, "sort"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			q, perr := collect.Parse(tc.raw, collect.WorkListSpec())
@@ -38,7 +38,7 @@ func TestListWorksHybridRefusesWhatItCannotRank(t *testing.T) {
 			}
 		})
 	}
-	if _, ferr := parseWorksFilter(&listWorksInput{SearchMode: "semantic"}, false); ferr == nil {
+	if _, ferr := parseWorksFilter(&ListWorksInput{SearchMode: "semantic"}, false); ferr == nil {
 		t.Fatal("search_mode is a closed vocabulary")
 	}
 }
@@ -56,7 +56,7 @@ func TestListWorksHybridPassesTheModeAndReportsIt(t *testing.T) {
 	if perr != nil {
 		t.Fatal(perr)
 	}
-	f, ferr := parseWorksFilter(&listWorksInput{SearchMode: "hybrid", Q: "有猫耳妹妹的催泪作品", TagID: "3"}, false)
+	f, ferr := parseWorksFilter(&ListWorksInput{SearchMode: "hybrid", Q: "有猫耳妹妹的催泪作品", TagID: "3"}, false)
 	if ferr != nil {
 		t.Fatal(ferr)
 	}
@@ -71,7 +71,7 @@ func TestListWorksHybridPassesTheModeAndReportsIt(t *testing.T) {
 		t.Fatalf("the list must report the mode that ranked it, got %v", out.SearchMode)
 	}
 
-	f, _ = parseWorksFilter(&listWorksInput{Q: "千恋"}, false)
+	f, _ = parseWorksFilter(&ListWorksInput{Q: "千恋"}, false)
 	out, err = cat.ListWorksFiltered(context.Background(), q, f)
 	if err != nil {
 		t.Fatal(err)

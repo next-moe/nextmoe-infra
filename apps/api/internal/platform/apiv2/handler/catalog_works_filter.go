@@ -13,6 +13,7 @@ import (
 	"api/internal/platform/apiv2/repr"
 	"api/internal/platform/catalog/dto"
 	catmodel "api/internal/platform/catalog/model"
+	"api/internal/platform/catalog/search/spec"
 	catsvc "api/internal/platform/catalog/service"
 )
 
@@ -36,6 +37,8 @@ type worksFilter struct {
 	ReleasedBefore int64
 	OLang          catsvc.PublicOLang
 	SearchMode     string
+	Search         bool
+	Tree           *spec.FilterNode
 }
 
 var publicClaimStates = []string{
@@ -104,7 +107,7 @@ func fenceModerationSite(f worksFilter, ownSite string) *problem.Problem {
 	return nil
 }
 
-func parseWorksFilter(in *listWorksInput, moderationAllowed bool) (worksFilter, *problem.Problem) {
+func parseWorksFilter(in *ListWorksInput, moderationAllowed bool) (worksFilter, *problem.Problem) {
 	f := worksFilter{OLang: catsvc.PublicOLang{All: true}}
 	if in == nil {
 		return f, nil
@@ -264,32 +267,27 @@ func (c *Catalog) ListWorksFiltered(ctx context.Context, q collect.Query, f work
 		return c.listWorksSQL(ctx, q, f, inc)
 	}
 	if f.OwnerUID > 0 {
-		p := problem.New(problem.CodeMutuallyExclusiveParameters, "", "", "owner_uid= cannot be combined with q=, page= or search sorts.")
+		p := problem.New(problem.CodeMutuallyExclusiveParameters, "", "", "owner_uid= cannot be combined with q=, page=, search sorts or a filter search.")
 		p.Errors = []problem.FieldError{{Parameter: "owner_uid", Reason: problem.ReasonNotAllowedValue, Detail: "the search index carries no claim owner"}}
 		return repr.ListWork{}, p
 	}
-	// WorksSearchFilter has no Site and no Platform member, so these two were
-	// accepted, dropped on the way to the search engine and answered with the
-	// unfiltered population — including whenever facets= alone switched the
-	// collection to search, which is how the consumers reach this lane. They are
-	// refused rather than filtered because neither is a filterable attribute on
-	// the works index; making them work is a document-shape change and a
-	// reindex, not a parameter fix.
-	if f.Site != "" || f.Platform != "" {
-		name := "site"
-		if f.Site == "" {
-			name = "platform"
-		}
-		p := problem.New(problem.CodeMutuallyExclusiveParameters, "", "", name+"= cannot be combined with q=, facets=, page= or a search sort.")
-		p.Errors = []problem.FieldError{{Parameter: name, Reason: problem.ReasonNotAllowedValue,
-			Detail: "the search index carries neither the claiming site nor the platform; drop q=/facets=/page=/the search sort to filter on it"}}
+	// WorksSearchFilter has no Site member, so site= was accepted, dropped on the
+	// way to the search engine and answered with the unfiltered population —
+	// including whenever facets= alone switched the collection to search, which
+	// is how the consumers reach this lane. It is refused rather than filtered
+	// because the claiming site is not an attribute on the works index; making it
+	// work is a document-shape change and a reindex, not a parameter fix.
+	if f.Site != "" {
+		p := problem.New(problem.CodeMutuallyExclusiveParameters, "", "", "site= cannot be combined with q=, facets=, page=, a search sort or a filter search.")
+		p.Errors = []problem.FieldError{{Parameter: "site", Reason: problem.ReasonNotAllowedValue,
+			Detail: "the search index does not carry the claiming site; drop q=/facets=/page=/the search sort to filter on it"}}
 		return repr.ListWork{}, p
 	}
 	return c.listWorksSearch(ctx, q, f, inc)
 }
 
 func searchWorksRequested(q collect.Query, f worksFilter) bool {
-	if f.Q != "" || collect.SearchSort(q.Sort) || q.Page > 0 {
+	if f.Search || f.Q != "" || collect.SearchSort(q.Sort) || q.Page > 0 {
 		return true
 	}
 	return len(q.Facets) > 0
@@ -370,8 +368,8 @@ func (c *Catalog) listWorksSearch(ctx context.Context, q collect.Query, f worksF
 	sf := catsvc.WorksSearchFilter{
 		Q: f.Q, ContentRating: f.ContentRating, Claimed: f.Claimed, ClaimStates: f.ClaimStates,
 		DisplayLimits: f.DisplayLimits, LabelID: f.CompanyID, TagIDs: f.TagIDs, ExcludeTagIDs: f.ExcludeTagIDs, EngineID: f.EngineID,
-		SeriesID: f.SeriesID, ReleasedAfter: f.ReleasedAfter, ReleasedBefore: f.ReleasedBefore,
-		OLang: f.OLang, NSFW: q.NSFW, Sort: sort, Facets: searchFacetTokens(q.Facets),
+		SeriesID: f.SeriesID, Platform: f.Platform, ReleasedAfter: f.ReleasedAfter, ReleasedBefore: f.ReleasedBefore,
+		OLang: f.OLang, Tree: f.Tree, NSFW: q.NSFW, Sort: sort, Facets: searchFacetTokens(q.Facets),
 		Page: page, Limit: q.Limit, Include: inc, SearchMode: f.SearchMode,
 	}
 	data, err := searchWorks(c, ctx, sf)

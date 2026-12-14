@@ -13,22 +13,26 @@ import (
 	"api/internal/platform/agent/model"
 	"api/internal/platform/agent/stream"
 	"api/internal/platform/agent/tools"
-	aimigrate "api/internal/platform/ai/migrate"
-	"api/internal/platform/llm"
 	"api/internal/platform/settings"
 	"api/internal/platform/settings/keys"
+	"api/pkg/llmclient"
 )
 
 func scriptedLLM(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
+			Stream   bool `json:"stream"`
 			Messages []struct {
 				Role    string `json:"role"`
 				Content string `json:"content"`
 			} `json:"messages"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		if !body.Stream {
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"猫耳妹妹推荐"},"finish_reason":"stop"}]}`))
+			return
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		send := func(frames ...string) {
 			for _, f := range frames {
@@ -40,8 +44,6 @@ func scriptedLLM(t *testing.T) *httptest.Server {
 			hasTool = hasTool || m.Role == "tool"
 		}
 		switch {
-		case strings.Contains(body.Messages[0].Content, "作为标题"):
-			send(`{"choices":[{"delta":{"content":"猫耳妹妹推荐"},"finish_reason":"stop"}]}`, "[DONE]")
 		case hasTool:
 			send(`{"choices":[{"delta":{"content":"推荐《千恋＊万花》。"},"finish_reason":"stop"}],"usage":{"prompt_tokens":50,"completion_tokens":8}}`, "[DONE]")
 		default:
@@ -71,21 +73,7 @@ func fakeCatalog(t *testing.T) *httptest.Server {
 func TestRunnerAnswersWithToolsStreamsAndSettles(t *testing.T) {
 	resetAgent(t)
 	ctx := context.Background()
-	if err := aimigrate.Run(testDB); err != nil {
-		t.Fatal(err)
-	}
-	for _, tbl := range []string{"llm_attempt", "llm_scene", "llm_price_revision", "llm_route", "llm_model", "llm_provider"} {
-		testDB.Exec("TRUNCATE " + tbl + " RESTART IDENTITY CASCADE")
-	}
-	llmSrv := scriptedLLM(t)
-	t.Setenv("AGENT_TEST_LLM_KEY", "sk-test")
-	if err := llm.SeedDefaults(ctx, testDB, nil, llm.Bootstrap{UpstreamBaseURL: llmSrv.URL, UpstreamKeyEnv: "AGENT_TEST_LLM_KEY"}); err != nil {
-		t.Fatal(err)
-	}
-	gw := llm.New(testDB, nil)
-	if err := gw.Refresh(ctx); err != nil {
-		t.Fatal(err)
-	}
+	gw := llmclient.New(scriptedLLM(t).URL+"/v1", "nmk_test")
 	settings.Override(t, keys.AgentFreeUnitsPerDay, int64(5))
 	rdb := testRedis(t)
 	quota := NewQuota(rdb, nil)

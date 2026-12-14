@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"api/internal/platform/llm"
+	"api/pkg/llmclient"
 )
 
 type countTool struct{ n int }
 
-func (c *countTool) Spec() llm.Tool { return llm.Tool{Name: "count"} }
+func (c *countTool) Spec() llmclient.Tool { return llmclient.Tool{Name: "count"} }
 func (c *countTool) Run(context.Context, json.RawMessage) (Output, error) {
 	c.n++
 	return Output{Text: strings.Repeat("字", modelOutputCap)}, nil
@@ -68,13 +68,13 @@ func TestReadURLRefusesPrivateAddresses(t *testing.T) {
 
 func TestWebSearchRunsAtMostTwicePerAnswerAndCapsSources(t *testing.T) {
 	calls := 0
-	ws := &WebSearch{Search: func(ctx context.Context, query, instructions string) (llm.SearchResult, error) {
+	ws := &WebSearch{Search: func(ctx context.Context, query, instructions string) (llmclient.SearchResult, error) {
 		calls++
-		var cites []llm.Citation
+		var cites []llmclient.Citation
 		for i := range 20 {
-			cites = append(cites, llm.Citation{URL: "https://example.com/" + strings.Repeat("a", i+1), Title: "t"})
+			cites = append(cites, llmclient.Citation{URL: "https://example.com/" + strings.Repeat("a", i+1), Title: "t"})
 		}
-		return llm.SearchResult{Text: "summary for " + query, Citations: cites}, nil
+		return llmclient.SearchResult{Text: "summary for " + query, Citations: cites}, nil
 	}}
 	run := NewRegistry(ws).NewRun(10)
 	first := run.Call(context.Background(), "web_search", `{"query":"a"}`)
@@ -89,8 +89,8 @@ func TestWebSearchRunsAtMostTwicePerAnswerAndCapsSources(t *testing.T) {
 }
 
 func TestAFailedSearchKeepsItsError(t *testing.T) {
-	ws := &WebSearch{Search: func(context.Context, string, string) (llm.SearchResult, error) {
-		return llm.SearchResult{}, errors.New("llm upstream (http 503)")
+	ws := &WebSearch{Search: func(context.Context, string, string) (llmclient.SearchResult, error) {
+		return llmclient.SearchResult{}, errors.New("llm upstream (http 503)")
 	}}
 	out := NewRegistry(ws).NewRun(10).Call(context.Background(), "web_search", `{"query":"a"}`)
 	if out.Err == nil || !strings.Contains(out.Text, "503") || len(out.Sources) != 0 {

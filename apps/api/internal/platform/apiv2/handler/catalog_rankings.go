@@ -117,7 +117,7 @@ func listRankings(cat *Catalog) func(context.Context, *listRankingsInput) (*list
 		if perr != nil {
 			return nil, withIdent(ctx, perr)
 		}
-		wf, perr := parseWorksFilter(&listWorksInput{
+		wf, perr := parseWorksFilter(&ListWorksInput{
 			ContentRating: in.ContentRating, ContentLimit: in.ContentLimit, Claimed: in.Claimed,
 			CompanyID: in.CompanyID, TagID: in.TagID, ExcludeTagID: in.ExcludeTagID, ExcludeTagTree: in.ExcludeTagTree,
 			SeriesID: in.SeriesID, EngineID: in.EngineID, OLang: in.OLang,

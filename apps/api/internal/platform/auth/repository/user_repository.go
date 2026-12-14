@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"api/internal/platform/auth/model"
 	"api/internal/platform/permissions"
@@ -79,13 +80,19 @@ func (r *UserRepository) FindByIDWithRoles(ctx context.Context, id uint) (*model
 
 func (r *UserRepository) SearchByName(ctx context.Context, query string, limit int) ([]model.User, error) {
 	escaped := escapeLikePattern(query)
-	substring := "%" + escaped + "%"
 	prefix := escaped + "%"
+	match := "%" + escaped + "%"
+	// pg_trgm draws no trigram from an unanchored pattern under three
+	// characters, so name ILIKE '%梦魔%' read every user: 8,300 such scans on
+	// 2026-12-09, ~270ms each at the evening peak. Anchored, it is an index hit.
+	if utf8.RuneCountInString(query) < 3 {
+		match = prefix
+	}
 
 	var users []model.User
 	err := r.db.WithContext(ctx).
 		Preload("Roles").
-		Where("name ILIKE ?", substring).
+		Where("name ILIKE ?", match).
 		Clauses(clause.OrderBy{
 			Expression: clause.Expr{
 				SQL: "CASE " +

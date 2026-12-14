@@ -2,13 +2,12 @@ package upstream
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 
-	"api/internal/platform/llm"
+	"api/pkg/llmclient"
 )
 
 // StatusError carries the upstream HTTP status so a caller can tell transient
@@ -46,10 +45,16 @@ type OmniResult struct {
 	Channel        string
 }
 
+const (
+	SceneLLM  = "ai.moderation.llm"
+	SceneOmni = "ai.moderation.omni"
+)
+
 type gateway interface {
-	Ready(scene string) (string, bool)
-	Stream(ctx context.Context, call llm.Call, onEvent func(llm.Event)) (llm.Result, error)
-	Moderate(ctx context.Context, r llm.Request) (llm.Response, error)
+	Ready(scene string) bool
+	Model(scene string) string
+	Chat(ctx context.Context, call llmclient.Call, onEvent func(llmclient.Event)) (llmclient.Result, error)
+	Moderate(ctx context.Context, scene, input string) (llmclient.Moderation, error)
 }
 
 type Client struct {
@@ -59,32 +64,23 @@ type Client struct {
 
 func NewClient(gw gateway, scene string) *Client { return &Client{gw: gw, scene: scene} }
 
-func (c *Client) Configured() bool {
-	_, ok := c.gw.Ready(c.scene)
-	return ok
-}
+func (c *Client) Configured() bool { return c.gw.Ready(c.scene) }
 
-func (c *Client) Model() string {
-	m, _ := c.gw.Ready(c.scene)
-	return m
-}
+func (c *Client) Model() string { return c.gw.Model(c.scene) }
 
 func typed(err error) error {
-	var le *llm.Error
+	var le *llmclient.Error
 	if errors.As(err, &le) && le.Status > 0 {
 		return &StatusError{Code: le.Status, Body: le.Msg}
-	}
-	if llm.KindOf(err) == llm.ErrKindRateLimit {
-		return &StatusError{Code: http.StatusTooManyRequests, Body: err.Error()}
 	}
 	return err
 }
 
 func (c *Client) ChatJSON(ctx context.Context, system, user string, maxTokens int) (ChatResult, error) {
-	res, err := c.gw.Stream(ctx, llm.Call{
-		Scene: c.scene, Buffered: true, JSON: true, MaxTokens: maxTokens, Site: "ai.moderation",
-		Messages: []llm.Message{{Role: llm.RoleSystem, Content: system}, {Role: llm.RoleUser, Content: user}},
-		Extra:    map[string]json.RawMessage{"temperature": json.RawMessage("0")},
+	zero := 0.0
+	res, err := c.gw.Chat(ctx, llmclient.Call{
+		Scene: c.scene, JSON: true, MaxTokens: maxTokens, Temperature: &zero,
+		Messages: []llmclient.Message{{Role: llmclient.RoleSystem, Content: system}, {Role: llmclient.RoleUser, Content: user}},
 	}, nil)
 	if err != nil {
 		return ChatResult{}, typed(err)
@@ -104,40 +100,19 @@ type OmniClient struct {
 
 func NewOmniClient(gw gateway, scene string) *OmniClient { return &OmniClient{gw: gw, scene: scene} }
 
-func (c *OmniClient) Configured() bool {
-	_, ok := c.gw.Ready(c.scene)
-	return ok
-}
+func (c *OmniClient) Configured() bool { return c.gw.Ready(c.scene) }
 
-func (c *OmniClient) Model() string {
-	m, _ := c.gw.Ready(c.scene)
-	return m
-}
+func (c *OmniClient) Model() string { return c.gw.Model(c.scene) }
 
 func (c *OmniClient) Moderate(ctx context.Context, input string) (OmniResult, error) {
-	raw, _ := json.Marshal(input)
-	res, err := c.gw.Moderate(ctx, llm.Request{Scene: c.scene, Site: "ai.moderation", Body: map[string]json.RawMessage{"input": raw}})
+	res, err := c.gw.Moderate(ctx, c.scene, input)
 	if err != nil {
 		return OmniResult{}, fmt.Errorf("omni: %w", typed(err))
 	}
-	var parsed struct {
-		Model   string `json:"model"`
-		Results []struct {
-			Flagged        bool               `json:"flagged"`
-			Categories     map[string]bool    `json:"categories"`
-			CategoryScores map[string]float64 `json:"category_scores"`
-		} `json:"results"`
-	}
-	if err := json.Unmarshal(res.Body, &parsed); err != nil {
-		return OmniResult{}, fmt.Errorf("decode omni response: %w", err)
-	}
-	if len(parsed.Results) == 0 {
-		return OmniResult{}, errors.New("omni returned no results")
-	}
-	channel := parsed.Model
+	channel := res.Model
 	if channel == "" {
 		channel = c.Model()
 	}
-	r := parsed.Results[0]
+	r := res.Results[0]
 	return OmniResult{Flagged: r.Flagged, Categories: r.Categories, CategoryScores: r.CategoryScores, Channel: channel}, nil
 }

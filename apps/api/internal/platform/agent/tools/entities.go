@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strings"
 
-	"api/internal/platform/llm"
+	"api/pkg/llmclient"
 )
 
 type Fact struct {
@@ -346,8 +346,8 @@ var entityObjects = map[string]string{"character": "character", "person": "credi
 
 type SearchEntities struct{ Client *CatalogClient }
 
-func (t *SearchEntities) Spec() llm.Tool {
-	return llm.Tool{
+func (t *SearchEntities) Spec() llmclient.Tool {
+	return llmclient.Tool{
 		Name:        "search_entities",
 		Description: "Find characters, people (voice actors, artists, writers, composers…), companies (brands, circles, publishers) or series in the NextMoe catalog by name in any language. Returns up to 6 with ids for get_entity. Names are stored mostly in the original Japanese or English. Works are searched with search_catalog instead.",
 		Parameters: schema(map[string]any{
@@ -463,8 +463,8 @@ func (t *SearchEntities) detail(ctx context.Context, kind, id string) (json.RawM
 
 type GetEntity struct{ Client *CatalogClient }
 
-func (t *GetEntity) Spec() llm.Tool {
-	return llm.Tool{
+func (t *GetEntity) Spec() llmclient.Tool {
+	return llmclient.Tool{
 		Name:        "get_entity",
 		Description: "Read one character, person, company or series by the id search_entities returned: a character's profile, traits, works and voice actors; a person's roles and works; a company's or series' works, most popular first in works and newest first in latest_works.",
 		Parameters: schema(map[string]any{

@@ -72,7 +72,9 @@ func collectionErrors(extra ...int) []int {
 	return append(out, extra...)
 }
 
-type listWorksInput struct {
+// Exported because searchWorksInput embeds it: huma skips the query
+// parameters of an unexported embedded struct.
+type ListWorksInput struct {
 	Cursor         string `query:"cursor" maxLength:"512" doc:"Opaque keyset cursor from a prior next_cursor. Must start with cur_."`
 	Limit          string `query:"limit" maxLength:"8" doc:"Page size 1-100, default 20. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped."`
 	View           string `query:"view" maxLength:"16" doc:"basic (default) or full. Closed vocabulary."`
@@ -138,6 +140,7 @@ func registerCollections(api huma.API, works WorksFunc, cat *Catalog) {
 		Errors:             collectionErrors(http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable),
 		SkipValidateParams: true,
 	}, listWorks(works, cat))
+	registerWorksSearch(api, cat)
 }
 
 type WorksFunc func(ctx context.Context, q collect.Query) (repr.List[repr.Work], error)
@@ -205,31 +208,14 @@ func listProblemTypes(ctx context.Context, in *CollectionInput) (*listProblemsOu
 	return &listProblemsOutput{Body: page}, nil
 }
 
-func listWorks(src WorksFunc, cat *Catalog) func(context.Context, *listWorksInput) (*listWorksOutput, error) {
-	return func(ctx context.Context, in *listWorksInput) (*listWorksOutput, error) {
+func listWorks(src WorksFunc, cat *Catalog) func(context.Context, *ListWorksInput) (*listWorksOutput, error) {
+	return func(ctx context.Context, in *ListWorksInput) (*listWorksOutput, error) {
 		if in == nil {
-			in = &listWorksInput{}
+			in = &ListWorksInput{}
 		}
-		raw := rawFrom(&CollectionInput{
-			Cursor: in.Cursor, Limit: in.Limit, View: in.View, Include: in.Include,
-			Fields: in.Fields, IDs: in.IDs, Refs: in.Refs, IncludeTotal: in.IncludeTotal,
-			Facets: in.Facets, Sort: in.Sort, NSFW: in.NSFW,
-		})
-		raw.Page = in.Page
-		q, err := collect.Parse(raw, collect.WorkListSpec())
-		if err != nil {
-			return nil, withIdent(ctx, err)
-		}
-		modSite, merr := cat.moderationClaimStateSite(ctx, in.ClaimState)
-		if merr != nil {
-			return nil, withIdent(ctx, merr)
-		}
-		filt, ferr := parseWorksFilter(in, modSite != "")
-		if ferr != nil {
-			return nil, withIdent(ctx, ferr)
-		}
-		if serr := fenceModerationSite(filt, modSite); serr != nil {
-			return nil, withIdent(ctx, serr)
+		q, filt, perr := cat.parseWorksRequest(ctx, in)
+		if perr != nil {
+			return nil, withIdent(ctx, perr)
 		}
 		if cat != nil && cat.Public != nil {
 			page, lerr := cat.ListWorksFiltered(ctx, q, filt)
@@ -248,6 +234,31 @@ func listWorks(src WorksFunc, cat *Catalog) func(context.Context, *listWorksInpu
 		}
 		return &listWorksOutput{Body: repr.ListWork{List: page}}, nil
 	}
+}
+
+func (c *Catalog) parseWorksRequest(ctx context.Context, in *ListWorksInput) (collect.Query, worksFilter, *problem.Problem) {
+	raw := rawFrom(&CollectionInput{
+		Cursor: in.Cursor, Limit: in.Limit, View: in.View, Include: in.Include,
+		Fields: in.Fields, IDs: in.IDs, Refs: in.Refs, IncludeTotal: in.IncludeTotal,
+		Facets: in.Facets, Sort: in.Sort, NSFW: in.NSFW,
+	})
+	raw.Page = in.Page
+	q, err := collect.Parse(raw, collect.WorkListSpec())
+	if err != nil {
+		return collect.Query{}, worksFilter{}, err
+	}
+	modSite, err := c.moderationClaimStateSite(ctx, in.ClaimState)
+	if err != nil {
+		return collect.Query{}, worksFilter{}, err
+	}
+	filt, err := parseWorksFilter(in, modSite != "")
+	if err != nil {
+		return collect.Query{}, worksFilter{}, err
+	}
+	if err := fenceModerationSite(filt, modSite); err != nil {
+		return collect.Query{}, worksFilter{}, err
+	}
+	return q, filt, nil
 }
 
 func rawFrom(in *CollectionInput) collect.Raw {
@@ -348,7 +359,7 @@ func v2Security(path string) (schemes []string, scope string, anonymous bool) {
 			return []string{securityAppKey}, devapi.ScopeCatalogRead, false
 		}
 		return []string{securityAppKey, securityUserToken}, devapi.ScopeCatalogRead, true
-	case path == folderHoldersPath:
+	case path == folderHoldersPath, path == historyChangesPath:
 		return []string{securityAppKey}, devapi.ScopeCatalogRead, false
 	case path == "/v2/folders" || strings.HasPrefix(path, "/v2/folders/"),
 		path == "/v2/ratings" || strings.HasPrefix(path, "/v2/ratings/"),
@@ -415,6 +426,19 @@ const claimEventsPath = "/v2/catalog/claim-events"
 
 const folderHoldersPath = "/v2/folders/holders"
 
+// The scope an operator grants on top of catalog:read, per key-only path.
+var operatorScopes = map[string]string{
+	claimEventsPath:    devapi.ScopeClaimEventsRead,
+	folderHoldersPath:  devapi.ScopeFolderHoldersRead,
+	historyChangesPath: devapi.ScopeHistoryChangesRead,
+}
+
+// claim-events keeps its 401 for a user token; see catalogAuth.
+var userTokenRefusedScopes = map[string]string{
+	folderHoldersPath:  devapi.ScopeFolderHoldersRead,
+	historyChangesPath: devapi.ScopeHistoryChangesRead,
+}
+
 // The dispatch key is the token's own prefix, not a second header and not a
 // try-one-then-the-other: an application key that fails its lane must never get
 // a second reading as a user token, or a revoked key would fall through to
@@ -467,9 +491,9 @@ func catalogAuth(
 		// is the same refusal as "your credential lacks the scope", and a caller
 		// holding a perfectly valid user token must not read it as "my token
 		// expired" and go round the refresh loop forever.
-		if path == folderHoldersPath {
+		if extra, ok := userTokenRefusedScopes[path]; ok {
 			return problem.WriteFiberError(c, problem.New(problem.CodeScopeRequired, problem.RequestID(c), problem.Instance(c),
-				"this operation requires an application key holding "+devapi.ScopeFolderHoldersRead+"; a user access token is not a credential here."))
+				"this operation requires an application key holding "+extra+"; a user access token is not a credential here."))
 		}
 		return problem.WriteFiberError(c, problem.New(problem.CodeInvalidCredential, problem.RequestID(c), problem.Instance(c),
 			"Authorization Bearer token is invalid."))
@@ -501,13 +525,9 @@ func catalogAppKeyAuth(c fiber.Ctx, path, scope, token string, lookup func(conte
 		return problem.WriteFiberError(c, problem.New(problem.CodeScopeRequired, problem.RequestID(c), problem.Instance(c),
 			"this operation requires the "+scope+" scope."))
 	}
-	if path == claimEventsPath && !cred.HasScope(devapi.ScopeClaimEventsRead) {
+	if extra, ok := operatorScopes[path]; ok && !cred.HasScope(extra) {
 		return problem.WriteFiberError(c, problem.New(problem.CodeScopeRequired, problem.RequestID(c), problem.Instance(c),
-			"this operation additionally requires the claim_events:read scope."))
-	}
-	if path == folderHoldersPath && !cred.HasScope(devapi.ScopeFolderHoldersRead) {
-		return problem.WriteFiberError(c, problem.New(problem.CodeScopeRequired, problem.RequestID(c), problem.Instance(c),
-			"this operation additionally requires the folder_holders:read scope."))
+			"this operation additionally requires the "+extra+" scope."))
 	}
 	devapi.WithCredential(c, cred)
 	c.Locals(ctxCatalogAuthz, catalogAuthz{

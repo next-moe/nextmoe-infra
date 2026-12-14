@@ -15,18 +15,18 @@ import (
 	"strings"
 	"time"
 
-	"api/internal/platform/llm"
+	"api/pkg/llmclient"
 )
 
 const maxWebSources = 8
 
 type WebSearch struct {
-	Search       func(ctx context.Context, query, instructions string) (llm.SearchResult, error)
+	Search       func(ctx context.Context, query, instructions string) (llmclient.SearchResult, error)
 	Instructions func() string
 }
 
-func (t *WebSearch) Spec() llm.Tool {
-	return llm.Tool{
+func (t *WebSearch) Spec() llmclient.Tool {
+	return llmclient.Tool{
 		Name:        "web_search",
 		Description: "Search the public web and get a sourced summary. Use it only when the catalog has no answer or the question is about recent news, releases or facts outside the catalog. One call can take half a minute, so ask one complete question instead of several narrow ones. Cite the URLs you rely on.",
 		Parameters:  schema(map[string]any{"query": map[string]any{"type": "string", "description": "A complete question in natural language."}}, "query"),
@@ -111,8 +111,8 @@ func NewPublicHTTPClient() *http.Client {
 
 type ReadURL struct{ HTTP *http.Client }
 
-func (t *ReadURL) Spec() llm.Tool {
-	return llm.Tool{
+func (t *ReadURL) Spec() llmclient.Tool {
+	return llmclient.Tool{
 		Name:        "read_url",
 		Description: "Fetch a public web page and return its readable text. Use it on a URL from web_search or one the user gave.",
 		Parameters:  schema(map[string]any{"url": map[string]any{"type": "string"}}, "url"),

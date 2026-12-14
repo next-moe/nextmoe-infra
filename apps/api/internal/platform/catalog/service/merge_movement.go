@@ -146,6 +146,19 @@ func tableColumns(tx *gorm.DB, table string) ([]string, error) {
 	return cols, err
 }
 
+// A row recorded before a column was added carries no key for it, and
+// jsonb_populate_record reads that as NULL: undoing the 2026-11-07 Corona
+// Blossom merges failed on catalog_user_folder_item.position, added 11-08.
+// Restores write only the columns the recorded rows hold.
+func recordedColumns(tx *gorm.DB, cols []string, payload string) ([]string, error) {
+	var keys []string
+	if err := tx.Raw(`SELECT DISTINCT k FROM jsonb_array_elements(?::jsonb) e, jsonb_object_keys(e) k`, payload).
+		Scan(&keys).Error; err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(cols), func(c string) bool { return !slices.Contains(keys, c) }), nil
+}
+
 // movementKeys names every table a merge records in the editor's vocabulary;
 // several tables share a key (the three alias tables are all "aliases").
 // TestMovementKeysCoverEveryRecordedTable fails when mergeRefs grows a table

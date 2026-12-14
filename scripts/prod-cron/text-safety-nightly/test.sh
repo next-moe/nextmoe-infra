@@ -17,7 +17,7 @@ tend() {
 setup() {
   td=$(mktemp -d)
   mkdir -p "$td/bin" "$td/base" "$td/ctl/rc"
-  printf 'KUN_LLM_GATEWAY_URL=http://ai:9284/v1\nKUN_LLM_GATEWAY_KEY=sentinel\n' > "$td/llm.env"
+  printf 'KUN_LLM_GATEWAY_URL=http://ai-gateway:9288/v1\nKUN_LLM_GATEWAY_KEY=sentinel\n' > "$td/llm.env"
   cat > "$td/bin/docker" <<'FAKE'
 #!/bin/sh
 set -eu

@@ -39,6 +39,7 @@ type Opts struct {
 	UploadGap    time.Duration
 	Replace      bool
 	DropFile     string
+	SFW          bool
 }
 
 type Stats struct {
@@ -72,12 +73,15 @@ type product struct {
 }
 
 type origin struct {
+	ID        int64  `gorm:"column:id"`
 	Kind      string `gorm:"column:kind"`
 	Sexual    int16  `gorm:"column:sexual"`
 	Violence  int16  `gorm:"column:violence"`
 	WorkLive  bool   `gorm:"column:work_live"`
 	Imported  bool   `gorm:"column:imported"`
 	EditorPin bool   `gorm:"column:editor_pin"`
+	SFWDone   bool   `gorm:"column:sfw_done"`
+	AnyPin    bool   `gorm:"column:any_pin"`
 }
 
 type runner struct {
@@ -85,6 +89,7 @@ type runner struct {
 	cli     *imageclient.Client
 	gap     time.Duration
 	replace bool
+	sfw     bool
 	stats   *Stats
 	touched []int64
 	fresh   []string
@@ -96,6 +101,9 @@ func Run(ctx context.Context, cfg *config.Config, opts Opts) (*Stats, error) {
 	}
 	if opts.Dir == "" && opts.DropFile == "" {
 		return nil, fmt.Errorf("--dir or --drop is REQUIRED")
+	}
+	if opts.SFW && (opts.Replace || opts.DropFile != "") {
+		return nil, fmt.Errorf("--sfw adds a second ai_redraw row beside the work's covers; it does not combine with --replace or --drop")
 	}
 	var products []product
 	var bad int
@@ -121,7 +129,7 @@ func Run(ctx context.Context, cfg *config.Config, opts Opts) (*Stats, error) {
 		}
 	}()
 
-	r := &runner{db: db, gap: opts.UploadGap, replace: opts.Replace, stats: &Stats{Files: len(products), BadName: bad}}
+	r := &runner{db: db, gap: opts.UploadGap, replace: opts.Replace, sfw: opts.SFW, stats: &Stats{Files: len(products), BadName: bad}}
 	for _, id := range drops {
 		if err := r.drop(ctx, id, opts.Apply); err != nil {
 			r.stats.Errors++
@@ -162,7 +170,10 @@ func (r *runner) handle(ctx context.Context, p product, apply bool) (acted bool)
 	case !o.WorkLive:
 		r.stats.WorkGone++
 		return false
-	case o.Imported && (!r.replace || o.EditorPin):
+	case r.sfw && o.SFWDone:
+		r.stats.Imported++
+		return false
+	case !r.sfw && o.Imported && (!r.replace || o.EditorPin):
 		r.stats.Imported++
 		return false
 	}
@@ -257,16 +268,20 @@ func listProducts(dir string) ([]product, int, error) {
 func (r *runner) origin(ctx context.Context, p product) (*origin, error) {
 	var rows []origin
 	err := r.db.WithContext(ctx).Raw(fmt.Sprintf(`
-		SELECT c.kind, c.sexual, c.violence,
+		SELECT c.id, c.kind, c.sexual, c.violence,
 		       w.deleted_at IS NULL AND w.status <> ? AS work_live,
 		       EXISTS (SELECT 1 FROM catalog_work_cover a WHERE a.work_id = c.work_id AND a.source_id = ?) AS imported,
 		       EXISTS (SELECT 1 FROM catalog_work_cover h WHERE h.work_id = c.work_id AND h.portrait_pinned
-		               AND (%s OR %s)) AS editor_pin
+		               AND (%s OR %s)) AS editor_pin,
+		       EXISTS (SELECT 1 FROM catalog_work_cover a WHERE a.work_id = c.work_id AND a.source_id = ?
+		               AND a.sexual < ?) AS sfw_done,
+		       EXISTS (SELECT 1 FROM catalog_work_cover p WHERE p.work_id = c.work_id AND p.portrait_pinned) AS any_pin
 		FROM catalog_work_cover c
 		JOIN catalog_work w ON w.id = c.work_id
 		WHERE c.work_id = ? AND c.image_hash = ?`,
 		editspec.CuratedLaneSQL("h.source_id"), editspec.HumanFieldProvenanceSQL("h.field_provenance", "portrait_pinned")),
-		model.WorkStatusMerged, model.SourceAIRedraw, p.workID, p.originHash).Scan(&rows).Error
+		model.WorkStatusMerged, model.SourceAIRedraw, model.SourceAIRedraw, model.SexualExplicit,
+		p.workID, p.originHash).Scan(&rows).Error
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
@@ -287,6 +302,9 @@ func (r *runner) importOne(ctx context.Context, p product, o origin) error {
 	}
 	r.stats.Uploaded++
 	r.fresh = append(r.fresh, res.Hash)
+	if r.sfw {
+		return r.insertSFWVariant(ctx, p, o, res.Hash)
+	}
 
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var next int
@@ -320,6 +338,39 @@ func (r *runner) importOne(ctx context.Context, p product, o origin) error {
 		}
 		if err := tx.Exec(`UPDATE catalog_work_cover SET portrait_pinned = true, updated_at = now() WHERE id = ?`,
 			row.ID).Error; err != nil {
+			return err
+		}
+		r.stats.Pinned++
+		return nil
+	})
+}
+
+// The variant stays unpinned and the origin takes the machine pin when nothing
+// is pinned: electCovers runs the safe pass first and the explicit pass only
+// fills what it left, so the safe shelf gets the variant while an NSFW reader
+// keeps the pinned origin. The safe grade is provisional; imagegradesync
+// re-grades ai_redraw rows from the image service's verdict.
+func (r *runner) insertSFWVariant(ctx context.Context, p product, o origin, hash string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var next int
+		if err := tx.Raw(`SELECT COALESCE(MAX(sort_order), -1) + 1 FROM catalog_work_cover WHERE work_id = ?`,
+			p.workID).Scan(&next).Error; err != nil {
+			return err
+		}
+		row := model.CatalogWorkCover{
+			WorkID: p.workID, ImageHash: hash, SortOrder: next, Kind: o.Kind,
+			Sexual: model.SexualSafe, Violence: o.Violence, SourceID: model.SourceAIRedraw,
+		}
+		if err := tx.Create(&row).Error; err != nil {
+			return err
+		}
+		r.stats.Inserted++
+		r.touched = append(r.touched, p.workID)
+		if o.AnyPin {
+			return nil
+		}
+		if err := tx.Exec(`UPDATE catalog_work_cover SET portrait_pinned = true, updated_at = now() WHERE id = ?`,
+			o.ID).Error; err != nil {
 			return err
 		}
 		r.stats.Pinned++

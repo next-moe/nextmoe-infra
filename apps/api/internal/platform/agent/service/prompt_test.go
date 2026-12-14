@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"api/internal/platform/agent/model"
-	"api/internal/platform/llm"
 	"api/internal/platform/settings"
 	"api/internal/platform/settings/keys"
+	"api/pkg/llmclient"
 )
 
 func TestSystemPromptComesFromTheSettingsCenter(t *testing.T) {
@@ -82,7 +82,7 @@ func TestShownCardsRideOnTheNextQuestion(t *testing.T) {
 }
 
 func TestAFailedStepIsStoredAsAnError(t *testing.T) {
-	p := toolPart(llm.ToolCall{ID: "c1", Name: "web_search"}, map[string]any{"query": "今年的动画"}, nil, toolErrorText(errors.New("llm upstream (http 503)")))
+	p := toolPart(llmclient.ToolCall{ID: "c1", Name: "web_search"}, map[string]any{"query": "今年的动画"}, nil, toolErrorText(errors.New("llm upstream (http 503)")))
 	raw, _ := json.Marshal(p)
 	if string(raw) != `{"type":"tool-web_search","toolCallId":"c1","state":"output-error","input":{"query":"今年的动画"},"errorText":"暂时无法使用"}` {
 		t.Fatalf("a failed step is an AI SDK output-error part, without the upstream's message: %s", raw)

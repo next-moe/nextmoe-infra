@@ -15,17 +15,28 @@ import (
 	"api/internal/platform/agent/model"
 	"api/internal/platform/agent/stream"
 	"api/internal/platform/agent/tools"
-	"api/internal/platform/llm"
 	"api/internal/platform/settings/keys"
+	"api/pkg/llmclient"
 )
 
 const runTimeout = 5 * time.Minute
+
+const (
+	SceneAssistant    = "agent.assistant"
+	SceneVision       = "agent.vision"
+	SceneTitle        = "agent.title"
+	SceneSummary      = "agent.summary"
+	SceneMemory       = "agent.memory"
+	SceneEmbed        = "agent.embed"
+	SceneCatalogEmbed = "catalog.embed"
+	SceneWebSearch    = "agent.web_search"
+)
 
 var webTools = []string{"web_search", "read_url"}
 
 type Runner struct {
 	store  *Store
-	gw     *llm.Gateway
+	gw     *llmclient.Client
 	broker *stream.Broker
 	quota  *Quota
 	tools  func(siteID int64, userToken string) *tools.Registry
@@ -35,7 +46,7 @@ type Runner struct {
 	wg      sync.WaitGroup
 }
 
-func NewRunner(store *Store, gw *llm.Gateway, broker *stream.Broker, quota *Quota, toolsFor func(siteID int64, userToken string) *tools.Registry) *Runner {
+func NewRunner(store *Store, gw *llmclient.Client, broker *stream.Broker, quota *Quota, toolsFor func(siteID int64, userToken string) *tools.Registry) *Runner {
 	return &Runner{store: store, gw: gw, broker: broker, quota: quota, tools: toolsFor, cancels: map[string]context.CancelFunc{}}
 }
 
@@ -104,9 +115,9 @@ type stepState struct {
 	textBuf strings.Builder
 }
 
-func (s *stepState) on(ev llm.Event) {
+func (s *stepState) on(ev llmclient.Event) {
 	switch ev.Kind {
-	case llm.EventText:
+	case llmclient.EventText:
 		if !s.textOn {
 			if strings.TrimSpace(ev.Text) == "" {
 				return
@@ -117,7 +128,7 @@ func (s *stepState) on(ev llm.Event) {
 		}
 		s.textBuf.WriteString(ev.Text)
 		s.w.Delta("text-delta", s.textID, ev.Text)
-	case llm.EventReasoning:
+	case llmclient.EventReasoning:
 		if !s.reasOn {
 			s.reasOn = true
 			s.w.Emit(map[string]any{"type": "reasoning-start", "id": s.reasID})
@@ -150,9 +161,9 @@ func (r *Runner) execute(ctx context.Context, t Turn, w *stream.Writer) {
 	maxSteps := int(keys.AgentTurnMaxSteps.Get())
 	trun := reg.NewRun(maxSteps * 2)
 	msgs, vision := buildMessages(t, time.Now())
-	scene := llm.SceneAssistant
+	scene := SceneAssistant
 	if vision {
-		scene = llm.SceneVision
+		scene = SceneVision
 	}
 	var parts []Part
 	var found []foundCards
@@ -175,23 +186,23 @@ func (r *Runner) execute(ctx context.Context, t Turn, w *stream.Writer) {
 		parts = append(parts, Part{Type: "step-start"})
 		st := &stepState{w: w, textID: fmt.Sprintf("text-%d", step), reasID: fmt.Sprintf("reasoning-%d", step)}
 		last := step == maxSteps-1 || trun.Exhausted()
-		call := llm.Call{
+		call := llmclient.Call{
 			Scene: scene, AffinityKey: strconv.FormatInt(run.ConversationID, 10), Messages: msgs,
-			MaxTokens: int(keys.AgentTurnMaxOutputTokens.Get()), Site: t.SiteName, UserID: run.UserID,
+			MaxTokens: int(keys.AgentTurnMaxOutputTokens.Get()),
 		}
 		if !last {
-			call.Tools, call.ToolChoice = reg.Specs(skip...), llm.ToolChoiceAuto
+			call.Tools, call.ToolChoice = reg.Specs(skip...), llmclient.ToolChoiceAuto
 		} else if note := strings.TrimSpace(keys.AgentPromptLastStep.ForSite(uint(run.SiteID))); step > 0 && note != "" {
-			call.Messages = append(slices.Clone(msgs), llm.Message{Role: llm.RoleUser, Content: note})
+			call.Messages = append(slices.Clone(msgs), llmclient.Message{Role: llmclient.RoleUser, Content: note})
 		}
-		res, err := r.gw.Stream(ctx, call, st.on)
+		res, err := r.gw.Chat(ctx, call, st.on)
 		st.close()
 		fin.Steps++
 		fin.InputTokens += res.Usage.InputTokens
 		fin.OutputTokens += res.Usage.OutputTokens
 		if err != nil {
 			slog.Warn("agent: run step failed", "run", run.ID, "step", step, "err", err)
-			fin.Status, fin.ErrorKind = model.RunFailed, string(llm.KindOf(err))
+			fin.Status, fin.ErrorKind = model.RunFailed, string(llmclient.KindOf(err))
 			if errors.Is(ctx.Err(), context.Canceled) {
 				fin.Status = model.RunCanceled
 			}
@@ -207,7 +218,7 @@ func (r *Runner) execute(ctx context.Context, t Turn, w *stream.Writer) {
 			w.Emit(map[string]any{"type": "finish-step"})
 			break
 		}
-		msgs = append(msgs, llm.Message{Role: llm.RoleAssistant, Content: res.Text, ToolCalls: res.ToolCalls})
+		msgs = append(msgs, llmclient.Message{Role: llmclient.RoleAssistant, Content: res.Text, ToolCalls: res.ToolCalls})
 		for _, tc := range res.ToolCalls {
 			var input any
 			_ = json.Unmarshal([]byte(tc.Arguments), &input)
@@ -234,7 +245,7 @@ func (r *Runner) execute(ctx context.Context, t Turn, w *stream.Writer) {
 				w.Emit(map[string]any{"type": "source-url", "sourceId": s.URL, "url": s.URL, "title": s.Title})
 				parts = append(parts, Part{Type: "source-url", SourceID: s.URL, URL: s.URL, Title: s.Title})
 			}
-			msgs = append(msgs, llm.Message{Role: llm.RoleTool, ToolCallID: tc.ID, Content: out.Text})
+			msgs = append(msgs, llmclient.Message{Role: llmclient.RoleTool, ToolCallID: tc.ID, Content: out.Text})
 		}
 		w.Emit(map[string]any{"type": "finish-step"})
 	}
@@ -307,7 +318,7 @@ func stepOutput(out tools.Output) map[string]any {
 	return m
 }
 
-func toolPart(tc llm.ToolCall, input any, summary map[string]any, errText string) Part {
+func toolPart(tc llmclient.ToolCall, input any, summary map[string]any, errText string) Part {
 	in, err := json.Marshal(input)
 	if err != nil || input == nil {
 		in, _ = json.Marshal(tc.Arguments)
@@ -327,10 +338,10 @@ func toolErrorText(err error) string {
 }
 
 func userFacingError(kind string) string {
-	switch llm.ErrorKind(kind) {
-	case llm.ErrKindContentFiltered:
+	switch llmclient.ErrorKind(kind) {
+	case llmclient.ErrKindContentFiltered:
 		return "这个问题模型无法回答，换个说法试试吧。"
-	case llm.ErrKindTimeout:
+	case llmclient.ErrKindTimeout:
 		return "模型响应超时了，请稍后重试。"
 	default:
 		return "模型暂时不可用，请稍后重试。"
@@ -377,11 +388,11 @@ func (r *Runner) titleConversation(t Turn, w *stream.Writer) bool {
 	if strings.TrimSpace(content) == "" {
 		return false
 	}
-	res, err := r.gw.Stream(ctx, llm.Call{
-		Scene: llm.SceneTitle, Buffered: true, MaxTokens: 512, Site: t.SiteName, UserID: t.Run.UserID,
-		Messages: []llm.Message{
-			{Role: llm.RoleSystem, Content: keys.AgentPromptTitle.ForSite(uint(t.Run.SiteID))},
-			{Role: llm.RoleUser, Content: content + "\n/no_think"},
+	res, err := r.gw.Chat(ctx, llmclient.Call{
+		Scene: SceneTitle, MaxTokens: 512,
+		Messages: []llmclient.Message{
+			{Role: llmclient.RoleSystem, Content: keys.AgentPromptTitle.ForSite(uint(t.Run.SiteID))},
+			{Role: llmclient.RoleUser, Content: content + "\n/no_think"},
 		},
 	}, nil)
 	if err != nil {

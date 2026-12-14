@@ -1,0 +1,44 @@
+# Declared breaking changes for docs/ai/admin-openapi.yaml.
+#
+# oasdiff --err-ignore matches by SUBSTRING: an entry suppresses a breaking
+# change when the entry line CONTAINS oasdiff's own error text verbatim
+# ("in API <METHOD> <path> <description>"). Lines that match nothing — this
+# header included — are inert. Removing an entry re-arms the gate for that
+# change.
+#
+# 2026-12-10: the LLM gateway moved to its own service (KunMoe/nextmoe-ai-geteway)
+# with its own admin API and console. Its only client was this repo's admin
+# console page, which left in the same change.
+in API DELETE /api/v1/admin/ai/llm/access-keys/{id} api path removed without deprecation
+in API DELETE /api/v1/admin/ai/llm/models/{id} api path removed without deprecation
+in API DELETE /api/v1/admin/ai/llm/providers/{id} api path removed without deprecation
+in API DELETE /api/v1/admin/ai/llm/routes/{id} api path removed without deprecation
+in API DELETE /api/v1/admin/ai/llm/scenes/{key} api path removed without deprecation
+in API GET /api/v1/admin/ai/llm/access-keys api path removed without deprecation
+in API GET /api/v1/admin/ai/llm/config api path removed without deprecation
+in API GET /api/v1/admin/ai/llm/events api path removed without deprecation
+in API GET /api/v1/admin/ai/llm/health api path removed without deprecation
+in API GET /api/v1/admin/ai/llm/models api path removed without deprecation
+in API GET /api/v1/admin/ai/llm/providers api path removed without deprecation
+in API GET /api/v1/admin/ai/llm/providers/{id}/models api path removed without deprecation
+in API GET /api/v1/admin/ai/llm/routes api path removed without deprecation
+in API GET /api/v1/admin/ai/llm/scenes api path removed without deprecation
+in API GET /api/v1/admin/ai/llm/scenes/{key}/plan api path removed without deprecation
+in API GET /api/v1/admin/ai/llm/status api path removed without deprecation
+in API GET /api/v1/admin/ai/llm/usage api path removed without deprecation
+in API PATCH /api/v1/admin/ai/llm/access-keys/{id} api path removed without deprecation
+in API PATCH /api/v1/admin/ai/llm/models/{id} api path removed without deprecation
+in API PATCH /api/v1/admin/ai/llm/provider-models/{id} api path removed without deprecation
+in API PATCH /api/v1/admin/ai/llm/providers/{id} api path removed without deprecation
+in API PATCH /api/v1/admin/ai/llm/routes/{id} api path removed without deprecation
+in API POST /api/v1/admin/ai/llm/access-keys api path removed without deprecation
+in API POST /api/v1/admin/ai/llm/config/import api path removed without deprecation
+in API POST /api/v1/admin/ai/llm/models api path removed without deprecation
+in API POST /api/v1/admin/ai/llm/provider-models/{id}/adopt api path removed without deprecation
+in API POST /api/v1/admin/ai/llm/provider-models/{id}/probe api path removed without deprecation
+in API POST /api/v1/admin/ai/llm/providers api path removed without deprecation
+in API POST /api/v1/admin/ai/llm/providers/{id}/models/sync api path removed without deprecation
+in API POST /api/v1/admin/ai/llm/routes api path removed without deprecation
+in API POST /api/v1/admin/ai/llm/routes/{id}/reset-cooldown api path removed without deprecation
+in API POST /api/v1/admin/ai/llm/routes/{id}/test api path removed without deprecation
+in API PUT /api/v1/admin/ai/llm/scenes/{key} api path removed without deprecation

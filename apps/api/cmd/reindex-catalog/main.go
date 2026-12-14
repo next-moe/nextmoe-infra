@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,7 +22,25 @@ func main() {
 	indexFlag := flag.String("index", "catalog_credit_names,catalog_characters,catalog_labels,catalog_works,catalog_tags,catalog_series,catalog_engines,catalog_traits", "comma-separated index uids")
 	batch := flag.Int("batch", 5000, "batch size per search upsert")
 	recreate := flag.Bool("recreate", false, "drop and recreate each named index (opensearch only)")
+	idsFlag := flag.String("ids", "", "comma-separated entity ids: sync only these documents in each named index (deleting the ones no longer live) instead of a full reindex")
 	flag.Parse()
+
+	var ids []int64
+	for _, raw := range strings.Split(*idsFlag, ",") {
+		if raw = strings.TrimSpace(raw); raw == "" {
+			continue
+		}
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 {
+			slog.Error("bad -ids entry", "value", raw)
+			os.Exit(2)
+		}
+		ids = append(ids, id)
+	}
+	if len(ids) > 0 && *recreate {
+		slog.Error("-ids and -recreate do not combine")
+		os.Exit(2)
+	}
 
 	cfg, err := config.Load()
 	if err != nil {
@@ -74,7 +93,7 @@ func main() {
 	}
 
 	start := time.Now()
-	if slices.ContainsFunc(indexes, func(t string) bool { return strings.TrimSpace(t) == catalogSearch.IndexWorks }) {
+	if len(ids) == 0 && slices.ContainsFunc(indexes, func(t string) bool { return strings.TrimSpace(t) == catalogSearch.IndexWorks }) {
 		fitted, rep, err := ratingmodel.FitAndSave(ctx, db.DB())
 		if err != nil {
 			slog.Error("fit rating model", "error", err)
@@ -91,7 +110,12 @@ func main() {
 			slog.Warn("unknown index, skipping", "index", t)
 			continue
 		}
-		if err := docsync.Reindex(ctx, db.DB(), idx, t, *batch); err != nil {
+		if len(ids) > 0 {
+			err = docsync.Sync(ctx, db.DB(), idx, t, ids)
+		} else {
+			err = docsync.Reindex(ctx, db.DB(), idx, t, *batch)
+		}
+		if err != nil {
 			slog.Error("reindex failed", "index", t, "error", err)
 			os.Exit(1)
 		}

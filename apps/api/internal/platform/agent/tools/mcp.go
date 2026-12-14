@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"api/internal/platform/llm"
+	"api/pkg/llmclient"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -93,12 +93,12 @@ type mcpTool struct {
 
 func NewMCPTool(server MCPServer, tool *mcp.Tool) Tool { return &mcpTool{server: server, tool: tool} }
 
-func (t *mcpTool) Spec() llm.Tool {
+func (t *mcpTool) Spec() llmclient.Tool {
 	params, _ := json.Marshal(t.tool.InputSchema)
 	if len(params) == 0 || string(params) == "null" {
 		params = json.RawMessage(`{"type":"object","properties":{}}`)
 	}
-	return llm.Tool{Name: SiteToolName(t.server.Name, t.tool.Name), Description: t.tool.Description, Parameters: params}
+	return llmclient.Tool{Name: SiteToolName(t.server.Name, t.tool.Name), Description: t.tool.Description, Parameters: params}
 }
 
 func (t *mcpTool) Timeout() time.Duration { return t.server.Timeout }

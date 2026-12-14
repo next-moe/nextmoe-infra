@@ -189,3 +189,55 @@ func TestReplaceSwapsTheEarlierRedrawAndDropRemovesIt(t *testing.T) {
 	assert.Equal(t, []string{"earlier-edited-redraw"}, hashes(edited), "an editor-pinned redraw is neither replaced nor dropped")
 	assert.Empty(t, hashes(dropped))
 }
+
+func TestSFWVariantGoesInUnpinnedAndSafeAndPinsTheOrigin(t *testing.T) {
+	reset(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+
+	bare := mkWork(t, model.WorkStatusLive)
+	mkCover(t, bare, "origin-bare", model.SourceVNDB, false, `{}`)
+	writeProduct(t, dir, bare, "origin-bare")
+
+	pinned := mkWork(t, model.WorkStatusLive)
+	mkCover(t, pinned, "origin-pinned", model.SourceVNDB, false, `{}`)
+	mkCover(t, pinned, "upscale", model.SourceAIRedraw, true, `{}`)
+	require.NoError(t, testDB.Exec(`UPDATE catalog_work_cover SET sexual = ? WHERE image_hash = 'upscale'`, model.SexualExplicit).Error)
+	writeProduct(t, dir, pinned, "origin-pinned")
+
+	done := mkWork(t, model.WorkStatusLive)
+	mkCover(t, done, "origin-done", model.SourceVNDB, true, `{}`)
+	require.NoError(t, testDB.Exec(`INSERT INTO catalog_work_cover (work_id, image_hash, kind, sexual, source_id, created_at, updated_at)
+		VALUES (?, 'earlier-sfw', 'main', 0, ?, now(), now())`, done, model.SourceAIRedraw).Error)
+	writeProduct(t, dir, done, "origin-done")
+
+	r := &runner{db: testDB, cli: fakeImageService(t), sfw: true, stats: &Stats{}}
+	products, _, err := listProducts(dir)
+	require.NoError(t, err)
+	for _, p := range products {
+		r.handle(ctx, p, true)
+	}
+	assert.Equal(t, Stats{Imported: 1, Candidates: 2, Uploaded: 2, Inserted: 2, Pinned: 1}, *r.stats)
+
+	type row struct {
+		ImageHash      string
+		SourceID       int16
+		Sexual         int16
+		PortraitPinned bool
+	}
+	rows := func(work int64) []row {
+		var got []row
+		require.NoError(t, testDB.Raw(`SELECT image_hash, source_id, sexual, portrait_pinned FROM catalog_work_cover
+			WHERE work_id = ? ORDER BY sort_order, image_hash`, work).Scan(&got).Error)
+		return got
+	}
+	assert.Equal(t, []row{{"origin-bare", model.SourceVNDB, 1, true}, {"ai-1", model.SourceAIRedraw, model.SexualSafe, false}}, rows(bare),
+		"the origin takes the pin, the variant goes in safe and unpinned")
+	assert.Equal(t, []row{{"origin-pinned", model.SourceVNDB, 1, false}, {"upscale", model.SourceAIRedraw, model.SexualExplicit, true},
+		{"ai-2", model.SourceAIRedraw, model.SexualSafe, false}}, rows(pinned), "an existing pin stays where it is")
+}
+
+func TestSFWRefusesReplaceAndDrop(t *testing.T) {
+	_, err := Run(context.Background(), nil, Opts{DSN: "x", Dir: "d", SFW: true, Replace: true})
+	require.ErrorContains(t, err, "--sfw")
+}

@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"api/internal/platform/llm"
+	"api/pkg/llmclient"
 )
 
 type CatalogClient struct {
@@ -245,8 +245,8 @@ func (c *CatalogClient) SearchWorks(ctx context.Context, query string, limit int
 
 type SearchCatalog struct{ Client *CatalogClient }
 
-func (t *SearchCatalog) Spec() llm.Tool {
-	return llm.Tool{
+func (t *SearchCatalog) Spec() llmclient.Tool {
+	return llmclient.Tool{
 		Name:        "search_catalog",
 		Description: "Find NextMoe catalog works (visual novels / galgames / doujin games) by title or alias in any language, or by a free-text plot description when no tag expresses it. Returns up to 8 works with ids. For themes, moods and elements prefer search_tags then browse_works.",
 		Parameters: schema(map[string]any{
@@ -294,8 +294,8 @@ func (t *SearchCatalog) Run(ctx context.Context, args json.RawMessage) (Output, 
 
 type GetWork struct{ Client *CatalogClient }
 
-func (t *GetWork) Spec() llm.Tool {
-	return llm.Tool{
+func (t *GetWork) Spec() llmclient.Tool {
+	return llmclient.Tool{
 		Name:        "get_work",
 		Description: "Read one catalog work by id: titles, release date, companies, tags and synopsis. Use the id from search_catalog.",
 		Parameters:  schema(map[string]any{"id": map[string]any{"type": "string", "description": "Catalog work id"}}, "id"),

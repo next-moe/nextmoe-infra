@@ -303,3 +303,32 @@ func TestAPurgedAccountGetsNothingBackFromAMergeArchive(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, countRows(t, `SELECT count(*) FROM catalog_cover_vote WHERE actor_uid = ?`, voter), "an erased account's archived vote stays erased")
 }
+
+func TestUndoMergeRestoresFolderItemsRecordedBeforeTheirPositionColumn(t *testing.T) {
+	cleanTables(t)
+	ctx := t.Context()
+	e := seedEditionPair(t)
+	folders := NewUserFolderService(testDB)
+
+	const uid = int64(631)
+	f, err := folders.Create(ctx, FolderCreate{OwnerUID: uid, Name: "volumes"})
+	require.NoError(t, err)
+	_, err = folders.PutItem(ctx, uid, f.ID, e.src)
+	require.NoError(t, err)
+	_, err = folders.PutItem(ctx, uid, f.ID, e.dst)
+	require.NoError(t, err)
+
+	p, err := testMerge.RequestMerge(ctx, model.EntityTypeWork, e.src, e.dst, 42, "volumes judged one work", MergeChoices{})
+	require.NoError(t, err)
+	approveAndForceExecutable(t, p.ID)
+	require.NoError(t, testMerge.ExecuteMerge(ctx, p.ID, nil))
+	require.NoError(t, testDB.Exec(`UPDATE catalog_merge_movement SET "row" = "row" - 'position'
+		WHERE proposal_id = ? AND table_name = 'catalog_user_folder_item'`, p.ID).Error)
+
+	_, err = testMerge.UndoMerge(ctx, p.ID, 9, "three games after all")
+	require.NoError(t, err)
+	var onSource int64
+	require.NoError(t, testDB.Raw(`SELECT count(*) FROM catalog_user_folder_item WHERE folder_id = ? AND work_id = ?`,
+		f.ID, e.src).Scan(&onSource).Error)
+	assert.EqualValues(t, 1, onSource)
+}

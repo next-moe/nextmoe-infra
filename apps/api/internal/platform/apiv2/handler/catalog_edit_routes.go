@@ -16,7 +16,7 @@ import (
 // The earlier reason recorded here — "huma does not walk anonymous embedded
 // structs" — was wrong: huma walks them fine, it skipped the old unexported
 // collectionInput because an embed of an unexported type is an unexported
-// field. listWorksInput repeats them for the face-specific-doc reason too.
+// field. ListWorksInput repeats them for the face-specific-doc reason too.
 //
 // Neither face carries an nsfw= axis: they emit ids and field keys, never
 // titles, covers or prose, and the two mirror crons read them ascending by id.
