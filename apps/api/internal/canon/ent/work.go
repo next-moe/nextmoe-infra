@@ -27,6 +27,8 @@ type Work struct {
 	Status string `json:"status,omitempty"`
 	// ContentRating holds the value of the "content_rating" field.
 	ContentRating string `json:"content_rating,omitempty"`
+	// Synopsis holds the value of the "synopsis" field.
+	Synopsis string `json:"synopsis,omitempty"`
 	// DisplaySafety holds the value of the "display_safety" field.
 	DisplaySafety string `json:"display_safety,omitempty"`
 	// FieldState holds the value of the "field_state" field.
@@ -116,7 +118,7 @@ func (*Work) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case work.FieldID, work.FieldVersion:
 			values[i] = new(sql.NullInt64)
-		case work.FieldMedium, work.FieldOlang, work.FieldStatus, work.FieldContentRating, work.FieldDisplaySafety:
+		case work.FieldMedium, work.FieldOlang, work.FieldStatus, work.FieldContentRating, work.FieldSynopsis, work.FieldDisplaySafety:
 			values[i] = new(sql.NullString)
 		case work.FieldCreatedAt, work.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -164,6 +166,12 @@ func (_m *Work) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field content_rating", values[i])
 			} else if value.Valid {
 				_m.ContentRating = value.String
+			}
+		case work.FieldSynopsis:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field synopsis", values[i])
+			} else if value.Valid {
+				_m.Synopsis = value.String
 			}
 		case work.FieldDisplaySafety:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -269,6 +277,9 @@ func (_m *Work) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("content_rating=")
 	builder.WriteString(_m.ContentRating)
+	builder.WriteString(", ")
+	builder.WriteString("synopsis=")
+	builder.WriteString(_m.Synopsis)
 	builder.WriteString(", ")
 	builder.WriteString("display_safety=")
 	builder.WriteString(_m.DisplaySafety)

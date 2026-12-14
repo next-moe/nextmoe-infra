@@ -75,6 +75,11 @@ func ContentRating(v string) predicate.Work {
 	return predicate.Work(sql.FieldEQ(FieldContentRating, v))
 }
 
+// Synopsis applies equality check predicate on the "synopsis" field. It's identical to SynopsisEQ.
+func Synopsis(v string) predicate.Work {
+	return predicate.Work(sql.FieldEQ(FieldSynopsis, v))
+}
+
 // DisplaySafety applies equality check predicate on the "display_safety" field. It's identical to DisplaySafetyEQ.
 func DisplaySafety(v string) predicate.Work {
 	return predicate.Work(sql.FieldEQ(FieldDisplaySafety, v))
@@ -363,6 +368,81 @@ func ContentRatingEqualFold(v string) predicate.Work {
 // ContentRatingContainsFold applies the ContainsFold predicate on the "content_rating" field.
 func ContentRatingContainsFold(v string) predicate.Work {
 	return predicate.Work(sql.FieldContainsFold(FieldContentRating, v))
+}
+
+// SynopsisEQ applies the EQ predicate on the "synopsis" field.
+func SynopsisEQ(v string) predicate.Work {
+	return predicate.Work(sql.FieldEQ(FieldSynopsis, v))
+}
+
+// SynopsisNEQ applies the NEQ predicate on the "synopsis" field.
+func SynopsisNEQ(v string) predicate.Work {
+	return predicate.Work(sql.FieldNEQ(FieldSynopsis, v))
+}
+
+// SynopsisIn applies the In predicate on the "synopsis" field.
+func SynopsisIn(vs ...string) predicate.Work {
+	return predicate.Work(sql.FieldIn(FieldSynopsis, vs...))
+}
+
+// SynopsisNotIn applies the NotIn predicate on the "synopsis" field.
+func SynopsisNotIn(vs ...string) predicate.Work {
+	return predicate.Work(sql.FieldNotIn(FieldSynopsis, vs...))
+}
+
+// SynopsisGT applies the GT predicate on the "synopsis" field.
+func SynopsisGT(v string) predicate.Work {
+	return predicate.Work(sql.FieldGT(FieldSynopsis, v))
+}
+
+// SynopsisGTE applies the GTE predicate on the "synopsis" field.
+func SynopsisGTE(v string) predicate.Work {
+	return predicate.Work(sql.FieldGTE(FieldSynopsis, v))
+}
+
+// SynopsisLT applies the LT predicate on the "synopsis" field.
+func SynopsisLT(v string) predicate.Work {
+	return predicate.Work(sql.FieldLT(FieldSynopsis, v))
+}
+
+// SynopsisLTE applies the LTE predicate on the "synopsis" field.
+func SynopsisLTE(v string) predicate.Work {
+	return predicate.Work(sql.FieldLTE(FieldSynopsis, v))
+}
+
+// SynopsisContains applies the Contains predicate on the "synopsis" field.
+func SynopsisContains(v string) predicate.Work {
+	return predicate.Work(sql.FieldContains(FieldSynopsis, v))
+}
+
+// SynopsisHasPrefix applies the HasPrefix predicate on the "synopsis" field.
+func SynopsisHasPrefix(v string) predicate.Work {
+	return predicate.Work(sql.FieldHasPrefix(FieldSynopsis, v))
+}
+
+// SynopsisHasSuffix applies the HasSuffix predicate on the "synopsis" field.
+func SynopsisHasSuffix(v string) predicate.Work {
+	return predicate.Work(sql.FieldHasSuffix(FieldSynopsis, v))
+}
+
+// SynopsisIsNil applies the IsNil predicate on the "synopsis" field.
+func SynopsisIsNil() predicate.Work {
+	return predicate.Work(sql.FieldIsNull(FieldSynopsis))
+}
+
+// SynopsisNotNil applies the NotNil predicate on the "synopsis" field.
+func SynopsisNotNil() predicate.Work {
+	return predicate.Work(sql.FieldNotNull(FieldSynopsis))
+}
+
+// SynopsisEqualFold applies the EqualFold predicate on the "synopsis" field.
+func SynopsisEqualFold(v string) predicate.Work {
+	return predicate.Work(sql.FieldEqualFold(FieldSynopsis, v))
+}
+
+// SynopsisContainsFold applies the ContainsFold predicate on the "synopsis" field.
+func SynopsisContainsFold(v string) predicate.Work {
+	return predicate.Work(sql.FieldContainsFold(FieldSynopsis, v))
 }
 
 // DisplaySafetyEQ applies the EQ predicate on the "display_safety" field.

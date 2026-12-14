@@ -75,6 +75,11 @@ func Ordinal(v float64) predicate.WorkPart {
 	return predicate.WorkPart(sql.FieldEQ(FieldOrdinal, v))
 }
 
+// Subtitle applies equality check predicate on the "subtitle" field. It's identical to SubtitleEQ.
+func Subtitle(v string) predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldEQ(FieldSubtitle, v))
+}
+
 // Released applies equality check predicate on the "released" field. It's identical to ReleasedEQ.
 func Released(v string) predicate.WorkPart {
 	return predicate.WorkPart(sql.FieldEQ(FieldReleased, v))
@@ -333,6 +338,81 @@ func LabelEqualFold(v string) predicate.WorkPart {
 // LabelContainsFold applies the ContainsFold predicate on the "label" field.
 func LabelContainsFold(v string) predicate.WorkPart {
 	return predicate.WorkPart(sql.FieldContainsFold(FieldLabel, v))
+}
+
+// SubtitleEQ applies the EQ predicate on the "subtitle" field.
+func SubtitleEQ(v string) predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldEQ(FieldSubtitle, v))
+}
+
+// SubtitleNEQ applies the NEQ predicate on the "subtitle" field.
+func SubtitleNEQ(v string) predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldNEQ(FieldSubtitle, v))
+}
+
+// SubtitleIn applies the In predicate on the "subtitle" field.
+func SubtitleIn(vs ...string) predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldIn(FieldSubtitle, vs...))
+}
+
+// SubtitleNotIn applies the NotIn predicate on the "subtitle" field.
+func SubtitleNotIn(vs ...string) predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldNotIn(FieldSubtitle, vs...))
+}
+
+// SubtitleGT applies the GT predicate on the "subtitle" field.
+func SubtitleGT(v string) predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldGT(FieldSubtitle, v))
+}
+
+// SubtitleGTE applies the GTE predicate on the "subtitle" field.
+func SubtitleGTE(v string) predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldGTE(FieldSubtitle, v))
+}
+
+// SubtitleLT applies the LT predicate on the "subtitle" field.
+func SubtitleLT(v string) predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldLT(FieldSubtitle, v))
+}
+
+// SubtitleLTE applies the LTE predicate on the "subtitle" field.
+func SubtitleLTE(v string) predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldLTE(FieldSubtitle, v))
+}
+
+// SubtitleContains applies the Contains predicate on the "subtitle" field.
+func SubtitleContains(v string) predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldContains(FieldSubtitle, v))
+}
+
+// SubtitleHasPrefix applies the HasPrefix predicate on the "subtitle" field.
+func SubtitleHasPrefix(v string) predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldHasPrefix(FieldSubtitle, v))
+}
+
+// SubtitleHasSuffix applies the HasSuffix predicate on the "subtitle" field.
+func SubtitleHasSuffix(v string) predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldHasSuffix(FieldSubtitle, v))
+}
+
+// SubtitleIsNil applies the IsNil predicate on the "subtitle" field.
+func SubtitleIsNil() predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldIsNull(FieldSubtitle))
+}
+
+// SubtitleNotNil applies the NotNil predicate on the "subtitle" field.
+func SubtitleNotNil() predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldNotNull(FieldSubtitle))
+}
+
+// SubtitleEqualFold applies the EqualFold predicate on the "subtitle" field.
+func SubtitleEqualFold(v string) predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldEqualFold(FieldSubtitle, v))
+}
+
+// SubtitleContainsFold applies the ContainsFold predicate on the "subtitle" field.
+func SubtitleContainsFold(v string) predicate.WorkPart {
+	return predicate.WorkPart(sql.FieldContainsFold(FieldSubtitle, v))
 }
 
 // ReleasedEQ applies the EQ predicate on the "released" field.

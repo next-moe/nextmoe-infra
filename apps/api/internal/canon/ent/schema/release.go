@@ -25,6 +25,7 @@ func (Release) Fields() []ent.Field {
 		with(partialDate("released"), r.Fact(r.ShapePartialDate, "Release date; precision as stated, never completed.", "R8.1")),
 		with(field.String("release_status").Default("released"), r.VocabFact("release_status", "Announced, released or cancelled.", "R8.1")),
 		with(field.String("official_url").Optional(), r.Fact(r.ShapeURL, "The publisher's own page for this edition.", "R2.2")),
+		with(field.String("cover_url").Optional(), r.Fact(r.ShapeURL, "Cover image URL from an official or retail page; subject to notice-and-takedown.", "R2.2")),
 	}, stamps()...)
 }
 

@@ -24,6 +24,8 @@ const (
 	FieldOrdinal = "ordinal"
 	// FieldLabel holds the string denoting the label field in the database.
 	FieldLabel = "label"
+	// FieldSubtitle holds the string denoting the subtitle field in the database.
+	FieldSubtitle = "subtitle"
 	// FieldReleased holds the string denoting the released field in the database.
 	FieldReleased = "released"
 	// FieldFieldState holds the string denoting the field_state field in the database.
@@ -94,6 +96,7 @@ var Columns = []string{
 	FieldKind,
 	FieldOrdinal,
 	FieldLabel,
+	FieldSubtitle,
 	FieldReleased,
 	FieldFieldState,
 	FieldVersion,
@@ -155,6 +158,11 @@ func ByOrdinal(opts ...sql.OrderTermOption) OrderOption {
 // ByLabel orders the results by the label field.
 func ByLabel(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldLabel, opts...).ToFunc()
+}
+
+// BySubtitle orders the results by the subtitle field.
+func BySubtitle(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSubtitle, opts...).ToFunc()
 }
 
 // ByReleased orders the results by the released field.

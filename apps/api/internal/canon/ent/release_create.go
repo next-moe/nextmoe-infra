@@ -93,6 +93,20 @@ func (_c *ReleaseCreate) SetNillableOfficialURL(v *string) *ReleaseCreate {
 	return _c
 }
 
+// SetCoverURL sets the "cover_url" field.
+func (_c *ReleaseCreate) SetCoverURL(v string) *ReleaseCreate {
+	_c.mutation.SetCoverURL(v)
+	return _c
+}
+
+// SetNillableCoverURL sets the "cover_url" field if the given value is not nil.
+func (_c *ReleaseCreate) SetNillableCoverURL(v *string) *ReleaseCreate {
+	if v != nil {
+		_c.SetCoverURL(*v)
+	}
+	return _c
+}
+
 // SetFieldState sets the "field_state" field.
 func (_c *ReleaseCreate) SetFieldState(v map[string]interface{}) *ReleaseCreate {
 	_c.mutation.SetFieldState(v)
@@ -340,6 +354,10 @@ func (_c *ReleaseCreate) createSpec() (*Release, *sqlgraph.CreateSpec) {
 		_spec.SetField(release.FieldOfficialURL, field.TypeString, value)
 		_node.OfficialURL = value
 	}
+	if value, ok := _c.mutation.CoverURL(); ok {
+		_spec.SetField(release.FieldCoverURL, field.TypeString, value)
+		_node.CoverURL = value
+	}
 	if value, ok := _c.mutation.FieldState(); ok {
 		_spec.SetField(release.FieldFieldState, field.TypeJSON, value)
 		_node.FieldState = value
@@ -540,6 +558,24 @@ func (u *ReleaseUpsert) ClearOfficialURL() *ReleaseUpsert {
 	return u
 }
 
+// SetCoverURL sets the "cover_url" field.
+func (u *ReleaseUpsert) SetCoverURL(v string) *ReleaseUpsert {
+	u.Set(release.FieldCoverURL, v)
+	return u
+}
+
+// UpdateCoverURL sets the "cover_url" field to the value that was provided on create.
+func (u *ReleaseUpsert) UpdateCoverURL() *ReleaseUpsert {
+	u.SetExcluded(release.FieldCoverURL)
+	return u
+}
+
+// ClearCoverURL clears the value of the "cover_url" field.
+func (u *ReleaseUpsert) ClearCoverURL() *ReleaseUpsert {
+	u.SetNull(release.FieldCoverURL)
+	return u
+}
+
 // SetFieldState sets the "field_state" field.
 func (u *ReleaseUpsert) SetFieldState(v map[string]interface{}) *ReleaseUpsert {
 	u.Set(release.FieldFieldState, v)
@@ -728,6 +764,27 @@ func (u *ReleaseUpsertOne) UpdateOfficialURL() *ReleaseUpsertOne {
 func (u *ReleaseUpsertOne) ClearOfficialURL() *ReleaseUpsertOne {
 	return u.Update(func(s *ReleaseUpsert) {
 		s.ClearOfficialURL()
+	})
+}
+
+// SetCoverURL sets the "cover_url" field.
+func (u *ReleaseUpsertOne) SetCoverURL(v string) *ReleaseUpsertOne {
+	return u.Update(func(s *ReleaseUpsert) {
+		s.SetCoverURL(v)
+	})
+}
+
+// UpdateCoverURL sets the "cover_url" field to the value that was provided on create.
+func (u *ReleaseUpsertOne) UpdateCoverURL() *ReleaseUpsertOne {
+	return u.Update(func(s *ReleaseUpsert) {
+		s.UpdateCoverURL()
+	})
+}
+
+// ClearCoverURL clears the value of the "cover_url" field.
+func (u *ReleaseUpsertOne) ClearCoverURL() *ReleaseUpsertOne {
+	return u.Update(func(s *ReleaseUpsert) {
+		s.ClearCoverURL()
 	})
 }
 
@@ -1092,6 +1149,27 @@ func (u *ReleaseUpsertBulk) UpdateOfficialURL() *ReleaseUpsertBulk {
 func (u *ReleaseUpsertBulk) ClearOfficialURL() *ReleaseUpsertBulk {
 	return u.Update(func(s *ReleaseUpsert) {
 		s.ClearOfficialURL()
+	})
+}
+
+// SetCoverURL sets the "cover_url" field.
+func (u *ReleaseUpsertBulk) SetCoverURL(v string) *ReleaseUpsertBulk {
+	return u.Update(func(s *ReleaseUpsert) {
+		s.SetCoverURL(v)
+	})
+}
+
+// UpdateCoverURL sets the "cover_url" field to the value that was provided on create.
+func (u *ReleaseUpsertBulk) UpdateCoverURL() *ReleaseUpsertBulk {
+	return u.Update(func(s *ReleaseUpsert) {
+		s.UpdateCoverURL()
+	})
+}
+
+// ClearCoverURL clears the value of the "cover_url" field.
+func (u *ReleaseUpsertBulk) ClearCoverURL() *ReleaseUpsertBulk {
+	return u.Update(func(s *ReleaseUpsert) {
+		s.ClearCoverURL()
 	})
 }
 

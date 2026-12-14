@@ -297,19 +297,19 @@ func init() {
 	// release.DefaultReleaseStatus holds the default value on creation for the release_status field.
 	release.DefaultReleaseStatus = releaseDescReleaseStatus.Default.(string)
 	// releaseDescFieldState is the schema descriptor for field_state field.
-	releaseDescFieldState := releaseFields[7].Descriptor()
+	releaseDescFieldState := releaseFields[8].Descriptor()
 	// release.DefaultFieldState holds the default value on creation for the field_state field.
 	release.DefaultFieldState = releaseDescFieldState.Default.(map[string]interface{})
 	// releaseDescVersion is the schema descriptor for version field.
-	releaseDescVersion := releaseFields[8].Descriptor()
+	releaseDescVersion := releaseFields[9].Descriptor()
 	// release.DefaultVersion holds the default value on creation for the version field.
 	release.DefaultVersion = releaseDescVersion.Default.(int)
 	// releaseDescCreatedAt is the schema descriptor for created_at field.
-	releaseDescCreatedAt := releaseFields[9].Descriptor()
+	releaseDescCreatedAt := releaseFields[10].Descriptor()
 	// release.DefaultCreatedAt holds the default value on creation for the created_at field.
 	release.DefaultCreatedAt = releaseDescCreatedAt.Default.(func() time.Time)
 	// releaseDescUpdatedAt is the schema descriptor for updated_at field.
-	releaseDescUpdatedAt := releaseFields[10].Descriptor()
+	releaseDescUpdatedAt := releaseFields[11].Descriptor()
 	// release.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	release.DefaultUpdatedAt = releaseDescUpdatedAt.Default.(func() time.Time)
 	// release.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
@@ -427,23 +427,23 @@ func init() {
 	// work.DefaultContentRating holds the default value on creation for the content_rating field.
 	work.DefaultContentRating = workDescContentRating.Default.(string)
 	// workDescDisplaySafety is the schema descriptor for display_safety field.
-	workDescDisplaySafety := workFields[5].Descriptor()
+	workDescDisplaySafety := workFields[6].Descriptor()
 	// work.DefaultDisplaySafety holds the default value on creation for the display_safety field.
 	work.DefaultDisplaySafety = workDescDisplaySafety.Default.(string)
 	// workDescFieldState is the schema descriptor for field_state field.
-	workDescFieldState := workFields[6].Descriptor()
+	workDescFieldState := workFields[7].Descriptor()
 	// work.DefaultFieldState holds the default value on creation for the field_state field.
 	work.DefaultFieldState = workDescFieldState.Default.(map[string]interface{})
 	// workDescVersion is the schema descriptor for version field.
-	workDescVersion := workFields[7].Descriptor()
+	workDescVersion := workFields[8].Descriptor()
 	// work.DefaultVersion holds the default value on creation for the version field.
 	work.DefaultVersion = workDescVersion.Default.(int)
 	// workDescCreatedAt is the schema descriptor for created_at field.
-	workDescCreatedAt := workFields[8].Descriptor()
+	workDescCreatedAt := workFields[9].Descriptor()
 	// work.DefaultCreatedAt holds the default value on creation for the created_at field.
 	work.DefaultCreatedAt = workDescCreatedAt.Default.(func() time.Time)
 	// workDescUpdatedAt is the schema descriptor for updated_at field.
-	workDescUpdatedAt := workFields[9].Descriptor()
+	workDescUpdatedAt := workFields[10].Descriptor()
 	// work.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	work.DefaultUpdatedAt = workDescUpdatedAt.Default.(func() time.Time)
 	// work.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
@@ -451,19 +451,19 @@ func init() {
 	workpartFields := schema.WorkPart{}.Fields()
 	_ = workpartFields
 	// workpartDescFieldState is the schema descriptor for field_state field.
-	workpartDescFieldState := workpartFields[7].Descriptor()
+	workpartDescFieldState := workpartFields[8].Descriptor()
 	// workpart.DefaultFieldState holds the default value on creation for the field_state field.
 	workpart.DefaultFieldState = workpartDescFieldState.Default.(map[string]interface{})
 	// workpartDescVersion is the schema descriptor for version field.
-	workpartDescVersion := workpartFields[8].Descriptor()
+	workpartDescVersion := workpartFields[9].Descriptor()
 	// workpart.DefaultVersion holds the default value on creation for the version field.
 	workpart.DefaultVersion = workpartDescVersion.Default.(int)
 	// workpartDescCreatedAt is the schema descriptor for created_at field.
-	workpartDescCreatedAt := workpartFields[9].Descriptor()
+	workpartDescCreatedAt := workpartFields[10].Descriptor()
 	// workpart.DefaultCreatedAt holds the default value on creation for the created_at field.
 	workpart.DefaultCreatedAt = workpartDescCreatedAt.Default.(func() time.Time)
 	// workpartDescUpdatedAt is the schema descriptor for updated_at field.
-	workpartDescUpdatedAt := workpartFields[10].Descriptor()
+	workpartDescUpdatedAt := workpartFields[11].Descriptor()
 	// workpart.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	workpart.DefaultUpdatedAt = workpartDescUpdatedAt.Default.(func() time.Time)
 	// workpart.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

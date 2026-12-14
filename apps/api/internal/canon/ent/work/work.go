@@ -22,6 +22,8 @@ const (
 	FieldStatus = "status"
 	// FieldContentRating holds the string denoting the content_rating field in the database.
 	FieldContentRating = "content_rating"
+	// FieldSynopsis holds the string denoting the synopsis field in the database.
+	FieldSynopsis = "synopsis"
 	// FieldDisplaySafety holds the string denoting the display_safety field in the database.
 	FieldDisplaySafety = "display_safety"
 	// FieldFieldState holds the string denoting the field_state field in the database.
@@ -88,6 +90,7 @@ var Columns = []string{
 	FieldOlang,
 	FieldStatus,
 	FieldContentRating,
+	FieldSynopsis,
 	FieldDisplaySafety,
 	FieldFieldState,
 	FieldVersion,
@@ -150,6 +153,11 @@ func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 // ByContentRating orders the results by the content_rating field.
 func ByContentRating(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldContentRating, opts...).ToFunc()
+}
+
+// BySynopsis orders the results by the synopsis field.
+func BySynopsis(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSynopsis, opts...).ToFunc()
 }
 
 // ByDisplaySafety orders the results by the display_safety field.

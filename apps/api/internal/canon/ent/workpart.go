@@ -29,6 +29,8 @@ type WorkPart struct {
 	Ordinal *float64 `json:"ordinal,omitempty"`
 	// Label holds the value of the "label" field.
 	Label string `json:"label,omitempty"`
+	// Subtitle holds the value of the "subtitle" field.
+	Subtitle string `json:"subtitle,omitempty"`
 	// Released holds the value of the "released" field.
 	Released *string `json:"released,omitempty"`
 	// FieldState holds the value of the "field_state" field.
@@ -133,7 +135,7 @@ func (*WorkPart) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullFloat64)
 		case workpart.FieldID, workpart.FieldWorkID, workpart.FieldParentID, workpart.FieldVersion:
 			values[i] = new(sql.NullInt64)
-		case workpart.FieldKind, workpart.FieldLabel, workpart.FieldReleased:
+		case workpart.FieldKind, workpart.FieldLabel, workpart.FieldSubtitle, workpart.FieldReleased:
 			values[i] = new(sql.NullString)
 		case workpart.FieldCreatedAt, workpart.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -189,6 +191,12 @@ func (_m *WorkPart) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field label", values[i])
 			} else if value.Valid {
 				_m.Label = value.String
+			}
+		case workpart.FieldSubtitle:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field subtitle", values[i])
+			} else if value.Valid {
+				_m.Subtitle = value.String
 			}
 		case workpart.FieldReleased:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -307,6 +315,9 @@ func (_m *WorkPart) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("label=")
 	builder.WriteString(_m.Label)
+	builder.WriteString(", ")
+	builder.WriteString("subtitle=")
+	builder.WriteString(_m.Subtitle)
 	builder.WriteString(", ")
 	if v := _m.Released; v != nil {
 		builder.WriteString("released=")

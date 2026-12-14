@@ -21,6 +21,7 @@ func (Work) Fields() []ent.Field {
 		with(field.String("olang").Optional(), r.Fact(r.ShapeLang, "BCP-47 language of the original edition.", "R4.1")),
 		with(field.String("status").Default("unknown"), r.VocabFact("work_status", "Publication status of the whole work.", "R4.3")),
 		with(field.String("content_rating").Default("all_ages"), r.VocabFact("content_rating", "Age rating of the work itself.", "R1.3")),
+		with(field.String("synopsis").Optional(), r.Fact(r.ShapeText, "Official or publisher synopsis text; subject to notice-and-takedown.", "R2.2")),
 		with(field.String("display_safety").Default("unjudged"), r.InternalVocab("display_safety", "Whether the titles may show on a safe-for-work page; set by the safety pipeline or a person, never by ingest. unjudged is not safe.")),
 	}, stamps()...)
 }
@@ -70,6 +71,7 @@ func (WorkPart) Fields() []ent.Field {
 		with(field.String("kind"), r.VocabFact("part_kind", "Volume, chapter, season, episode or disc.", "R4.2")),
 		with(field.Float("ordinal").Optional().Nillable().SchemaType(numeric("10,2")), r.Fact(r.ShapeOrdinal, "Sort position within the parent; 8.5 is allowed.", "R4.2")),
 		with(field.String("label").Optional(), r.Fact(r.ShapeText, "Volume or episode label exactly as printed, e.g. 「上」 or 「第3巻」.", "R4.2")),
+		with(field.String("subtitle").Optional(), r.Fact(r.ShapeText, "Volume or part subtitle exactly as printed.", "R3.1")),
 		with(partialDate("released"), r.Fact(r.ShapePartialDate, "First release of this part; precision as stated, never completed.", "R8.1")),
 	}, stamps()...)
 }

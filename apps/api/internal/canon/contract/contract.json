@@ -1,5 +1,5 @@
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "entities": [
     {
       "name": "book_release",
@@ -559,6 +559,21 @@
             "R2.2"
           ],
           "doc": "The publisher's own page for this edition."
+        },
+        {
+          "key": "cover_url",
+          "optional": true,
+          "shape": "url",
+          "tiers": [
+            "official",
+            "registry",
+            "retailer"
+          ],
+          "agent": true,
+          "clauses": [
+            "R2.2"
+          ],
+          "doc": "Cover image URL from an official or retail page; subject to notice-and-takedown."
         }
       ]
     },
@@ -699,6 +714,21 @@
             "R1.3"
           ],
           "doc": "Age rating of the work itself."
+        },
+        {
+          "key": "synopsis",
+          "optional": true,
+          "shape": "text",
+          "tiers": [
+            "official",
+            "registry",
+            "retailer"
+          ],
+          "agent": true,
+          "clauses": [
+            "R2.2"
+          ],
+          "doc": "Official or publisher synopsis text; subject to notice-and-takedown."
         }
       ]
     },
@@ -782,6 +812,21 @@
             "R4.2"
           ],
           "doc": "Volume or episode label exactly as printed, e.g. 「上」 or 「第3巻」."
+        },
+        {
+          "key": "subtitle",
+          "optional": true,
+          "shape": "text",
+          "tiers": [
+            "official",
+            "registry",
+            "retailer"
+          ],
+          "agent": true,
+          "clauses": [
+            "R3.1"
+          ],
+          "doc": "Volume or part subtitle exactly as printed."
         },
         {
           "key": "released",
@@ -1936,7 +1981,7 @@
         },
         "contract_version": {
           "enum": [
-            "0.3.0"
+            "0.4.0"
           ],
           "type": "string"
         },

@@ -75,6 +75,20 @@ func (_c *WorkCreate) SetNillableContentRating(v *string) *WorkCreate {
 	return _c
 }
 
+// SetSynopsis sets the "synopsis" field.
+func (_c *WorkCreate) SetSynopsis(v string) *WorkCreate {
+	_c.mutation.SetSynopsis(v)
+	return _c
+}
+
+// SetNillableSynopsis sets the "synopsis" field if the given value is not nil.
+func (_c *WorkCreate) SetNillableSynopsis(v *string) *WorkCreate {
+	if v != nil {
+		_c.SetSynopsis(*v)
+	}
+	return _c
+}
+
 // SetDisplaySafety sets the "display_safety" field.
 func (_c *WorkCreate) SetDisplaySafety(v string) *WorkCreate {
 	_c.mutation.SetDisplaySafety(v)
@@ -362,6 +376,10 @@ func (_c *WorkCreate) createSpec() (*Work, *sqlgraph.CreateSpec) {
 		_spec.SetField(work.FieldContentRating, field.TypeString, value)
 		_node.ContentRating = value
 	}
+	if value, ok := _c.mutation.Synopsis(); ok {
+		_spec.SetField(work.FieldSynopsis, field.TypeString, value)
+		_node.Synopsis = value
+	}
 	if value, ok := _c.mutation.DisplaySafety(); ok {
 		_spec.SetField(work.FieldDisplaySafety, field.TypeString, value)
 		_node.DisplaySafety = value
@@ -568,6 +586,24 @@ func (u *WorkUpsert) UpdateContentRating() *WorkUpsert {
 	return u
 }
 
+// SetSynopsis sets the "synopsis" field.
+func (u *WorkUpsert) SetSynopsis(v string) *WorkUpsert {
+	u.Set(work.FieldSynopsis, v)
+	return u
+}
+
+// UpdateSynopsis sets the "synopsis" field to the value that was provided on create.
+func (u *WorkUpsert) UpdateSynopsis() *WorkUpsert {
+	u.SetExcluded(work.FieldSynopsis)
+	return u
+}
+
+// ClearSynopsis clears the value of the "synopsis" field.
+func (u *WorkUpsert) ClearSynopsis() *WorkUpsert {
+	u.SetNull(work.FieldSynopsis)
+	return u
+}
+
 // SetDisplaySafety sets the "display_safety" field.
 func (u *WorkUpsert) SetDisplaySafety(v string) *WorkUpsert {
 	u.Set(work.FieldDisplaySafety, v)
@@ -733,6 +769,27 @@ func (u *WorkUpsertOne) SetContentRating(v string) *WorkUpsertOne {
 func (u *WorkUpsertOne) UpdateContentRating() *WorkUpsertOne {
 	return u.Update(func(s *WorkUpsert) {
 		s.UpdateContentRating()
+	})
+}
+
+// SetSynopsis sets the "synopsis" field.
+func (u *WorkUpsertOne) SetSynopsis(v string) *WorkUpsertOne {
+	return u.Update(func(s *WorkUpsert) {
+		s.SetSynopsis(v)
+	})
+}
+
+// UpdateSynopsis sets the "synopsis" field to the value that was provided on create.
+func (u *WorkUpsertOne) UpdateSynopsis() *WorkUpsertOne {
+	return u.Update(func(s *WorkUpsert) {
+		s.UpdateSynopsis()
+	})
+}
+
+// ClearSynopsis clears the value of the "synopsis" field.
+func (u *WorkUpsertOne) ClearSynopsis() *WorkUpsertOne {
+	return u.Update(func(s *WorkUpsert) {
+		s.ClearSynopsis()
 	})
 }
 
@@ -1076,6 +1133,27 @@ func (u *WorkUpsertBulk) SetContentRating(v string) *WorkUpsertBulk {
 func (u *WorkUpsertBulk) UpdateContentRating() *WorkUpsertBulk {
 	return u.Update(func(s *WorkUpsert) {
 		s.UpdateContentRating()
+	})
+}
+
+// SetSynopsis sets the "synopsis" field.
+func (u *WorkUpsertBulk) SetSynopsis(v string) *WorkUpsertBulk {
+	return u.Update(func(s *WorkUpsert) {
+		s.SetSynopsis(v)
+	})
+}
+
+// UpdateSynopsis sets the "synopsis" field to the value that was provided on create.
+func (u *WorkUpsertBulk) UpdateSynopsis() *WorkUpsertBulk {
+	return u.Update(func(s *WorkUpsert) {
+		s.UpdateSynopsis()
+	})
+}
+
+// ClearSynopsis clears the value of the "synopsis" field.
+func (u *WorkUpsertBulk) ClearSynopsis() *WorkUpsertBulk {
+	return u.Update(func(s *WorkUpsert) {
+		s.ClearSynopsis()
 	})
 }
 

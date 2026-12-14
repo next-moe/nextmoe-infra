@@ -26,6 +26,8 @@ const (
 	FieldReleaseStatus = "release_status"
 	// FieldOfficialURL holds the string denoting the official_url field in the database.
 	FieldOfficialURL = "official_url"
+	// FieldCoverURL holds the string denoting the cover_url field in the database.
+	FieldCoverURL = "cover_url"
 	// FieldFieldState holds the string denoting the field_state field in the database.
 	FieldFieldState = "field_state"
 	// FieldVersion holds the string denoting the version field in the database.
@@ -74,6 +76,7 @@ var Columns = []string{
 	FieldReleased,
 	FieldReleaseStatus,
 	FieldOfficialURL,
+	FieldCoverURL,
 	FieldFieldState,
 	FieldVersion,
 	FieldCreatedAt,
@@ -143,6 +146,11 @@ func ByReleaseStatus(opts ...sql.OrderTermOption) OrderOption {
 // ByOfficialURL orders the results by the official_url field.
 func ByOfficialURL(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldOfficialURL, opts...).ToFunc()
+}
+
+// ByCoverURL orders the results by the cover_url field.
+func ByCoverURL(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCoverURL, opts...).ToFunc()
 }
 
 // ByVersion orders the results by the version field.

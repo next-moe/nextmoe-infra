@@ -127,6 +127,26 @@ func (_u *WorkPartUpdate) ClearLabel() *WorkPartUpdate {
 	return _u
 }
 
+// SetSubtitle sets the "subtitle" field.
+func (_u *WorkPartUpdate) SetSubtitle(v string) *WorkPartUpdate {
+	_u.mutation.SetSubtitle(v)
+	return _u
+}
+
+// SetNillableSubtitle sets the "subtitle" field if the given value is not nil.
+func (_u *WorkPartUpdate) SetNillableSubtitle(v *string) *WorkPartUpdate {
+	if v != nil {
+		_u.SetSubtitle(*v)
+	}
+	return _u
+}
+
+// ClearSubtitle clears the value of the "subtitle" field.
+func (_u *WorkPartUpdate) ClearSubtitle() *WorkPartUpdate {
+	_u.mutation.ClearSubtitle()
+	return _u
+}
+
 // SetReleased sets the "released" field.
 func (_u *WorkPartUpdate) SetReleased(v string) *WorkPartUpdate {
 	_u.mutation.SetReleased(v)
@@ -424,6 +444,12 @@ func (_u *WorkPartUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.LabelCleared() {
 		_spec.ClearField(workpart.FieldLabel, field.TypeString)
+	}
+	if value, ok := _u.mutation.Subtitle(); ok {
+		_spec.SetField(workpart.FieldSubtitle, field.TypeString, value)
+	}
+	if _u.mutation.SubtitleCleared() {
+		_spec.ClearField(workpart.FieldSubtitle, field.TypeString)
 	}
 	if value, ok := _u.mutation.Released(); ok {
 		_spec.SetField(workpart.FieldReleased, field.TypeString, value)
@@ -796,6 +822,26 @@ func (_u *WorkPartUpdateOne) ClearLabel() *WorkPartUpdateOne {
 	return _u
 }
 
+// SetSubtitle sets the "subtitle" field.
+func (_u *WorkPartUpdateOne) SetSubtitle(v string) *WorkPartUpdateOne {
+	_u.mutation.SetSubtitle(v)
+	return _u
+}
+
+// SetNillableSubtitle sets the "subtitle" field if the given value is not nil.
+func (_u *WorkPartUpdateOne) SetNillableSubtitle(v *string) *WorkPartUpdateOne {
+	if v != nil {
+		_u.SetSubtitle(*v)
+	}
+	return _u
+}
+
+// ClearSubtitle clears the value of the "subtitle" field.
+func (_u *WorkPartUpdateOne) ClearSubtitle() *WorkPartUpdateOne {
+	_u.mutation.ClearSubtitle()
+	return _u
+}
+
 // SetReleased sets the "released" field.
 func (_u *WorkPartUpdateOne) SetReleased(v string) *WorkPartUpdateOne {
 	_u.mutation.SetReleased(v)
@@ -1123,6 +1169,12 @@ func (_u *WorkPartUpdateOne) sqlSave(ctx context.Context) (_node *WorkPart, err 
 	}
 	if _u.mutation.LabelCleared() {
 		_spec.ClearField(workpart.FieldLabel, field.TypeString)
+	}
+	if value, ok := _u.mutation.Subtitle(); ok {
+		_spec.SetField(workpart.FieldSubtitle, field.TypeString, value)
+	}
+	if _u.mutation.SubtitleCleared() {
+		_spec.ClearField(workpart.FieldSubtitle, field.TypeString)
 	}
 	if value, ok := _u.mutation.Released(); ok {
 		_spec.SetField(workpart.FieldReleased, field.TypeString, value)

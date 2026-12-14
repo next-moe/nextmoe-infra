@@ -127,6 +127,26 @@ func (_u *ReleaseUpdate) ClearOfficialURL() *ReleaseUpdate {
 	return _u
 }
 
+// SetCoverURL sets the "cover_url" field.
+func (_u *ReleaseUpdate) SetCoverURL(v string) *ReleaseUpdate {
+	_u.mutation.SetCoverURL(v)
+	return _u
+}
+
+// SetNillableCoverURL sets the "cover_url" field if the given value is not nil.
+func (_u *ReleaseUpdate) SetNillableCoverURL(v *string) *ReleaseUpdate {
+	if v != nil {
+		_u.SetCoverURL(*v)
+	}
+	return _u
+}
+
+// ClearCoverURL clears the value of the "cover_url" field.
+func (_u *ReleaseUpdate) ClearCoverURL() *ReleaseUpdate {
+	_u.mutation.ClearCoverURL()
+	return _u
+}
+
 // SetFieldState sets the "field_state" field.
 func (_u *ReleaseUpdate) SetFieldState(v map[string]interface{}) *ReleaseUpdate {
 	_u.mutation.SetFieldState(v)
@@ -330,6 +350,12 @@ func (_u *ReleaseUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.OfficialURLCleared() {
 		_spec.ClearField(release.FieldOfficialURL, field.TypeString)
+	}
+	if value, ok := _u.mutation.CoverURL(); ok {
+		_spec.SetField(release.FieldCoverURL, field.TypeString, value)
+	}
+	if _u.mutation.CoverURLCleared() {
+		_spec.ClearField(release.FieldCoverURL, field.TypeString)
 	}
 	if value, ok := _u.mutation.FieldState(); ok {
 		_spec.SetField(release.FieldFieldState, field.TypeJSON, value)
@@ -578,6 +604,26 @@ func (_u *ReleaseUpdateOne) ClearOfficialURL() *ReleaseUpdateOne {
 	return _u
 }
 
+// SetCoverURL sets the "cover_url" field.
+func (_u *ReleaseUpdateOne) SetCoverURL(v string) *ReleaseUpdateOne {
+	_u.mutation.SetCoverURL(v)
+	return _u
+}
+
+// SetNillableCoverURL sets the "cover_url" field if the given value is not nil.
+func (_u *ReleaseUpdateOne) SetNillableCoverURL(v *string) *ReleaseUpdateOne {
+	if v != nil {
+		_u.SetCoverURL(*v)
+	}
+	return _u
+}
+
+// ClearCoverURL clears the value of the "cover_url" field.
+func (_u *ReleaseUpdateOne) ClearCoverURL() *ReleaseUpdateOne {
+	_u.mutation.ClearCoverURL()
+	return _u
+}
+
 // SetFieldState sets the "field_state" field.
 func (_u *ReleaseUpdateOne) SetFieldState(v map[string]interface{}) *ReleaseUpdateOne {
 	_u.mutation.SetFieldState(v)
@@ -811,6 +857,12 @@ func (_u *ReleaseUpdateOne) sqlSave(ctx context.Context) (_node *Release, err er
 	}
 	if _u.mutation.OfficialURLCleared() {
 		_spec.ClearField(release.FieldOfficialURL, field.TypeString)
+	}
+	if value, ok := _u.mutation.CoverURL(); ok {
+		_spec.SetField(release.FieldCoverURL, field.TypeString, value)
+	}
+	if _u.mutation.CoverURLCleared() {
+		_spec.ClearField(release.FieldCoverURL, field.TypeString)
 	}
 	if value, ok := _u.mutation.FieldState(); ok {
 		_spec.SetField(release.FieldFieldState, field.TypeJSON, value)

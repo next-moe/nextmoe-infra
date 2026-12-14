@@ -80,6 +80,20 @@ func (_c *WorkPartCreate) SetNillableLabel(v *string) *WorkPartCreate {
 	return _c
 }
 
+// SetSubtitle sets the "subtitle" field.
+func (_c *WorkPartCreate) SetSubtitle(v string) *WorkPartCreate {
+	_c.mutation.SetSubtitle(v)
+	return _c
+}
+
+// SetNillableSubtitle sets the "subtitle" field if the given value is not nil.
+func (_c *WorkPartCreate) SetNillableSubtitle(v *string) *WorkPartCreate {
+	if v != nil {
+		_c.SetSubtitle(*v)
+	}
+	return _c
+}
+
 // SetReleased sets the "released" field.
 func (_c *WorkPartCreate) SetReleased(v string) *WorkPartCreate {
 	_c.mutation.SetReleased(v)
@@ -339,6 +353,10 @@ func (_c *WorkPartCreate) createSpec() (*WorkPart, *sqlgraph.CreateSpec) {
 		_spec.SetField(workpart.FieldLabel, field.TypeString, value)
 		_node.Label = value
 	}
+	if value, ok := _c.mutation.Subtitle(); ok {
+		_spec.SetField(workpart.FieldSubtitle, field.TypeString, value)
+		_node.Subtitle = value
+	}
 	if value, ok := _c.mutation.Released(); ok {
 		_spec.SetField(workpart.FieldReleased, field.TypeString, value)
 		_node.Released = &value
@@ -593,6 +611,24 @@ func (u *WorkPartUpsert) ClearLabel() *WorkPartUpsert {
 	return u
 }
 
+// SetSubtitle sets the "subtitle" field.
+func (u *WorkPartUpsert) SetSubtitle(v string) *WorkPartUpsert {
+	u.Set(workpart.FieldSubtitle, v)
+	return u
+}
+
+// UpdateSubtitle sets the "subtitle" field to the value that was provided on create.
+func (u *WorkPartUpsert) UpdateSubtitle() *WorkPartUpsert {
+	u.SetExcluded(workpart.FieldSubtitle)
+	return u
+}
+
+// ClearSubtitle clears the value of the "subtitle" field.
+func (u *WorkPartUpsert) ClearSubtitle() *WorkPartUpsert {
+	u.SetNull(workpart.FieldSubtitle)
+	return u
+}
+
 // SetReleased sets the "released" field.
 func (u *WorkPartUpsert) SetReleased(v string) *WorkPartUpsert {
 	u.Set(workpart.FieldReleased, v)
@@ -799,6 +835,27 @@ func (u *WorkPartUpsertOne) UpdateLabel() *WorkPartUpsertOne {
 func (u *WorkPartUpsertOne) ClearLabel() *WorkPartUpsertOne {
 	return u.Update(func(s *WorkPartUpsert) {
 		s.ClearLabel()
+	})
+}
+
+// SetSubtitle sets the "subtitle" field.
+func (u *WorkPartUpsertOne) SetSubtitle(v string) *WorkPartUpsertOne {
+	return u.Update(func(s *WorkPartUpsert) {
+		s.SetSubtitle(v)
+	})
+}
+
+// UpdateSubtitle sets the "subtitle" field to the value that was provided on create.
+func (u *WorkPartUpsertOne) UpdateSubtitle() *WorkPartUpsertOne {
+	return u.Update(func(s *WorkPartUpsert) {
+		s.UpdateSubtitle()
+	})
+}
+
+// ClearSubtitle clears the value of the "subtitle" field.
+func (u *WorkPartUpsertOne) ClearSubtitle() *WorkPartUpsertOne {
+	return u.Update(func(s *WorkPartUpsert) {
+		s.ClearSubtitle()
 	})
 }
 
@@ -1184,6 +1241,27 @@ func (u *WorkPartUpsertBulk) UpdateLabel() *WorkPartUpsertBulk {
 func (u *WorkPartUpsertBulk) ClearLabel() *WorkPartUpsertBulk {
 	return u.Update(func(s *WorkPartUpsert) {
 		s.ClearLabel()
+	})
+}
+
+// SetSubtitle sets the "subtitle" field.
+func (u *WorkPartUpsertBulk) SetSubtitle(v string) *WorkPartUpsertBulk {
+	return u.Update(func(s *WorkPartUpsert) {
+		s.SetSubtitle(v)
+	})
+}
+
+// UpdateSubtitle sets the "subtitle" field to the value that was provided on create.
+func (u *WorkPartUpsertBulk) UpdateSubtitle() *WorkPartUpsertBulk {
+	return u.Update(func(s *WorkPartUpsert) {
+		s.UpdateSubtitle()
+	})
+}
+
+// ClearSubtitle clears the value of the "subtitle" field.
+func (u *WorkPartUpsertBulk) ClearSubtitle() *WorkPartUpsertBulk {
+	return u.Update(func(s *WorkPartUpsert) {
+		s.ClearSubtitle()
 	})
 }
 

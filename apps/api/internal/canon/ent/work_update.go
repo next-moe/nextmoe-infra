@@ -95,6 +95,26 @@ func (_u *WorkUpdate) SetNillableContentRating(v *string) *WorkUpdate {
 	return _u
 }
 
+// SetSynopsis sets the "synopsis" field.
+func (_u *WorkUpdate) SetSynopsis(v string) *WorkUpdate {
+	_u.mutation.SetSynopsis(v)
+	return _u
+}
+
+// SetNillableSynopsis sets the "synopsis" field if the given value is not nil.
+func (_u *WorkUpdate) SetNillableSynopsis(v *string) *WorkUpdate {
+	if v != nil {
+		_u.SetSynopsis(*v)
+	}
+	return _u
+}
+
+// ClearSynopsis clears the value of the "synopsis" field.
+func (_u *WorkUpdate) ClearSynopsis() *WorkUpdate {
+	_u.mutation.ClearSynopsis()
+	return _u
+}
+
 // SetDisplaySafety sets the "display_safety" field.
 func (_u *WorkUpdate) SetDisplaySafety(v string) *WorkUpdate {
 	_u.mutation.SetDisplaySafety(v)
@@ -375,6 +395,12 @@ func (_u *WorkUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.ContentRating(); ok {
 		_spec.SetField(work.FieldContentRating, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Synopsis(); ok {
+		_spec.SetField(work.FieldSynopsis, field.TypeString, value)
+	}
+	if _u.mutation.SynopsisCleared() {
+		_spec.ClearField(work.FieldSynopsis, field.TypeString)
 	}
 	if value, ok := _u.mutation.DisplaySafety(); ok {
 		_spec.SetField(work.FieldDisplaySafety, field.TypeString, value)
@@ -679,6 +705,26 @@ func (_u *WorkUpdateOne) SetNillableContentRating(v *string) *WorkUpdateOne {
 	if v != nil {
 		_u.SetContentRating(*v)
 	}
+	return _u
+}
+
+// SetSynopsis sets the "synopsis" field.
+func (_u *WorkUpdateOne) SetSynopsis(v string) *WorkUpdateOne {
+	_u.mutation.SetSynopsis(v)
+	return _u
+}
+
+// SetNillableSynopsis sets the "synopsis" field if the given value is not nil.
+func (_u *WorkUpdateOne) SetNillableSynopsis(v *string) *WorkUpdateOne {
+	if v != nil {
+		_u.SetSynopsis(*v)
+	}
+	return _u
+}
+
+// ClearSynopsis clears the value of the "synopsis" field.
+func (_u *WorkUpdateOne) ClearSynopsis() *WorkUpdateOne {
+	_u.mutation.ClearSynopsis()
 	return _u
 }
 
@@ -992,6 +1038,12 @@ func (_u *WorkUpdateOne) sqlSave(ctx context.Context) (_node *Work, err error) {
 	}
 	if value, ok := _u.mutation.ContentRating(); ok {
 		_spec.SetField(work.FieldContentRating, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Synopsis(); ok {
+		_spec.SetField(work.FieldSynopsis, field.TypeString, value)
+	}
+	if _u.mutation.SynopsisCleared() {
+		_spec.ClearField(work.FieldSynopsis, field.TypeString)
 	}
 	if value, ok := _u.mutation.DisplaySafety(); ok {
 		_spec.SetField(work.FieldDisplaySafety, field.TypeString, value)

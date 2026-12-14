@@ -14235,6 +14235,7 @@ type ReleaseMutation struct {
 	released        *string
 	release_status  *string
 	official_url    *string
+	cover_url       *string
 	field_state     *map[string]interface{}
 	version         *int
 	addversion      *int
@@ -14600,6 +14601,55 @@ func (m *ReleaseMutation) ResetOfficialURL() {
 	delete(m.clearedFields, release.FieldOfficialURL)
 }
 
+// SetCoverURL sets the "cover_url" field.
+func (m *ReleaseMutation) SetCoverURL(s string) {
+	m.cover_url = &s
+}
+
+// CoverURL returns the value of the "cover_url" field in the mutation.
+func (m *ReleaseMutation) CoverURL() (r string, exists bool) {
+	v := m.cover_url
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCoverURL returns the old "cover_url" field's value of the Release entity.
+// If the Release object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReleaseMutation) OldCoverURL(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCoverURL is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCoverURL requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCoverURL: %w", err)
+	}
+	return oldValue.CoverURL, nil
+}
+
+// ClearCoverURL clears the value of the "cover_url" field.
+func (m *ReleaseMutation) ClearCoverURL() {
+	m.cover_url = nil
+	m.clearedFields[release.FieldCoverURL] = struct{}{}
+}
+
+// CoverURLCleared returns if the "cover_url" field was cleared in this mutation.
+func (m *ReleaseMutation) CoverURLCleared() bool {
+	_, ok := m.clearedFields[release.FieldCoverURL]
+	return ok
+}
+
+// ResetCoverURL resets all changes to the "cover_url" field.
+func (m *ReleaseMutation) ResetCoverURL() {
+	m.cover_url = nil
+	delete(m.clearedFields, release.FieldCoverURL)
+}
+
 // SetFieldState sets the "field_state" field.
 func (m *ReleaseMutation) SetFieldState(value map[string]interface{}) {
 	m.field_state = &value
@@ -14945,7 +14995,7 @@ func (m *ReleaseMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ReleaseMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 11)
 	if m.lang != nil {
 		fields = append(fields, release.FieldLang)
 	}
@@ -14963,6 +15013,9 @@ func (m *ReleaseMutation) Fields() []string {
 	}
 	if m.official_url != nil {
 		fields = append(fields, release.FieldOfficialURL)
+	}
+	if m.cover_url != nil {
+		fields = append(fields, release.FieldCoverURL)
 	}
 	if m.field_state != nil {
 		fields = append(fields, release.FieldFieldState)
@@ -14996,6 +15049,8 @@ func (m *ReleaseMutation) Field(name string) (ent.Value, bool) {
 		return m.ReleaseStatus()
 	case release.FieldOfficialURL:
 		return m.OfficialURL()
+	case release.FieldCoverURL:
+		return m.CoverURL()
 	case release.FieldFieldState:
 		return m.FieldState()
 	case release.FieldVersion:
@@ -15025,6 +15080,8 @@ func (m *ReleaseMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldReleaseStatus(ctx)
 	case release.FieldOfficialURL:
 		return m.OldOfficialURL(ctx)
+	case release.FieldCoverURL:
+		return m.OldCoverURL(ctx)
 	case release.FieldFieldState:
 		return m.OldFieldState(ctx)
 	case release.FieldVersion:
@@ -15083,6 +15140,13 @@ func (m *ReleaseMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetOfficialURL(v)
+		return nil
+	case release.FieldCoverURL:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCoverURL(v)
 		return nil
 	case release.FieldFieldState:
 		v, ok := value.(map[string]interface{})
@@ -15163,6 +15227,9 @@ func (m *ReleaseMutation) ClearedFields() []string {
 	if m.FieldCleared(release.FieldOfficialURL) {
 		fields = append(fields, release.FieldOfficialURL)
 	}
+	if m.FieldCleared(release.FieldCoverURL) {
+		fields = append(fields, release.FieldCoverURL)
+	}
 	return fields
 }
 
@@ -15182,6 +15249,9 @@ func (m *ReleaseMutation) ClearField(name string) error {
 		return nil
 	case release.FieldOfficialURL:
 		m.ClearOfficialURL()
+		return nil
+	case release.FieldCoverURL:
+		m.ClearCoverURL()
 		return nil
 	}
 	return fmt.Errorf("unknown Release nullable field %s", name)
@@ -15208,6 +15278,9 @@ func (m *ReleaseMutation) ResetField(name string) error {
 		return nil
 	case release.FieldOfficialURL:
 		m.ResetOfficialURL()
+		return nil
+	case release.FieldCoverURL:
+		m.ResetCoverURL()
 		return nil
 	case release.FieldFieldState:
 		m.ResetFieldState()
@@ -20623,6 +20696,7 @@ type WorkMutation struct {
 	olang           *string
 	status          *string
 	content_rating  *string
+	synopsis        *string
 	display_safety  *string
 	field_state     *map[string]interface{}
 	version         *int
@@ -20908,6 +20982,55 @@ func (m *WorkMutation) OldContentRating(ctx context.Context) (v string, err erro
 // ResetContentRating resets all changes to the "content_rating" field.
 func (m *WorkMutation) ResetContentRating() {
 	m.content_rating = nil
+}
+
+// SetSynopsis sets the "synopsis" field.
+func (m *WorkMutation) SetSynopsis(s string) {
+	m.synopsis = &s
+}
+
+// Synopsis returns the value of the "synopsis" field in the mutation.
+func (m *WorkMutation) Synopsis() (r string, exists bool) {
+	v := m.synopsis
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSynopsis returns the old "synopsis" field's value of the Work entity.
+// If the Work object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WorkMutation) OldSynopsis(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSynopsis is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSynopsis requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSynopsis: %w", err)
+	}
+	return oldValue.Synopsis, nil
+}
+
+// ClearSynopsis clears the value of the "synopsis" field.
+func (m *WorkMutation) ClearSynopsis() {
+	m.synopsis = nil
+	m.clearedFields[work.FieldSynopsis] = struct{}{}
+}
+
+// SynopsisCleared returns if the "synopsis" field was cleared in this mutation.
+func (m *WorkMutation) SynopsisCleared() bool {
+	_, ok := m.clearedFields[work.FieldSynopsis]
+	return ok
+}
+
+// ResetSynopsis resets all changes to the "synopsis" field.
+func (m *WorkMutation) ResetSynopsis() {
+	m.synopsis = nil
+	delete(m.clearedFields, work.FieldSynopsis)
 }
 
 // SetDisplaySafety sets the "display_safety" field.
@@ -21399,7 +21522,7 @@ func (m *WorkMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *WorkMutation) Fields() []string {
-	fields := make([]string, 0, 9)
+	fields := make([]string, 0, 10)
 	if m.medium != nil {
 		fields = append(fields, work.FieldMedium)
 	}
@@ -21411,6 +21534,9 @@ func (m *WorkMutation) Fields() []string {
 	}
 	if m.content_rating != nil {
 		fields = append(fields, work.FieldContentRating)
+	}
+	if m.synopsis != nil {
+		fields = append(fields, work.FieldSynopsis)
 	}
 	if m.display_safety != nil {
 		fields = append(fields, work.FieldDisplaySafety)
@@ -21443,6 +21569,8 @@ func (m *WorkMutation) Field(name string) (ent.Value, bool) {
 		return m.Status()
 	case work.FieldContentRating:
 		return m.ContentRating()
+	case work.FieldSynopsis:
+		return m.Synopsis()
 	case work.FieldDisplaySafety:
 		return m.DisplaySafety()
 	case work.FieldFieldState:
@@ -21470,6 +21598,8 @@ func (m *WorkMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldStatus(ctx)
 	case work.FieldContentRating:
 		return m.OldContentRating(ctx)
+	case work.FieldSynopsis:
+		return m.OldSynopsis(ctx)
 	case work.FieldDisplaySafety:
 		return m.OldDisplaySafety(ctx)
 	case work.FieldFieldState:
@@ -21516,6 +21646,13 @@ func (m *WorkMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetContentRating(v)
+		return nil
+	case work.FieldSynopsis:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSynopsis(v)
 		return nil
 	case work.FieldDisplaySafety:
 		v, ok := value.(string)
@@ -21600,6 +21737,9 @@ func (m *WorkMutation) ClearedFields() []string {
 	if m.FieldCleared(work.FieldOlang) {
 		fields = append(fields, work.FieldOlang)
 	}
+	if m.FieldCleared(work.FieldSynopsis) {
+		fields = append(fields, work.FieldSynopsis)
+	}
 	return fields
 }
 
@@ -21616,6 +21756,9 @@ func (m *WorkMutation) ClearField(name string) error {
 	switch name {
 	case work.FieldOlang:
 		m.ClearOlang()
+		return nil
+	case work.FieldSynopsis:
+		m.ClearSynopsis()
 		return nil
 	}
 	return fmt.Errorf("unknown Work nullable field %s", name)
@@ -21636,6 +21779,9 @@ func (m *WorkMutation) ResetField(name string) error {
 		return nil
 	case work.FieldContentRating:
 		m.ResetContentRating()
+		return nil
+	case work.FieldSynopsis:
+		m.ResetSynopsis()
 		return nil
 	case work.FieldDisplaySafety:
 		m.ResetDisplaySafety()
@@ -21846,6 +21992,7 @@ type WorkPartMutation struct {
 	ordinal         *float64
 	addordinal      *float64
 	label           *string
+	subtitle        *string
 	released        *string
 	field_state     *map[string]interface{}
 	version         *int
@@ -22216,6 +22363,55 @@ func (m *WorkPartMutation) LabelCleared() bool {
 func (m *WorkPartMutation) ResetLabel() {
 	m.label = nil
 	delete(m.clearedFields, workpart.FieldLabel)
+}
+
+// SetSubtitle sets the "subtitle" field.
+func (m *WorkPartMutation) SetSubtitle(s string) {
+	m.subtitle = &s
+}
+
+// Subtitle returns the value of the "subtitle" field in the mutation.
+func (m *WorkPartMutation) Subtitle() (r string, exists bool) {
+	v := m.subtitle
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSubtitle returns the old "subtitle" field's value of the WorkPart entity.
+// If the WorkPart object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WorkPartMutation) OldSubtitle(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSubtitle is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSubtitle requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSubtitle: %w", err)
+	}
+	return oldValue.Subtitle, nil
+}
+
+// ClearSubtitle clears the value of the "subtitle" field.
+func (m *WorkPartMutation) ClearSubtitle() {
+	m.subtitle = nil
+	m.clearedFields[workpart.FieldSubtitle] = struct{}{}
+}
+
+// SubtitleCleared returns if the "subtitle" field was cleared in this mutation.
+func (m *WorkPartMutation) SubtitleCleared() bool {
+	_, ok := m.clearedFields[workpart.FieldSubtitle]
+	return ok
+}
+
+// ResetSubtitle resets all changes to the "subtitle" field.
+func (m *WorkPartMutation) ResetSubtitle() {
+	m.subtitle = nil
+	delete(m.clearedFields, workpart.FieldSubtitle)
 }
 
 // SetReleased sets the "released" field.
@@ -22735,7 +22931,7 @@ func (m *WorkPartMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *WorkPartMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 11)
 	if m.work != nil {
 		fields = append(fields, workpart.FieldWorkID)
 	}
@@ -22750,6 +22946,9 @@ func (m *WorkPartMutation) Fields() []string {
 	}
 	if m.label != nil {
 		fields = append(fields, workpart.FieldLabel)
+	}
+	if m.subtitle != nil {
+		fields = append(fields, workpart.FieldSubtitle)
 	}
 	if m.released != nil {
 		fields = append(fields, workpart.FieldReleased)
@@ -22784,6 +22983,8 @@ func (m *WorkPartMutation) Field(name string) (ent.Value, bool) {
 		return m.Ordinal()
 	case workpart.FieldLabel:
 		return m.Label()
+	case workpart.FieldSubtitle:
+		return m.Subtitle()
 	case workpart.FieldReleased:
 		return m.Released()
 	case workpart.FieldFieldState:
@@ -22813,6 +23014,8 @@ func (m *WorkPartMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldOrdinal(ctx)
 	case workpart.FieldLabel:
 		return m.OldLabel(ctx)
+	case workpart.FieldSubtitle:
+		return m.OldSubtitle(ctx)
 	case workpart.FieldReleased:
 		return m.OldReleased(ctx)
 	case workpart.FieldFieldState:
@@ -22866,6 +23069,13 @@ func (m *WorkPartMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetLabel(v)
+		return nil
+	case workpart.FieldSubtitle:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSubtitle(v)
 		return nil
 	case workpart.FieldReleased:
 		v, ok := value.(string)
@@ -22968,6 +23178,9 @@ func (m *WorkPartMutation) ClearedFields() []string {
 	if m.FieldCleared(workpart.FieldLabel) {
 		fields = append(fields, workpart.FieldLabel)
 	}
+	if m.FieldCleared(workpart.FieldSubtitle) {
+		fields = append(fields, workpart.FieldSubtitle)
+	}
 	if m.FieldCleared(workpart.FieldReleased) {
 		fields = append(fields, workpart.FieldReleased)
 	}
@@ -22994,6 +23207,9 @@ func (m *WorkPartMutation) ClearField(name string) error {
 	case workpart.FieldLabel:
 		m.ClearLabel()
 		return nil
+	case workpart.FieldSubtitle:
+		m.ClearSubtitle()
+		return nil
 	case workpart.FieldReleased:
 		m.ClearReleased()
 		return nil
@@ -23019,6 +23235,9 @@ func (m *WorkPartMutation) ResetField(name string) error {
 		return nil
 	case workpart.FieldLabel:
 		m.ResetLabel()
+		return nil
+	case workpart.FieldSubtitle:
+		m.ResetSubtitle()
 		return nil
 	case workpart.FieldReleased:
 		m.ResetReleased()

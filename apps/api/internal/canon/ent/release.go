@@ -31,6 +31,8 @@ type Release struct {
 	ReleaseStatus string `json:"release_status,omitempty"`
 	// OfficialURL holds the value of the "official_url" field.
 	OfficialURL string `json:"official_url,omitempty"`
+	// CoverURL holds the value of the "cover_url" field.
+	CoverURL string `json:"cover_url,omitempty"`
 	// FieldState holds the value of the "field_state" field.
 	FieldState map[string]interface{} `json:"field_state,omitempty"`
 	// Version holds the value of the "version" field.
@@ -96,7 +98,7 @@ func (*Release) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case release.FieldID, release.FieldVersion:
 			values[i] = new(sql.NullInt64)
-		case release.FieldLang, release.FieldEditionKind, release.FieldFormat, release.FieldReleased, release.FieldReleaseStatus, release.FieldOfficialURL:
+		case release.FieldLang, release.FieldEditionKind, release.FieldFormat, release.FieldReleased, release.FieldReleaseStatus, release.FieldOfficialURL, release.FieldCoverURL:
 			values[i] = new(sql.NullString)
 		case release.FieldCreatedAt, release.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -157,6 +159,12 @@ func (_m *Release) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field official_url", values[i])
 			} else if value.Valid {
 				_m.OfficialURL = value.String
+			}
+		case release.FieldCoverURL:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field cover_url", values[i])
+			} else if value.Valid {
+				_m.CoverURL = value.String
 			}
 		case release.FieldFieldState:
 			if value, ok := values[i].(*[]byte); !ok {
@@ -254,6 +262,9 @@ func (_m *Release) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("official_url=")
 	builder.WriteString(_m.OfficialURL)
+	builder.WriteString(", ")
+	builder.WriteString("cover_url=")
+	builder.WriteString(_m.CoverURL)
 	builder.WriteString(", ")
 	builder.WriteString("field_state=")
 	builder.WriteString(fmt.Sprintf("%v", _m.FieldState))
