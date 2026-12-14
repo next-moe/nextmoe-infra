@@ -39,9 +39,9 @@ var Vocabularies = []Vocabulary{
 		{Key: "reprint", EntailedBy: []string{"新装版", "新裝版", "復刻"}},
 	}},
 	{Name: "format", Terms: []Term{
-		{Key: "paperback", EntailedBy: []string{"文庫", "文庫判", "新書"}},
-		{Key: "hardcover", EntailedBy: []string{"単行本", "四六判", "B6判"}},
-		{Key: "digital", EntailedBy: []string{"電子書籍", "電子版", "電子書"}},
+		{Key: "paperback", EntailedBy: []string{"文庫", "文庫判", "新書", "15cm", "18cm", "A6"}},
+		{Key: "hardcover", EntailedBy: []string{"単行本", "四六判", "B6判", "19cm", "20cm", "ブックス", "ノベルス", "ノベルズ"}},
+		{Key: "digital", EntailedBy: []string{"電子書籍", "電子版", "電子書", "DIGITAL"}},
 	}},
 	{Name: "release_status", Terms: []Term{{Key: "announced", EntailedBy: []string{"近刊", "予約", "発売予定"}}, {Key: "released"}, {Key: "cancelled", EntailedBy: []string{"発売中止", "刊行中止"}}}},
 	{Name: "portion", Terms: []Term{{Key: "full"}, {Key: "partial"}}},
@@ -55,8 +55,8 @@ var Vocabularies = []Vocabulary{
 		{Key: "publisher", EntailedBy: []string{"発行", "出版"}},
 	}},
 	{Name: "price_basis", Terms: []Term{
-		{Key: "tax_included", EntailedBy: []string{"税込", "含稅", "含税"}},
-		{Key: "tax_excluded", EntailedBy: []string{"本体", "税抜", "+税", "未稅"}},
+		{Key: "tax_included", EntailedBy: []string{"税込", "税込み", "含稅", "含税"}},
+		{Key: "tax_excluded", EntailedBy: []string{"本体", "税抜", "税抜き", "税別", "+税", "未稅", "不含税"}},
 	}},
 	{Name: "book_category", Terms: []Term{{Key: "light_novel"}, {Key: "light_bungei"}, {Key: "shin_bungei"}, {Key: "general"}}},
 }
