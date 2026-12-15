@@ -39,8 +39,8 @@ var Vocabularies = []Vocabulary{
 		{Key: "reprint", EntailedBy: []string{"新装版", "新裝版", "復刻"}},
 	}},
 	{Name: "format", Terms: []Term{
-		{Key: "paperback", EntailedBy: []string{"文庫", "文庫判", "新書", "15cm", "18cm", "A6"}},
-		{Key: "hardcover", EntailedBy: []string{"単行本", "四六判", "B6判", "19cm", "20cm", "ブックス", "ノベルス", "ノベルズ"}},
+		{Key: "paperback", EntailedBy: []string{"文庫", "文庫判", "新書", "15cm", "18cm", "A6", "平裝", "平装", "輕小說", "轻小说"}},
+		{Key: "hardcover", EntailedBy: []string{"単行本", "四六判", "B6判", "19cm", "20cm", "ブックス", "ノベルス", "ノベルズ", "精裝", "精装"}},
 		{Key: "digital", EntailedBy: []string{"電子書籍", "電子版", "電子書", "DIGITAL"}},
 	}},
 	{Name: "release_status", Terms: []Term{{Key: "announced", EntailedBy: []string{"近刊", "予約", "発売予定"}}, {Key: "released"}, {Key: "cancelled", EntailedBy: []string{"発売中止", "刊行中止"}}}},

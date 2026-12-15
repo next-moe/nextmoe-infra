@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"api/internal/canon/contract"
 	"api/internal/canon/identity"
 	"api/internal/canon/verify"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // nameOf maps a referenced entity to the child row that carries its names.
@@ -67,6 +71,11 @@ func (r *run) rowNames(entity, parent, property, ref string) []string {
 	return out
 }
 
+var (
+	leadingTitleTagRe = regexp.MustCompile(`^(?:輕小說|轻小说|シリーズ名|シリーズ|原文書名|作品名|書名|タイトル|電子書籍|電子版|電子書)[\s:：\-/｜|]*`)
+	embeddedVolRe     = regexp.MustCompile(`第?[0-9]+(?:\.[0-9]+)?[巻卷集]?(?:[〈《\(（\[【]?[上中下前後]編?[〉》\)）\]】]?)?`)
+)
+
 // titled compares title keys, not strings: an edition's page prints the
 // series title with the volume and the subtitle run into it.
 func titled(titles []string, ex verify.Excerpt) bool {
@@ -78,8 +87,41 @@ func titled(titles []string, ex verify.Excerpt) bool {
 		if slices.ContainsFunc(identity.TitleKeys(l), func(k string) bool { return slices.Contains(want, k) }) {
 			return true
 		}
+		cleaned := strings.TrimSpace(norm.NFKC.String(l))
+		cleaned = strings.TrimLeftFunc(cleaned, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+		})
+		cleaned = leadingTitleTagRe.ReplaceAllString(cleaned, "")
+		lk := identity.TitleKey(cleaned)
+		lkNoVol := identity.TitleKey(embeddedVolRe.ReplaceAllString(cleaned, ""))
+		for _, w := range want {
+			if len([]rune(w)) < 2 {
+				continue
+			}
+			if allDigits(w) {
+				if lk == w {
+					return true
+				}
+				continue
+			}
+			if strings.HasPrefix(lk, w) || strings.HasPrefix(lkNoVol, w) {
+				return true
+			}
+		}
 	}
 	return false
+}
+
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func unquoted(c contract.Candidate) string {
