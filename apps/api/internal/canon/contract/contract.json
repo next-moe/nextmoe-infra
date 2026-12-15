@@ -1,5 +1,5 @@
 {
-  "version": "0.4.0",
+  "version": "0.4.1",
   "entities": [
     {
       "name": "book_release",
@@ -794,9 +794,9 @@
           ],
           "agent": true,
           "clauses": [
-            "R4.2"
+            "R4.4"
           ],
-          "doc": "Sort position within the parent; 8.5 is allowed."
+          "doc": "Sort position within the parent, in the publisher's series order; 8.5 is allowed. Parts that share a printed number step by 0.1 in that order: 03〈上〉 is 3, 03〈下〉 is 3.1. A first volume that prints no number is still 1."
         },
         {
           "key": "label",
@@ -809,9 +809,9 @@
           ],
           "agent": true,
           "clauses": [
-            "R4.2"
+            "R4.4"
           ],
-          "doc": "Volume or episode label exactly as printed, e.g. 「上」 or 「第3巻」."
+          "doc": "The mark the publisher prints to tell this part from the others, e.g. 「3」, 「03〈上〉」, 「8.5」 or 「外伝」; counter words such as 「第」 and 「巻」 are left out. Empty when no mark is printed."
         },
         {
           "key": "subtitle",
@@ -1981,7 +1981,7 @@
         },
         "contract_version": {
           "enum": [
-            "0.4.0"
+            "0.4.1"
           ],
           "type": "string"
         },

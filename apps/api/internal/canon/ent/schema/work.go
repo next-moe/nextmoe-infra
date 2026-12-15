@@ -69,8 +69,8 @@ func (WorkPart) Fields() []ent.Field {
 		with(field.Int64("work_id"), r.RefFact("work", "The work this part belongs to.", "R4.2")),
 		with(field.Int64("parent_id").Optional().Nillable(), r.RefFact("work_part", "The enclosing part, e.g. the volume of a chapter.", "R4.2")),
 		with(field.String("kind"), r.VocabFact("part_kind", "Volume, chapter, season, episode or disc.", "R4.2")),
-		with(field.Float("ordinal").Optional().Nillable().SchemaType(numeric("10,2")), r.Fact(r.ShapeOrdinal, "Sort position within the parent; 8.5 is allowed.", "R4.2")),
-		with(field.String("label").Optional(), r.Fact(r.ShapeText, "Volume or episode label exactly as printed, e.g. 「上」 or 「第3巻」.", "R4.2")),
+		with(field.Float("ordinal").Optional().Nillable().SchemaType(numeric("10,2")), r.Fact(r.ShapeOrdinal, "Sort position within the parent, in the publisher's series order; 8.5 is allowed. Parts that share a printed number step by 0.1 in that order: 03〈上〉 is 3, 03〈下〉 is 3.1. A first volume that prints no number is still 1.", "R4.4")),
+		with(field.String("label").Optional(), r.Fact(r.ShapeText, "The mark the publisher prints to tell this part from the others, e.g. 「3」, 「03〈上〉」, 「8.5」 or 「外伝」; counter words such as 「第」 and 「巻」 are left out. Empty when no mark is printed.", "R4.4")),
 		with(field.String("subtitle").Optional(), r.Fact(r.ShapeText, "Volume or part subtitle exactly as printed.", "R3.1")),
 		with(partialDate("released"), r.Fact(r.ShapePartialDate, "First release of this part; precision as stated, never completed.", "R8.1")),
 	}, stamps()...)
