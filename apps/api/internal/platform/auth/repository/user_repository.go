@@ -220,6 +220,9 @@ func (r *UserRepository) UpdateProfileTx(ctx context.Context, tx *gorm.DB, uuid 
 	if len(fields) == 0 {
 		return nil
 	}
+	if _, renaming := fields["name"]; renaming {
+		fields["name_case_clash"] = false
+	}
 	return tx.WithContext(ctx).
 		Model(&model.User{}).
 		Where("uuid = ?", uuid).
@@ -229,7 +232,7 @@ func (r *UserRepository) UpdateProfileTx(ctx context.Context, tx *gorm.DB, uuid 
 func (r *UserRepository) ExistsByNameExcludingTx(ctx context.Context, tx *gorm.DB, name, excludeUUID string) (bool, error) {
 	var count int64
 	if err := tx.WithContext(ctx).Model(&model.User{}).
-		Where("name = ? AND uuid != ?", name, excludeUUID).
+		Where("lower(name) = lower(?) AND uuid != ?", name, excludeUUID).
 		Count(&count).Error; err != nil {
 		return false, err
 	}
@@ -265,7 +268,7 @@ func (r *UserRepository) ExistsByEmail(ctx context.Context, email string) (bool,
 
 func (r *UserRepository) ExistsByName(ctx context.Context, name string) (bool, error) {
 	var count int64
-	if err := r.db.WithContext(ctx).Model(&model.User{}).Where("name = ?", name).Count(&count).Error; err != nil {
+	if err := r.db.WithContext(ctx).Model(&model.User{}).Where("lower(name) = lower(?)", name).Count(&count).Error; err != nil {
 		return false, err
 	}
 	return count > 0, nil

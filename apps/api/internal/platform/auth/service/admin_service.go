@@ -227,12 +227,13 @@ func (s *AdminService) UpdateUser(ctx context.Context, uuid string, req *dto.Upd
 		return nil, err
 	}
 
-	if req.Name != nil {
+	if req.Name != nil && *req.Name != user.Name {
 		exists, _ := s.userRepo.ExistsByNameExcluding(ctx, *req.Name, uuid)
 		if exists {
 			return nil, errors.NewWithCode(errors.ErrAuthNameExists)
 		}
 		user.Name = *req.Name
+		user.NameCaseClash = false
 	}
 	if req.Email != nil {
 		email := model.NormalizeEmail(*req.Email)
