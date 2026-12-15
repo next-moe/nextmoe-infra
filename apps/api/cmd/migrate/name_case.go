@@ -11,12 +11,16 @@ import (
 // unique index was on name itself, so "GGG", "ggg" and "Ggg" became three
 // accounts: 2,710 such groups on prod, growing by ~400 a month.
 //
-// That day the extra accounts nobody used (no login in three months, no
-// avatar, no bio) were renamed <name>_<n> by hand. The accounts still left in
-// a group are flagged name_case_clash and kept out of uq_users_name_lower; the
-// lowest id of each group stays in it, so the name remains taken. The backfill
-// runs once, while the index does not exist yet, under a lock that keeps a new
-// clash from landing between the flagging and the build.
+// That day every group on prod was resolved by hand before this ran: one
+// account kept the name and 3,052 were renamed <name>_<n>, first the idle ones
+// (no login in three months, no avatar, no bio), then those still at the
+// 7-point registration gift, then all but the highest moemoepoint, who got 100
+// points and a notice. A database that still holds clashes, such as a dev
+// snapshot, is flagged instead: the younger accounts of a group get
+// name_case_clash and stay out of uq_users_name_lower, the lowest id staying
+// in so the name remains taken. The backfill runs once, while the index does
+// not exist yet, under a lock that keeps a new clash from landing between the
+// flagging and the build.
 //
 // idx_users_name_lower serves the existence checks, which must also see the
 // flagged rows that the partial unique index leaves out.
