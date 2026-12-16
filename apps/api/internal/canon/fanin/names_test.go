@@ -50,6 +50,24 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 			want:   false,
 		},
 		{
+			name:   "rejects a short title that only starts a longer one",
+			titles: []string{"魔王"},
+			lines:  []string{"魔王学院の不適合者 2"},
+			want:   false,
+		},
+		{
+			name:   "rejects a short title behind a leading volume mark",
+			titles: []string{"魔王"},
+			lines:  []string{"第3巻 魔王学院の不適合者"},
+			want:   false,
+		},
+		{
+			name:   "short title followed by its volume",
+			titles: []string{"魔王"},
+			lines:  []string{"魔王 3 〈下〉"},
+			want:   true,
+		},
+		{
 			name:   "rejects unrelated book",
 			titles: []string{"魔法科高校の劣等生"},
 			lines:  []string{"ソードアート・オンライン28 ユナイタル・リングVII"},

@@ -93,7 +93,6 @@ func titled(titles []string, ex verify.Excerpt) bool {
 		})
 		cleaned = leadingTitleTagRe.ReplaceAllString(cleaned, "")
 		lk := identity.TitleKey(cleaned)
-		lkNoVol := identity.TitleKey(embeddedVolRe.ReplaceAllString(cleaned, ""))
 		for _, w := range want {
 			if len([]rune(w)) < 2 {
 				continue
@@ -104,9 +103,31 @@ func titled(titles []string, ex verify.Excerpt) bool {
 				}
 				continue
 			}
-			if strings.HasPrefix(lk, w) || strings.HasPrefix(lkNoVol, w) {
+			if volumeBounded(lk, w) {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// volumeBounded takes a line that starts with the title only where a volume
+// mark ends the title or interrupts it. A bare prefix let 「魔王」 name
+// 「魔王学院の不適合者 2」.
+func volumeBounded(line, title string) bool {
+	if rest, ok := strings.CutPrefix(line, title); ok {
+		if rest == "" {
+			return true
+		}
+		loc := embeddedVolRe.FindStringIndex(rest)
+		return loc != nil && loc[0] == 0
+	}
+	for _, loc := range embeddedVolRe.FindAllStringIndex(line, -1) {
+		if loc[0] >= len(title) {
+			break
+		}
+		if loc[0] > 0 && strings.HasPrefix(line[:loc[0]]+line[loc[1]:], title) {
+			return true
 		}
 	}
 	return false
