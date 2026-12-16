@@ -297,19 +297,19 @@ func init() {
 	// release.DefaultReleaseStatus holds the default value on creation for the release_status field.
 	release.DefaultReleaseStatus = releaseDescReleaseStatus.Default.(string)
 	// releaseDescFieldState is the schema descriptor for field_state field.
-	releaseDescFieldState := releaseFields[8].Descriptor()
+	releaseDescFieldState := releaseFields[9].Descriptor()
 	// release.DefaultFieldState holds the default value on creation for the field_state field.
 	release.DefaultFieldState = releaseDescFieldState.Default.(map[string]interface{})
 	// releaseDescVersion is the schema descriptor for version field.
-	releaseDescVersion := releaseFields[9].Descriptor()
+	releaseDescVersion := releaseFields[10].Descriptor()
 	// release.DefaultVersion holds the default value on creation for the version field.
 	release.DefaultVersion = releaseDescVersion.Default.(int)
 	// releaseDescCreatedAt is the schema descriptor for created_at field.
-	releaseDescCreatedAt := releaseFields[10].Descriptor()
+	releaseDescCreatedAt := releaseFields[11].Descriptor()
 	// release.DefaultCreatedAt holds the default value on creation for the created_at field.
 	release.DefaultCreatedAt = releaseDescCreatedAt.Default.(func() time.Time)
 	// releaseDescUpdatedAt is the schema descriptor for updated_at field.
-	releaseDescUpdatedAt := releaseFields[11].Descriptor()
+	releaseDescUpdatedAt := releaseFields[12].Descriptor()
 	// release.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	release.DefaultUpdatedAt = releaseDescUpdatedAt.Default.(func() time.Time)
 	// release.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

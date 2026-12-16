@@ -126,8 +126,7 @@ func (a *API) shapeWorks(ctx context.Context, ws []*ent.Work) ([]Work, error) {
 		if b := w.Edges.Book; b != nil {
 			v.Book = &BookWork{Category: b.Category}
 		}
-		parts := w.Edges.Parts
-		sort.SliceStable(parts, func(i, j int) bool { return ordinal(parts[i]) < ordinal(parts[j]) })
+		parts := orderParts(w.Edges.Parts)
 		for _, p := range parts {
 			rel := byPart[p.ID]
 			if rel == nil {
@@ -144,9 +143,35 @@ func (a *API) shapeWorks(ctx context.Context, ws []*ent.Work) ([]Work, error) {
 	return out, nil
 }
 
-func ordinal(p *ent.WorkPart) float64 {
-	if p.Ordinal == nil {
-		return 1e12 + float64(p.ID)
+// orderParts puts numbered parts in ordinal order and each part that prints no
+// number before the first numbered part released after it (R4.4), so an
+// unnumbered first volume leads instead of trailing the series.
+func orderParts(parts []*ent.WorkPart) []*ent.WorkPart {
+	var numbered, loose []*ent.WorkPart
+	for _, p := range parts {
+		if p.Ordinal != nil {
+			numbered = append(numbered, p)
+		} else {
+			loose = append(loose, p)
+		}
 	}
-	return *p.Ordinal
+	sort.SliceStable(numbered, func(i, j int) bool { return *numbered[i].Ordinal < *numbered[j].Ordinal })
+	sort.SliceStable(loose, func(i, j int) bool { return releasedKey(loose[i]) < releasedKey(loose[j]) })
+	out := make([]*ent.WorkPart, 0, len(parts))
+	l := 0
+	for _, n := range numbered {
+		for l < len(loose) && releasedKey(loose[l]) <= releasedKey(n) {
+			out = append(out, loose[l])
+			l++
+		}
+		out = append(out, n)
+	}
+	return append(out, loose[l:]...)
+}
+
+func releasedKey(p *ent.WorkPart) string {
+	if p.Released == nil || *p.Released == "unknown" {
+		return "~"
+	}
+	return *p.Released
 }

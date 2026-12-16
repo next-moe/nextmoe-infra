@@ -17,7 +17,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
-const Version = "0.4.2"
+const Version = "0.5.0"
 
 // internalTables are canon's own bookkeeping; ingest never writes them.
 var internalTables = map[string]bool{
@@ -78,6 +78,7 @@ func Build() (Contract, error) {
 	c.PoolAPI = map[string]string{
 		"outbox":   "GET " + PathOutbox + "?after=<id>&limit=<n>",
 		"snapshot": "GET " + PathSnapshot,
+		"asset":    "GET " + PathSnapshot + " for an archived image: the body is its bytes; Content-Type image/*, " + HeaderSourceURL + ", " + HeaderFinalURL,
 		"record":   "GET " + PathRecord,
 		"inbox":    "POST " + PathInbox,
 		"block":    "POST " + PathBlock,

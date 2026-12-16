@@ -14236,6 +14236,7 @@ type ReleaseMutation struct {
 	release_status  *string
 	official_url    *string
 	cover_url       *string
+	cover_image     *string
 	field_state     *map[string]interface{}
 	version         *int
 	addversion      *int
@@ -14650,6 +14651,55 @@ func (m *ReleaseMutation) ResetCoverURL() {
 	delete(m.clearedFields, release.FieldCoverURL)
 }
 
+// SetCoverImage sets the "cover_image" field.
+func (m *ReleaseMutation) SetCoverImage(s string) {
+	m.cover_image = &s
+}
+
+// CoverImage returns the value of the "cover_image" field in the mutation.
+func (m *ReleaseMutation) CoverImage() (r string, exists bool) {
+	v := m.cover_image
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCoverImage returns the old "cover_image" field's value of the Release entity.
+// If the Release object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ReleaseMutation) OldCoverImage(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCoverImage is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCoverImage requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCoverImage: %w", err)
+	}
+	return oldValue.CoverImage, nil
+}
+
+// ClearCoverImage clears the value of the "cover_image" field.
+func (m *ReleaseMutation) ClearCoverImage() {
+	m.cover_image = nil
+	m.clearedFields[release.FieldCoverImage] = struct{}{}
+}
+
+// CoverImageCleared returns if the "cover_image" field was cleared in this mutation.
+func (m *ReleaseMutation) CoverImageCleared() bool {
+	_, ok := m.clearedFields[release.FieldCoverImage]
+	return ok
+}
+
+// ResetCoverImage resets all changes to the "cover_image" field.
+func (m *ReleaseMutation) ResetCoverImage() {
+	m.cover_image = nil
+	delete(m.clearedFields, release.FieldCoverImage)
+}
+
 // SetFieldState sets the "field_state" field.
 func (m *ReleaseMutation) SetFieldState(value map[string]interface{}) {
 	m.field_state = &value
@@ -14995,7 +15045,7 @@ func (m *ReleaseMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ReleaseMutation) Fields() []string {
-	fields := make([]string, 0, 11)
+	fields := make([]string, 0, 12)
 	if m.lang != nil {
 		fields = append(fields, release.FieldLang)
 	}
@@ -15016,6 +15066,9 @@ func (m *ReleaseMutation) Fields() []string {
 	}
 	if m.cover_url != nil {
 		fields = append(fields, release.FieldCoverURL)
+	}
+	if m.cover_image != nil {
+		fields = append(fields, release.FieldCoverImage)
 	}
 	if m.field_state != nil {
 		fields = append(fields, release.FieldFieldState)
@@ -15051,6 +15104,8 @@ func (m *ReleaseMutation) Field(name string) (ent.Value, bool) {
 		return m.OfficialURL()
 	case release.FieldCoverURL:
 		return m.CoverURL()
+	case release.FieldCoverImage:
+		return m.CoverImage()
 	case release.FieldFieldState:
 		return m.FieldState()
 	case release.FieldVersion:
@@ -15082,6 +15137,8 @@ func (m *ReleaseMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldOfficialURL(ctx)
 	case release.FieldCoverURL:
 		return m.OldCoverURL(ctx)
+	case release.FieldCoverImage:
+		return m.OldCoverImage(ctx)
 	case release.FieldFieldState:
 		return m.OldFieldState(ctx)
 	case release.FieldVersion:
@@ -15147,6 +15204,13 @@ func (m *ReleaseMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetCoverURL(v)
+		return nil
+	case release.FieldCoverImage:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCoverImage(v)
 		return nil
 	case release.FieldFieldState:
 		v, ok := value.(map[string]interface{})
@@ -15230,6 +15294,9 @@ func (m *ReleaseMutation) ClearedFields() []string {
 	if m.FieldCleared(release.FieldCoverURL) {
 		fields = append(fields, release.FieldCoverURL)
 	}
+	if m.FieldCleared(release.FieldCoverImage) {
+		fields = append(fields, release.FieldCoverImage)
+	}
 	return fields
 }
 
@@ -15252,6 +15319,9 @@ func (m *ReleaseMutation) ClearField(name string) error {
 		return nil
 	case release.FieldCoverURL:
 		m.ClearCoverURL()
+		return nil
+	case release.FieldCoverImage:
+		m.ClearCoverImage()
 		return nil
 	}
 	return fmt.Errorf("unknown Release nullable field %s", name)
@@ -15281,6 +15351,9 @@ func (m *ReleaseMutation) ResetField(name string) error {
 		return nil
 	case release.FieldCoverURL:
 		m.ResetCoverURL()
+		return nil
+	case release.FieldCoverImage:
+		m.ResetCoverImage()
 		return nil
 	case release.FieldFieldState:
 		m.ResetFieldState()

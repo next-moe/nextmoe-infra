@@ -18,6 +18,7 @@ const (
 	ShapeVocab       Shape = "vocab"
 	ShapeLang        Shape = "lang"
 	ShapeURL         Shape = "url"
+	ShapeImage       Shape = "image"
 	ShapeRef         Shape = "ref"
 	ShapeCurrency    Shape = "currency"
 	ShapeBool        Shape = "bool"

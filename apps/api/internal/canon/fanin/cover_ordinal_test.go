@@ -1,0 +1,147 @@
+package fanin
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"testing"
+
+	"api/internal/canon/canontest"
+	"api/internal/canon/contract"
+	"api/internal/canon/ent/bookrelease"
+	"api/internal/canon/ent/workpart"
+	"api/internal/canon/registry"
+)
+
+func asset(pool *canontest.Pool, contentType, source string, data string) string {
+	sum := sha256.Sum256([]byte(data))
+	h := hex.EncodeToString(sum[:])
+	pool.Assets[h] = contract.Asset{Hash: h, ContentType: contentType, SourceURL: source, FinalURL: source, Data: []byte(data)}
+	return h
+}
+
+func TestACoverIsAnArchivedImageItsPageCarries(t *testing.T) {
+	client, _ := canontest.Client(t)
+	canontest.Mode(t, client, "ln-pilot", registry.ModeAuto)
+	ctx := context.Background()
+	code, title := canontest.ISBN(), canontest.Title("の世界")
+	pool := canontest.NewPool()
+	pool.NotFound = ErrNotFound
+	cover := "https://cdn.kdkw.jp/cover_1000/322508/" + code + ".jpg"
+	page := pool.AddSnapshot("https://www.kadokawa.co.jp/product/322508000515/",
+		title, "[meta og:image] http:"+cover[len("https:"):], "発売日：2025年08月08日", "ISBN："+code, "電撃文庫")
+	at := func(line int) []contract.Evidence {
+		return []contract.Evidence{{SnapshotID: page.Hash, LineFrom: line, LineTo: line}}
+	}
+	cite := func(v any, line int) contract.Candidate {
+		return contract.Candidate{Value: canontest.Val(v), Tier: "official", Evidence: at(line)}
+	}
+	pool.Changeset("l1",
+		canontest.New("w", "work", props{"medium": {Value: canontest.Val("novel")}}),
+		canontest.New("t", "work_title", props{"work_id": canontest.Ref("w"), "text": cite(title, 1), "lang": cite("ja", 1), "kind": cite("official", 1)}),
+		canontest.New("r", "release", props{"lang": cite("ja", 1), "format": cite("paperback", 5), "released": cite("2025-08-08", 3)}),
+		canontest.New("b", "book_release", props{"release_id": canontest.Ref("r"), "isbn13": cite(code, 4)}),
+	)
+	f := New(fresh("cover"), pool, client)
+	if _, err := f.RunOnce(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	if a := pool.Take(); len(a) != 1 || a[0].Result != "written" {
+		t.Fatalf("changeset answer: %+v", a)
+	}
+	br, err := client.BookRelease.Query().Where(bookrelease.Isbn13(code)).Only(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	good := asset(pool, "image/jpeg", cover, "jpeg bytes of "+code)
+	other := asset(pool, "image/jpeg", "https://cdn.kdkw.jp/cover_1000/322508/other.jpg", "other bytes "+code)
+	html := asset(pool, "text/html", cover, "<html>"+code)
+	for _, c := range []contract.Candidate{
+		{Value: canontest.Val(good), Evidence: at(2)},
+		{Value: canontest.Val("0000000000000000000000000000000000000000000000000000000000000000"), Evidence: at(2)},
+		{Value: canontest.Val(other), Evidence: at(2)},
+		{Value: canontest.Val(html), Evidence: at(2)},
+		{Value: canontest.Val(cover), Evidence: at(2)},
+	} {
+		c.Target, c.Tier, c.Property = contract.Target{Entity: "release", ID: br.ReleaseID}, "official", "cover_image"
+		pool.Candidate(c)
+	}
+	if _, err := f.RunOnce(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	want := []struct{ result, code string }{
+		{"written", ""}, {"refused", "SNAPSHOT_MISSING"}, {"refused", "VALUE_NOT_ENTAILED"},
+		{"refused", "VALUE_NOT_ENTAILED"}, {"refused", "VALUE_NOT_ENTAILED"},
+	}
+	got := pool.Take()
+	if len(got) != len(want) {
+		t.Fatalf("answers %+v", got)
+	}
+	for i, w := range want {
+		if a := got[i]; a.Result != w.result || a.Code != w.code {
+			t.Errorf("answer %d: %s %s %s, want %s %s", i, a.Result, a.Code, a.Detail, w.result, w.code)
+		}
+	}
+	rel, _ := client.Release.Get(ctx, br.ReleaseID)
+	if rel.CoverImage != good {
+		t.Errorf("cover_image = %q, want the archived image %q", rel.CoverImage, good)
+	}
+}
+
+func TestAnOrdinalMayRestOnItsLabel(t *testing.T) {
+	client, _ := canontest.Client(t)
+	canontest.Mode(t, client, "ln-pilot", registry.ModeAuto)
+	ctx := context.Background()
+	pool := canontest.NewPool()
+	pool.NotFound = ErrNotFound
+	row := func(line, label string, ordinal float64, cited bool) {
+		title := canontest.Title("の世界")
+		page := pool.AddSnapshot("https://www.kadokawa.co.jp/product/322508000516/", title, title+line)
+		cite := func(v any, n int) contract.Candidate {
+			return contract.Candidate{Value: canontest.Val(v), Tier: "official", Evidence: []contract.Evidence{{SnapshotID: page.Hash, LineFrom: n, LineTo: n}}}
+		}
+		ord := contract.Candidate{Value: canontest.Val(ordinal), Tier: "official"}
+		if cited {
+			ord = cite(ordinal, 2)
+		}
+		pool.Changeset(fresh("l"),
+			canontest.New("w", "work", props{"medium": {Value: canontest.Val("novel")}}),
+			canontest.New("t", "work_title", props{"work_id": canontest.Ref("w"), "text": cite(title, 1), "lang": cite("ja", 1), "kind": cite("official", 1)}),
+			canontest.New("p", "work_part", props{"work_id": canontest.Ref("w"), "kind": cite("volume", 2), "label": cite(label, 2), "ordinal": ord}),
+		)
+	}
+	row("16 《失楽園》のリリィ", "16", 16, true)
+	row("03〈下〉", "03〈下〉", 3.1, false)
+	row("16 《失楽園》のリリィ", "16", 17, true)
+	row("第2巻", "2", 2, true)
+	f := New(fresh("ordinal"), pool, client)
+	if _, err := f.RunOnce(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		result, code string
+		ordinal      float64
+	}{{"written", "", 16}, {"written", "", 3.1}, {"refused", "VALUE_NOT_ENTAILED", 0}, {"written", "", 2}}
+	got := pool.Take()
+	if len(got) != len(want) {
+		t.Fatalf("answers %+v", got)
+	}
+	for i, w := range want {
+		a := got[i]
+		if a.Result != w.result || a.Code != w.code {
+			t.Errorf("answer %d: %s %s %s, want %s %s", i, a.Result, a.Code, a.Detail, w.result, w.code)
+			continue
+		}
+		if w.result != "written" {
+			continue
+		}
+		p, err := client.WorkPart.Query().Where(workpart.ID(a.IDs["p"])).Only(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Ordinal == nil || *p.Ordinal != w.ordinal {
+			t.Errorf("answer %d: ordinal %v, want %v", i, p.Ordinal, w.ordinal)
+		}
+	}
+}

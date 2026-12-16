@@ -107,6 +107,20 @@ func (_c *ReleaseCreate) SetNillableCoverURL(v *string) *ReleaseCreate {
 	return _c
 }
 
+// SetCoverImage sets the "cover_image" field.
+func (_c *ReleaseCreate) SetCoverImage(v string) *ReleaseCreate {
+	_c.mutation.SetCoverImage(v)
+	return _c
+}
+
+// SetNillableCoverImage sets the "cover_image" field if the given value is not nil.
+func (_c *ReleaseCreate) SetNillableCoverImage(v *string) *ReleaseCreate {
+	if v != nil {
+		_c.SetCoverImage(*v)
+	}
+	return _c
+}
+
 // SetFieldState sets the "field_state" field.
 func (_c *ReleaseCreate) SetFieldState(v map[string]interface{}) *ReleaseCreate {
 	_c.mutation.SetFieldState(v)
@@ -358,6 +372,10 @@ func (_c *ReleaseCreate) createSpec() (*Release, *sqlgraph.CreateSpec) {
 		_spec.SetField(release.FieldCoverURL, field.TypeString, value)
 		_node.CoverURL = value
 	}
+	if value, ok := _c.mutation.CoverImage(); ok {
+		_spec.SetField(release.FieldCoverImage, field.TypeString, value)
+		_node.CoverImage = value
+	}
 	if value, ok := _c.mutation.FieldState(); ok {
 		_spec.SetField(release.FieldFieldState, field.TypeJSON, value)
 		_node.FieldState = value
@@ -576,6 +594,24 @@ func (u *ReleaseUpsert) ClearCoverURL() *ReleaseUpsert {
 	return u
 }
 
+// SetCoverImage sets the "cover_image" field.
+func (u *ReleaseUpsert) SetCoverImage(v string) *ReleaseUpsert {
+	u.Set(release.FieldCoverImage, v)
+	return u
+}
+
+// UpdateCoverImage sets the "cover_image" field to the value that was provided on create.
+func (u *ReleaseUpsert) UpdateCoverImage() *ReleaseUpsert {
+	u.SetExcluded(release.FieldCoverImage)
+	return u
+}
+
+// ClearCoverImage clears the value of the "cover_image" field.
+func (u *ReleaseUpsert) ClearCoverImage() *ReleaseUpsert {
+	u.SetNull(release.FieldCoverImage)
+	return u
+}
+
 // SetFieldState sets the "field_state" field.
 func (u *ReleaseUpsert) SetFieldState(v map[string]interface{}) *ReleaseUpsert {
 	u.Set(release.FieldFieldState, v)
@@ -785,6 +821,27 @@ func (u *ReleaseUpsertOne) UpdateCoverURL() *ReleaseUpsertOne {
 func (u *ReleaseUpsertOne) ClearCoverURL() *ReleaseUpsertOne {
 	return u.Update(func(s *ReleaseUpsert) {
 		s.ClearCoverURL()
+	})
+}
+
+// SetCoverImage sets the "cover_image" field.
+func (u *ReleaseUpsertOne) SetCoverImage(v string) *ReleaseUpsertOne {
+	return u.Update(func(s *ReleaseUpsert) {
+		s.SetCoverImage(v)
+	})
+}
+
+// UpdateCoverImage sets the "cover_image" field to the value that was provided on create.
+func (u *ReleaseUpsertOne) UpdateCoverImage() *ReleaseUpsertOne {
+	return u.Update(func(s *ReleaseUpsert) {
+		s.UpdateCoverImage()
+	})
+}
+
+// ClearCoverImage clears the value of the "cover_image" field.
+func (u *ReleaseUpsertOne) ClearCoverImage() *ReleaseUpsertOne {
+	return u.Update(func(s *ReleaseUpsert) {
+		s.ClearCoverImage()
 	})
 }
 
@@ -1170,6 +1227,27 @@ func (u *ReleaseUpsertBulk) UpdateCoverURL() *ReleaseUpsertBulk {
 func (u *ReleaseUpsertBulk) ClearCoverURL() *ReleaseUpsertBulk {
 	return u.Update(func(s *ReleaseUpsert) {
 		s.ClearCoverURL()
+	})
+}
+
+// SetCoverImage sets the "cover_image" field.
+func (u *ReleaseUpsertBulk) SetCoverImage(v string) *ReleaseUpsertBulk {
+	return u.Update(func(s *ReleaseUpsert) {
+		s.SetCoverImage(v)
+	})
+}
+
+// UpdateCoverImage sets the "cover_image" field to the value that was provided on create.
+func (u *ReleaseUpsertBulk) UpdateCoverImage() *ReleaseUpsertBulk {
+	return u.Update(func(s *ReleaseUpsert) {
+		s.UpdateCoverImage()
+	})
+}
+
+// ClearCoverImage clears the value of the "cover_image" field.
+func (u *ReleaseUpsertBulk) ClearCoverImage() *ReleaseUpsertBulk {
+	return u.Update(func(s *ReleaseUpsert) {
+		s.ClearCoverImage()
 	})
 }
 

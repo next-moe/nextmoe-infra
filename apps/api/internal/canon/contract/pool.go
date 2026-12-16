@@ -95,6 +95,21 @@ type Snapshot struct {
 	Lines        []string `json:"lines"`
 }
 
+// Asset is an archived image. The snapshot path serves its bytes, with the
+// addresses it was fetched from in the headers below.
+type Asset struct {
+	Hash        string
+	ContentType string
+	SourceURL   string
+	FinalURL    string
+	Data        []byte
+}
+
+const (
+	HeaderSourceURL = "X-Snapshot-Source-URL"
+	HeaderFinalURL  = "X-Snapshot-Final-URL"
+)
+
 type Record struct {
 	ID        string          `json:"id"`
 	Source    string          `json:"source" doc:"Registered source key, e.g. ndl or jpro."`

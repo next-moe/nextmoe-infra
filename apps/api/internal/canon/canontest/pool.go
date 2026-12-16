@@ -20,6 +20,7 @@ type Pool struct {
 	Rows    []contract.OutboxEntry
 	Snaps   map[string]contract.Snapshot
 	Recs    map[string]contract.Record
+	Assets  map[string]contract.Asset
 	Answers []contract.InboxRow
 	Blocked []contract.BlockItem
 	Orgs    []contract.RefBatch
@@ -31,7 +32,7 @@ type Pool struct {
 }
 
 func NewPool() *Pool {
-	return &Pool{Snaps: map[string]contract.Snapshot{}, Recs: map[string]contract.Record{}, NotFound: errors.New("not in the pool")}
+	return &Pool{Snaps: map[string]contract.Snapshot{}, Recs: map[string]contract.Record{}, Assets: map[string]contract.Asset{}, NotFound: errors.New("not in the pool")}
 }
 
 var errDown = errors.New("connection refused")
@@ -60,6 +61,14 @@ func (p *Pool) Snapshot(_ context.Context, h string) (contract.Snapshot, error) 
 		return s, p.missing()
 	}
 	return s, nil
+}
+
+func (p *Pool) Asset(_ context.Context, h string) (contract.Asset, error) {
+	a, ok := p.Assets[h]
+	if !ok || p.Down {
+		return a, p.missing()
+	}
+	return a, nil
 }
 
 func (p *Pool) Record(_ context.Context, id string) (contract.Record, error) {

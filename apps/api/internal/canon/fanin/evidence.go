@@ -93,6 +93,9 @@ func (r *run) check(ctx context.Context, p registry.Property, c contract.Candida
 	if verr != nil {
 		return out, refuse(verr.Code, "%s", verr.Detail)
 	}
+	if p.Shape == registry.ShapeImage {
+		return r.image(ctx, c, val.(string))
+	}
 	if p.Shape == registry.ShapeRef && !p.Named {
 		out.value = commit.Value{Raw: c.Value}
 		return out, nil
@@ -145,6 +148,49 @@ func (r *run) check(ctx context.Context, p registry.Property, c contract.Candida
 	}
 	if best == "" {
 		return out, refuse("VALUE_NOT_ENTAILED", "no cited excerpt supports %s", string(c.Value))
+	}
+	out.value.Raw, out.value.Tier = c.Value, best
+	return out, nil
+}
+
+// image checks a cover: the pool holds bytes that hash to the value and are an
+// image, and a cited page line carries the address they were fetched from.
+func (r *run) image(ctx context.Context, c contract.Candidate, hash string) (checked, *refusal) {
+	out := checked{}
+	a, err := r.pool.Asset(ctx, hash)
+	if err != nil {
+		r.unreachable(err)
+		return out, refuse("SNAPSHOT_MISSING", "image %s: %v", hash, err)
+	}
+	sum := sha256.Sum256(a.Data)
+	switch {
+	case len(a.Data) > maxAsset:
+		return out, refuse("VALUE_NOT_ENTAILED", "image %s is over %d bytes", hash, maxAsset)
+	case hex.EncodeToString(sum[:]) != hash:
+		return out, refuse("SNAPSHOT_MISSING", "image %s does not hash to its name", hash)
+	case !strings.HasPrefix(a.ContentType, "image/"):
+		return out, refuse("VALUE_NOT_ENTAILED", "%s is %q, not an image", hash, a.ContentType)
+	}
+	var best registry.Tier
+	for _, e := range c.Evidence {
+		if e.SnapshotID == "" {
+			continue
+		}
+		ex, src, snap, _, rf := r.resolve(ctx, e)
+		if rf != nil {
+			return out, rf
+		}
+		if !verify.Carries(ex.Lines, ex.URL, a.SourceURL, a.FinalURL) {
+			continue
+		}
+		if best == "" || registry.Rank(src.Tier) < registry.Rank(best) {
+			best, out.value.Source = src.Tier, src.Key
+		}
+		out.snaps = append(out.snaps, *snap)
+		out.value.Evidence = append(out.value.Evidence, commit.EvidenceRef{Snapshot: e.SnapshotID, LineFrom: e.LineFrom, LineTo: e.LineTo})
+	}
+	if best == "" {
+		return out, refuse("VALUE_NOT_ENTAILED", "no cited page line carries the address of image %s", hash)
 	}
 	out.value.Raw, out.value.Tier = c.Value, best
 	return out, nil

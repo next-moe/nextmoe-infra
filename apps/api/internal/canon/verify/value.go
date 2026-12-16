@@ -30,6 +30,7 @@ func refuse(code, format string, args ...any) *Error {
 var (
 	partialDateRe = regexp.MustCompile(`^([0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?|unknown)$`)
 	currencyRe    = regexp.MustCompile(`^[A-Z]{3}$`)
+	imageHashRe   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	moneyRe       = regexp.MustCompile(`^[0-9]+(\.[0-9]{1,2})?$`)
 	refRe         = regexp.MustCompile(`^ref:[A-Za-z0-9_.-]{1,64}$`)
 )
@@ -98,6 +99,12 @@ func Value(p registry.Property, raw json.RawMessage) (any, *Error) {
 			return nil, refuse("VALUE_NOT_ENTAILED", "want an absolute http(s) URL")
 		}
 		return u.String(), nil
+	case registry.ShapeImage:
+		s, err := str(raw)
+		if err != nil || !imageHashRe.MatchString(s) {
+			return nil, refuse("VALUE_NOT_ENTAILED", "want the sha256 of the image bytes, lowercase hex")
+		}
+		return s, nil
 	case registry.ShapeCurrency:
 		s, err := str(raw)
 		if err != nil || !currencyRe.MatchString(s) {

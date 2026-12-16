@@ -481,6 +481,7 @@ var (
 		{Name: "release_status", Type: field.TypeString, Default: "released"},
 		{Name: "official_url", Type: field.TypeString, Nullable: true},
 		{Name: "cover_url", Type: field.TypeString, Nullable: true},
+		{Name: "cover_image", Type: field.TypeString, Nullable: true},
 		{Name: "field_state", Type: field.TypeJSON},
 		{Name: "version", Type: field.TypeInt, Default: 1},
 		{Name: "created_at", Type: field.TypeTime},

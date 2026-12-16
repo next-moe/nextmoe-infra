@@ -12,6 +12,7 @@ import (
 	"api/internal/canon/ent/personalias"
 	"api/internal/canon/identity"
 	"api/internal/canon/registry"
+	"api/internal/canon/verify"
 )
 
 // item is a pool row after fanin re-derived everything in it.
@@ -60,6 +61,9 @@ func (f *Fanin) prepare(ctx context.Context, r *run, row contract.OutboxRow) (*i
 	for _, ne := range row.Changeset.Entities {
 		ch := commit.Change{Ref: ne.Ref, Entity: ne.Entity, Values: map[string]commit.Value{}}
 		for key, c := range ne.Properties {
+			if ne.Entity == "work_part" && key == "ordinal" {
+				continue
+			}
 			v, ck, rf := f.property(ctx, r, ne.Entity, key, c)
 			if rf != nil {
 				rf.detail = ne.Ref + "." + key + ": " + rf.detail
@@ -67,6 +71,15 @@ func (f *Fanin) prepare(ctx context.Context, r *run, row contract.OutboxRow) (*i
 			}
 			it.checks = append(it.checks, ck)
 			ch.Values[key] = v
+		}
+		if c, ok := ne.Properties["ordinal"]; ok && ne.Entity == "work_part" {
+			v, ck, rf := f.ordinal(ctx, r, ch, c)
+			if rf != nil {
+				rf.detail = ne.Ref + ".ordinal: " + rf.detail
+				return nil, rf, nil
+			}
+			it.checks = append(it.checks, ck)
+			ch.Values["ordinal"] = v
 		}
 		if ne.Entity == "credit" {
 			if rf := together(ch); rf != nil {
@@ -104,6 +117,22 @@ func (f *Fanin) property(ctx context.Context, r *run, entity, key string, c cont
 	}
 	ck, rf := r.check(ctx, p, c)
 	return ck.value, ck, rf
+}
+
+// ordinal checks a part's ordinal on its own evidence, else on its label's.
+// 「スパイ教室16」 prints 16 with no 巻 beside it, so the ordinal check never
+// passed there and ingest left 458 of 2,834 pilot parts without one.
+func (f *Fanin) ordinal(ctx context.Context, r *run, ch commit.Change, c contract.Candidate) (commit.Value, checked, *refusal) {
+	v, ck, rf := f.property(ctx, r, "work_part", "ordinal", c)
+	if rf == nil || rf.code != "VALUE_NOT_ENTAILED" && len(c.Evidence) > 0 {
+		return v, ck, rf
+	}
+	label, ok := ch.Values["label"]
+	var n float64
+	if !ok || json.Unmarshal(c.Value, &n) != nil || !verify.OrdinalFitsLabel(n, str(label)) {
+		return v, ck, rf
+	}
+	return commit.Value{Raw: c.Value, Tier: label.Tier, Source: label.Source, Evidence: label.Evidence}, checked{}, nil
 }
 
 // together wants a credited name and its role on one line, the next one, or

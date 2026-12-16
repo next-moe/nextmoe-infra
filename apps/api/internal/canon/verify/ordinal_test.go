@@ -1,0 +1,58 @@
+package verify
+
+import "testing"
+
+func TestOrdinalFitsLabel(t *testing.T) {
+	cases := []struct {
+		ordinal float64
+		label   string
+		want    bool
+	}{
+		{16, "16", true},
+		{16, "１６", true},
+		{3, "03〈上〉", true},
+		{3.1, "03〈下〉", true},
+		{3.2, "03〈下〉", true},
+		{3.1, "03", false},
+		{8.5, "8.5", true},
+		{8.6, "8.5", false},
+		{16, "ⅩⅥ", true},
+		{4, "IV", true},
+		{4, "IIII", false},
+		{1, "", false},
+		{1, "SS", false},
+		{2, "外伝", false},
+		{17, "16", false},
+		{0, "0", true},
+	}
+	for _, c := range cases {
+		if got := OrdinalFitsLabel(c.ordinal, c.label); got != c.want {
+			t.Errorf("OrdinalFitsLabel(%v, %q) = %v, want %v", c.ordinal, c.label, got, c.want)
+		}
+	}
+}
+
+func TestCarries(t *testing.T) {
+	img := "https://over-lap.co.jp/Contents/ProductImages/0/9784824000651_M.jpg"
+	cases := []struct {
+		name  string
+		lines []string
+		page  string
+		want  bool
+	}{
+		{"full address, other scheme", []string{"[meta og:image] http://over-lap.co.jp/Contents/ProductImages/0/9784824000651_M.jpg"}, "https://over-lap.co.jp/Form/Product/ProductDetail.aspx", true},
+		{"path on the image's own host", []string{`<img src="/Contents/ProductImages/0/9784824000651_M.jpg">`}, "https://over-lap.co.jp/Form/Product/ProductDetail.aspx", true},
+		{"path on another host", []string{`<img src="/Contents/ProductImages/0/9784824000651_M.jpg">`}, "https://example.com/x", false},
+		{"another image", []string{"http://over-lap.co.jp/Contents/ProductImages/0/9784824000652_M.jpg"}, "https://over-lap.co.jp/x", false},
+		{"escaped ampersand", []string{"https://cdn.example.jp/c.jpg?w=1&amp;h=2"}, "https://shop.example.jp/p", true},
+	}
+	for _, c := range cases {
+		addr := img
+		if c.name == "escaped ampersand" {
+			addr = "https://cdn.example.jp/c.jpg?w=1&h=2"
+		}
+		if got := Carries(c.lines, c.page, addr); got != c.want {
+			t.Errorf("%s: Carries = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
