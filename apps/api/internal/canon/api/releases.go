@@ -33,7 +33,11 @@ func (a *API) releases(h huma.API) {
 			if err := a.gone(ctx, "release", in.ID, err); err != nil {
 				return nil, err
 			}
-			return &ReleaseOutput{Body: shapeRelease(r)}, nil
+			covers, err := a.hosted(ctx, []string{r.CoverImage})
+			if err != nil {
+				return nil, err
+			}
+			return &ReleaseOutput{Body: shapeRelease(r, covers)}, nil
 		})
 	huma.Register(h, huma.Operation{OperationID: "listReleases", Method: http.MethodGet, Path: "/v3/catalog/releases",
 		Summary: "Find releases by ISBN, JAN or ids", Tags: []string{"releases"}, Errors: []int{http.StatusBadRequest}},
@@ -58,17 +62,22 @@ func (a *API) releases(h huma.API) {
 				return nil, err
 			}
 			ids := make([]int64, len(rs))
+			hashes := make([]string, len(rs))
 			for i, r := range rs {
-				ids[i] = r.ID
+				ids[i], hashes[i] = r.ID, r.CoverImage
 			}
 			gone, err := a.goneSet(ctx, "release", ids)
+			if err != nil {
+				return nil, err
+			}
+			covers, err := a.hosted(ctx, hashes)
 			if err != nil {
 				return nil, err
 			}
 			out := ReleaseList{Items: []Release{}}
 			for _, r := range rs {
 				if !gone[r.ID] {
-					out.Items = append(out.Items, shapeRelease(r))
+					out.Items = append(out.Items, shapeRelease(r, covers))
 				}
 			}
 			return &ReleaseListOutput{Body: out}, nil
@@ -79,9 +88,9 @@ func (a *API) releaseQuery() *ent.ReleaseQuery {
 	return a.client.Release.Query().WithBook().WithContents()
 }
 
-func shapeRelease(r *ent.Release) Release {
+func shapeRelease(r *ent.Release, covers map[string]*Image) Release {
 	out := Release{ID: id(r.ID), Lang: r.Lang, EditionKind: r.EditionKind, Format: r.Format, Released: r.Released,
-		ReleaseStatus: r.ReleaseStatus, OfficialURL: r.OfficialURL, Contents: []Content{}, UpdatedAt: r.UpdatedAt}
+		ReleaseStatus: r.ReleaseStatus, OfficialURL: r.OfficialURL, Cover: covers[r.CoverImage], Contents: []Content{}, UpdatedAt: r.UpdatedAt}
 	if b := r.Edges.Book; b != nil {
 		out.Book = &BookRelease{ISBN13: b.Isbn13, JAN: b.Jan, LabelNumber: b.LabelNumber, Pages: b.Pages,
 			PublisherID: idp(b.PublisherID), LabelID: idp(b.LabelID)}

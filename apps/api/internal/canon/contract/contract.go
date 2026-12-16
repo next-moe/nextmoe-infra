@@ -26,6 +26,7 @@ var internalTables = map[string]bool{
 	"redirect": true, "merge_record": true,
 	"library_part_progress": true, "library_tombstone": true,
 	"identity_key": true, "program_state": true, "patrol": true, "title_verdict": true,
+	"hosted_image": true,
 }
 
 type Property struct {

@@ -30,6 +30,8 @@ type Tx struct {
 	FaninCursor *FaninCursorClient
 	// Hold is the client for interacting with the Hold builders.
 	Hold *HoldClient
+	// HostedImage is the client for interacting with the HostedImage builders.
+	HostedImage *HostedImageClient
 	// IdentityKey is the client for interacting with the IdentityKey builders.
 	IdentityKey *IdentityKeyClient
 	// LibraryPartProgress is the client for interacting with the LibraryPartProgress builders.
@@ -211,6 +213,7 @@ func (tx *Tx) init() {
 	tx.EvidenceSnapshot = NewEvidenceSnapshotClient(tx.config)
 	tx.FaninCursor = NewFaninCursorClient(tx.config)
 	tx.Hold = NewHoldClient(tx.config)
+	tx.HostedImage = NewHostedImageClient(tx.config)
 	tx.IdentityKey = NewIdentityKeyClient(tx.config)
 	tx.LibraryPartProgress = NewLibraryPartProgressClient(tx.config)
 	tx.LibraryTombstone = NewLibraryTombstoneClient(tx.config)

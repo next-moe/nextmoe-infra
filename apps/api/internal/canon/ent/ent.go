@@ -11,6 +11,7 @@ import (
 	"api/internal/canon/ent/evidencesnapshot"
 	"api/internal/canon/ent/fanincursor"
 	"api/internal/canon/ent/hold"
+	"api/internal/canon/ent/hostedimage"
 	"api/internal/canon/ent/identitykey"
 	"api/internal/canon/ent/librarypartprogress"
 	"api/internal/canon/ent/librarytombstone"
@@ -109,6 +110,7 @@ func checkColumn(t, c string) error {
 			evidencesnapshot.Table:    evidencesnapshot.ValidColumn,
 			fanincursor.Table:         fanincursor.ValidColumn,
 			hold.Table:                hold.ValidColumn,
+			hostedimage.Table:         hostedimage.ValidColumn,
 			identitykey.Table:         identitykey.ValidColumn,
 			librarypartprogress.Table: librarypartprogress.ValidColumn,
 			librarytombstone.Table:    librarytombstone.ValidColumn,

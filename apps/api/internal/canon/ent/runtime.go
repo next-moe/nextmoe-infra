@@ -11,6 +11,7 @@ import (
 	"api/internal/canon/ent/evidencesnapshot"
 	"api/internal/canon/ent/fanincursor"
 	"api/internal/canon/ent/hold"
+	"api/internal/canon/ent/hostedimage"
 	"api/internal/canon/ent/identitykey"
 	"api/internal/canon/ent/librarypartprogress"
 	"api/internal/canon/ent/librarytombstone"
@@ -144,6 +145,12 @@ func init() {
 	holdDescCreatedAt := holdFields[5].Descriptor()
 	// hold.DefaultCreatedAt holds the default value on creation for the created_at field.
 	hold.DefaultCreatedAt = holdDescCreatedAt.Default.(func() time.Time)
+	hostedimageFields := schema.HostedImage{}.Fields()
+	_ = hostedimageFields
+	// hostedimageDescCreatedAt is the schema descriptor for created_at field.
+	hostedimageDescCreatedAt := hostedimageFields[4].Descriptor()
+	// hostedimage.DefaultCreatedAt holds the default value on creation for the created_at field.
+	hostedimage.DefaultCreatedAt = hostedimageDescCreatedAt.Default.(func() time.Time)
 	identitykeyFields := schema.IdentityKey{}.Fields()
 	_ = identitykeyFields
 	// identitykeyDescMedium is the schema descriptor for medium field.

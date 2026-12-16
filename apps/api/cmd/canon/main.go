@@ -60,6 +60,7 @@ func main() {
 			"rollback": func(a []string) error { return runRollback(context.Background(), client, a) },
 			"safety":   func([]string) error { return judgeTitles(context.Background(), client, 0) },
 			"org-seed": func([]string) error { return runOrgSeed(context.Background(), client) },
+			"covers":   func([]string) error { return runCovers(context.Background(), client) },
 			"xref-import": func([]string) error {
 				n, err := xref.ImportLegacy(context.Background(), db)
 				slog.Info("xref import", "rows", n)
@@ -79,7 +80,8 @@ func main() {
 	}
 	verifier := oidctoken.NewVerifierWithJWKS(config.Env("JWT_SECRET", ""), config.Env("KUN_OIDC_JWKS_URL", "")).
 		RequiringIssuer(config.Env("KUN_SITE_URL", ""))
-	handler, _ := api.New(client, api.Options{Verifier: verifier})
+	handler, _ := api.New(client, api.Options{Verifier: verifier,
+		ImageCDN: config.Env("KUN_IMAGE_PUBLIC_BASE_URL", "http://127.0.0.1:9000/kun-images-dev")})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

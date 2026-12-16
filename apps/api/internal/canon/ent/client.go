@@ -19,6 +19,7 @@ import (
 	"api/internal/canon/ent/evidencesnapshot"
 	"api/internal/canon/ent/fanincursor"
 	"api/internal/canon/ent/hold"
+	"api/internal/canon/ent/hostedimage"
 	"api/internal/canon/ent/identitykey"
 	"api/internal/canon/ent/librarypartprogress"
 	"api/internal/canon/ent/librarytombstone"
@@ -70,6 +71,8 @@ type Client struct {
 	FaninCursor *FaninCursorClient
 	// Hold is the client for interacting with the Hold builders.
 	Hold *HoldClient
+	// HostedImage is the client for interacting with the HostedImage builders.
+	HostedImage *HostedImageClient
 	// IdentityKey is the client for interacting with the IdentityKey builders.
 	IdentityKey *IdentityKeyClient
 	// LibraryPartProgress is the client for interacting with the LibraryPartProgress builders.
@@ -131,6 +134,7 @@ func (c *Client) init() {
 	c.EvidenceSnapshot = NewEvidenceSnapshotClient(c.config)
 	c.FaninCursor = NewFaninCursorClient(c.config)
 	c.Hold = NewHoldClient(c.config)
+	c.HostedImage = NewHostedImageClient(c.config)
 	c.IdentityKey = NewIdentityKeyClient(c.config)
 	c.LibraryPartProgress = NewLibraryPartProgressClient(c.config)
 	c.LibraryTombstone = NewLibraryTombstoneClient(c.config)
@@ -252,6 +256,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		EvidenceSnapshot:    NewEvidenceSnapshotClient(cfg),
 		FaninCursor:         NewFaninCursorClient(cfg),
 		Hold:                NewHoldClient(cfg),
+		HostedImage:         NewHostedImageClient(cfg),
 		IdentityKey:         NewIdentityKeyClient(cfg),
 		LibraryPartProgress: NewLibraryPartProgressClient(cfg),
 		LibraryTombstone:    NewLibraryTombstoneClient(cfg),
@@ -300,6 +305,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		EvidenceSnapshot:    NewEvidenceSnapshotClient(cfg),
 		FaninCursor:         NewFaninCursorClient(cfg),
 		Hold:                NewHoldClient(cfg),
+		HostedImage:         NewHostedImageClient(cfg),
 		IdentityKey:         NewIdentityKeyClient(cfg),
 		LibraryPartProgress: NewLibraryPartProgressClient(cfg),
 		LibraryTombstone:    NewLibraryTombstoneClient(cfg),
@@ -351,7 +357,7 @@ func (c *Client) Close() error {
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.BookRelease, c.BookWork, c.CommitKey, c.Credit, c.EvidenceRecord,
-		c.EvidenceSnapshot, c.FaninCursor, c.Hold, c.IdentityKey,
+		c.EvidenceSnapshot, c.FaninCursor, c.Hold, c.HostedImage, c.IdentityKey,
 		c.LibraryPartProgress, c.LibraryTombstone, c.MergeRecord, c.Org, c.OrgName,
 		c.Patrol, c.Person, c.PersonAlias, c.ProgramState, c.Redirect, c.Release,
 		c.ReleaseContent, c.Revision, c.Takedown, c.TitleVerdict, c.Todo, c.Work,
@@ -366,7 +372,7 @@ func (c *Client) Use(hooks ...Hook) {
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.BookRelease, c.BookWork, c.CommitKey, c.Credit, c.EvidenceRecord,
-		c.EvidenceSnapshot, c.FaninCursor, c.Hold, c.IdentityKey,
+		c.EvidenceSnapshot, c.FaninCursor, c.Hold, c.HostedImage, c.IdentityKey,
 		c.LibraryPartProgress, c.LibraryTombstone, c.MergeRecord, c.Org, c.OrgName,
 		c.Patrol, c.Person, c.PersonAlias, c.ProgramState, c.Redirect, c.Release,
 		c.ReleaseContent, c.Revision, c.Takedown, c.TitleVerdict, c.Todo, c.Work,
@@ -395,6 +401,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.FaninCursor.mutate(ctx, m)
 	case *HoldMutation:
 		return c.Hold.mutate(ctx, m)
+	case *HostedImageMutation:
+		return c.HostedImage.mutate(ctx, m)
 	case *IdentityKeyMutation:
 		return c.IdentityKey.mutate(ctx, m)
 	case *LibraryPartProgressMutation:
@@ -1647,6 +1655,139 @@ func (c *HoldClient) mutate(ctx context.Context, m *HoldMutation) (Value, error)
 		return (&HoldDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Hold mutation op: %q", m.Op())
+	}
+}
+
+// HostedImageClient is a client for the HostedImage schema.
+type HostedImageClient struct {
+	config
+}
+
+// NewHostedImageClient returns a client for the HostedImage from the given config.
+func NewHostedImageClient(c config) *HostedImageClient {
+	return &HostedImageClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `hostedimage.Hooks(f(g(h())))`.
+func (c *HostedImageClient) Use(hooks ...Hook) {
+	c.hooks.HostedImage = append(c.hooks.HostedImage, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `hostedimage.Intercept(f(g(h())))`.
+func (c *HostedImageClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HostedImage = append(c.inters.HostedImage, interceptors...)
+}
+
+// Create returns a builder for creating a HostedImage entity.
+func (c *HostedImageClient) Create() *HostedImageCreate {
+	mutation := newHostedImageMutation(c.config, OpCreate)
+	return &HostedImageCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HostedImage entities.
+func (c *HostedImageClient) CreateBulk(builders ...*HostedImageCreate) *HostedImageCreateBulk {
+	return &HostedImageCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HostedImageClient) MapCreateBulk(slice any, setFunc func(*HostedImageCreate, int)) *HostedImageCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HostedImageCreateBulk{err: fmt.Errorf("calling to HostedImageClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HostedImageCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HostedImageCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HostedImage.
+func (c *HostedImageClient) Update() *HostedImageUpdate {
+	mutation := newHostedImageMutation(c.config, OpUpdate)
+	return &HostedImageUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HostedImageClient) UpdateOne(_m *HostedImage) *HostedImageUpdateOne {
+	mutation := newHostedImageMutation(c.config, OpUpdateOne, withHostedImage(_m))
+	return &HostedImageUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HostedImageClient) UpdateOneID(id int) *HostedImageUpdateOne {
+	mutation := newHostedImageMutation(c.config, OpUpdateOne, withHostedImageID(id))
+	return &HostedImageUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HostedImage.
+func (c *HostedImageClient) Delete() *HostedImageDelete {
+	mutation := newHostedImageMutation(c.config, OpDelete)
+	return &HostedImageDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HostedImageClient) DeleteOne(_m *HostedImage) *HostedImageDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HostedImageClient) DeleteOneID(id int) *HostedImageDeleteOne {
+	builder := c.Delete().Where(hostedimage.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HostedImageDeleteOne{builder}
+}
+
+// Query returns a query builder for HostedImage.
+func (c *HostedImageClient) Query() *HostedImageQuery {
+	return &HostedImageQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHostedImage},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HostedImage entity by its id.
+func (c *HostedImageClient) Get(ctx context.Context, id int) (*HostedImage, error) {
+	return c.Query().Where(hostedimage.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HostedImageClient) GetX(ctx context.Context, id int) *HostedImage {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *HostedImageClient) Hooks() []Hook {
+	return c.hooks.HostedImage
+}
+
+// Interceptors returns the client interceptors.
+func (c *HostedImageClient) Interceptors() []Interceptor {
+	return c.inters.HostedImage
+}
+
+func (c *HostedImageClient) mutate(ctx context.Context, m *HostedImageMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HostedImageCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HostedImageUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HostedImageUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HostedImageDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HostedImage mutation op: %q", m.Op())
 	}
 }
 
@@ -4911,17 +5052,17 @@ func (c *XrefLinkClient) mutate(ctx context.Context, m *XrefLinkMutation) (Value
 type (
 	hooks struct {
 		BookRelease, BookWork, CommitKey, Credit, EvidenceRecord, EvidenceSnapshot,
-		FaninCursor, Hold, IdentityKey, LibraryPartProgress, LibraryTombstone,
-		MergeRecord, Org, OrgName, Patrol, Person, PersonAlias, ProgramState, Redirect,
-		Release, ReleaseContent, Revision, Takedown, TitleVerdict, Todo, Work,
-		WorkPart, WorkTitle, XrefLink []ent.Hook
+		FaninCursor, Hold, HostedImage, IdentityKey, LibraryPartProgress,
+		LibraryTombstone, MergeRecord, Org, OrgName, Patrol, Person, PersonAlias,
+		ProgramState, Redirect, Release, ReleaseContent, Revision, Takedown,
+		TitleVerdict, Todo, Work, WorkPart, WorkTitle, XrefLink []ent.Hook
 	}
 	inters struct {
 		BookRelease, BookWork, CommitKey, Credit, EvidenceRecord, EvidenceSnapshot,
-		FaninCursor, Hold, IdentityKey, LibraryPartProgress, LibraryTombstone,
-		MergeRecord, Org, OrgName, Patrol, Person, PersonAlias, ProgramState, Redirect,
-		Release, ReleaseContent, Revision, Takedown, TitleVerdict, Todo, Work,
-		WorkPart, WorkTitle, XrefLink []ent.Interceptor
+		FaninCursor, Hold, HostedImage, IdentityKey, LibraryPartProgress,
+		LibraryTombstone, MergeRecord, Org, OrgName, Patrol, Person, PersonAlias,
+		ProgramState, Redirect, Release, ReleaseContent, Revision, Takedown,
+		TitleVerdict, Todo, Work, WorkPart, WorkTitle, XrefLink []ent.Interceptor
 	}
 )
 

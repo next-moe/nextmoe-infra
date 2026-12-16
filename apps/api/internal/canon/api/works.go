@@ -7,7 +7,9 @@ import (
 
 	"api/internal/canon/ent"
 	"api/internal/canon/ent/credit"
+	"api/internal/canon/ent/release"
 	"api/internal/canon/ent/releasecontent"
+	enttakedown "api/internal/canon/ent/takedown"
 	"api/internal/canon/ent/work"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -104,15 +106,31 @@ func workIDs(ws []*ent.Work) []int64 {
 }
 
 func (a *API) shapeWorks(ctx context.Context, ws []*ent.Work) ([]Work, error) {
-	contents, err := a.client.ReleaseContent.Query().Where(releasecontent.WorkIDIn(workIDs(ws)...)).All(ctx)
+	contents, err := a.client.ReleaseContent.Query().Where(releasecontent.WorkIDIn(workIDs(ws)...)).
+		Order(ent.Asc(releasecontent.FieldReleaseID)).All(ctx)
 	if err != nil {
 		return nil, err
 	}
-	byPart := map[int64][]string{}
+	byPart := map[int64][]int64{}
+	var relIDs []int64
 	for _, c := range contents {
 		if c.PartID != nil {
-			byPart[*c.PartID] = append(byPart[*c.PartID], id(c.ReleaseID))
+			byPart[*c.PartID] = append(byPart[*c.PartID], c.ReleaseID)
+			relIDs = append(relIDs, c.ReleaseID)
 		}
+	}
+	covers, err := a.partCovers(ctx, relIDs)
+	if err != nil {
+		return nil, err
+	}
+	silenced, err := a.client.Takedown.Query().Where(enttakedown.Scope("synopsis"), enttakedown.Entity("work"),
+		enttakedown.EntityIDIn(workIDs(ws)...), enttakedown.RestoredAtIsNil()).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	quiet := map[int64]bool{}
+	for _, t := range silenced {
+		quiet[t.EntityID] = true
 	}
 	out := make([]Work, 0, len(ws))
 	for _, w := range ws {
@@ -123,22 +141,72 @@ func (a *API) shapeWorks(ctx context.Context, ws []*ent.Work) ([]Work, error) {
 		for _, t := range titles {
 			v.Titles = append(v.Titles, Title{Text: t.Text, Lang: t.Lang, Kind: t.Kind})
 		}
+		if w.Synopsis != "" && !quiet[w.ID] {
+			v.Synopsis = &w.Synopsis
+		}
 		if b := w.Edges.Book; b != nil {
 			v.Book = &BookWork{Category: b.Category}
 		}
 		parts := orderParts(w.Edges.Parts)
+		var fallback *Image
 		for _, p := range parts {
-			rel := byPart[p.ID]
-			if rel == nil {
-				rel = []string{}
+			rel := []string{}
+			for _, r := range byPart[p.ID] {
+				rel = append(rel, id(r))
+				if c, ok := covers[r]; ok && v.Cover == nil {
+					if c.lang == w.Olang {
+						v.Cover = c.image
+					} else if fallback == nil {
+						fallback = c.image
+					}
+				}
 			}
 			v.Parts = append(v.Parts, Part{ID: id(p.ID), ParentID: idp(p.ParentID), Kind: p.Kind, Ordinal: p.Ordinal,
-				Label: p.Label, Released: p.Released, ReleaseIDs: rel})
+				Label: p.Label, Subtitle: p.Subtitle, Released: p.Released, ReleaseIDs: rel})
+		}
+		if v.Cover == nil {
+			v.Cover = fallback
 		}
 		for _, c := range w.Edges.Credits {
 			v.Credits = append(v.Credits, shapeCredit(c))
 		}
 		out = append(out, v)
+	}
+	return out, nil
+}
+
+type partCover struct {
+	lang  string
+	image *Image
+}
+
+func (a *API) partCovers(ctx context.Context, relIDs []int64) (map[int64]partCover, error) {
+	out := map[int64]partCover{}
+	if len(relIDs) == 0 || a.imageCDN == "" {
+		return out, nil
+	}
+	rs, err := a.client.Release.Query().Where(release.IDIn(relIDs...), release.CoverImageNEQ("")).
+		Select(release.FieldID, release.FieldLang, release.FieldCoverImage).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int64, len(rs))
+	hashes := make([]string, len(rs))
+	for i, r := range rs {
+		ids[i], hashes[i] = r.ID, r.CoverImage
+	}
+	gone, err := a.goneSet(ctx, "release", ids)
+	if err != nil {
+		return nil, err
+	}
+	images, err := a.hosted(ctx, hashes)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rs {
+		if img := images[r.CoverImage]; img != nil && !gone[r.ID] {
+			out[r.ID] = partCover{lang: r.Lang, image: img}
+		}
 	}
 	return out, nil
 }

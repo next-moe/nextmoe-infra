@@ -10,5 +10,5 @@ var Entities = []ent.Interface{
 	Person{}, PersonAlias{}, Org{}, OrgName{}, Credit{},
 	Revision{}, EvidenceSnapshot{}, EvidenceRecord{}, CommitKey{}, FaninCursor{}, IdentityKey{}, ProgramState{}, Patrol{}, TitleVerdict{},
 	Todo{}, Hold{}, Takedown{}, XrefLink{}, Redirect{}, MergeRecord{},
-	LibraryPartProgress{}, LibraryTombstone{},
+	LibraryPartProgress{}, LibraryTombstone{}, HostedImage{},
 }

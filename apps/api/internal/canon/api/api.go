@@ -26,10 +26,12 @@ type API struct {
 	client   *ent.Client
 	verifier Verifier
 	commit   *commit.Service
+	imageCDN string
 }
 
 type Options struct {
 	Verifier Verifier
+	ImageCDN string
 }
 
 func New(client *ent.Client, opts ...Options) (http.Handler, huma.API) {
@@ -37,7 +39,7 @@ func New(client *ent.Client, opts ...Options) (http.Handler, huma.API) {
 	h := humago.New(mux, huma.DefaultConfig("NextMoe Catalog v3", "0.1.0"))
 	a := &API{client: client, commit: commit.New(client)}
 	for _, o := range opts {
-		a.verifier = o.Verifier
+		a.verifier, a.imageCDN = o.Verifier, o.ImageCDN
 	}
 	a.todos(h)
 	a.records(h)

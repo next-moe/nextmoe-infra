@@ -393,6 +393,22 @@ components:
         - at
         - evidence
       type: object
+    Image:
+      additionalProperties: false
+      properties:
+        height:
+          format: int64
+          type: integer
+        url:
+          type: string
+        width:
+          format: int64
+          type: integer
+      required:
+        - url
+        - width
+        - height
+      type: object
     LookupItem:
       additionalProperties: false
       properties:
@@ -645,12 +661,16 @@ components:
           type:
             - string
             - "null"
+        subtitle:
+          description: The part's own subtitle as printed; empty when it has none.
+          type: string
       required:
         - id
         - parent_id
         - kind
         - ordinal
         - label
+        - subtitle
         - released
         - release_ids
       type: object
@@ -1102,6 +1122,9 @@ components:
           type:
             - array
             - "null"
+        cover:
+          $ref: "#/components/schemas/Image"
+          description: The cover as the image service hosts it; null until it is hosted, and while it is taken down.
         edition_kind:
           type: string
         format:
@@ -1129,6 +1152,7 @@ components:
         - released
         - release_status
         - official_url
+        - cover
         - book
         - contents
         - updated_at
@@ -1735,6 +1759,9 @@ components:
           $ref: "#/components/schemas/BookWork"
         content_rating:
           type: string
+        cover:
+          $ref: "#/components/schemas/Image"
+          description: The hosted cover of the first part that has one, from a release in the original language when there is one.
         credits:
           items:
             $ref: "#/components/schemas/Credit"
@@ -1763,6 +1790,11 @@ components:
             - "null"
         status:
           type: string
+        synopsis:
+          description: The publisher's synopsis; null when there is none or it is taken down.
+          type:
+            - string
+            - "null"
         titles:
           items:
             $ref: "#/components/schemas/Title"
@@ -1780,6 +1812,8 @@ components:
         - display_safety
         - olang
         - titles
+        - synopsis
+        - cover
         - book
         - parts
         - credits

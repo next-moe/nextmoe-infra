@@ -19,6 +19,7 @@ type Part struct {
 	Kind       string   `json:"kind"`
 	Ordinal    *float64 `json:"ordinal"`
 	Label      string   `json:"label"`
+	Subtitle   string   `json:"subtitle" doc:"The part's own subtitle as printed; empty when it has none."`
 	Released   *string  `json:"released" doc:"YYYY, YYYY-MM, YYYY-MM-DD or unknown; precision as stated."`
 	ReleaseIDs []string `json:"release_ids"`
 }
@@ -52,6 +53,8 @@ type Work struct {
 	DisplaySafety string    `json:"display_safety" enum:"unjudged,safe,suggestive,explicit" doc:"Whether the titles may show on a safe-for-work page; unjudged is not safe."`
 	Olang         string    `json:"olang"`
 	Titles        []Title   `json:"titles"`
+	Synopsis      *string   `json:"synopsis" doc:"The publisher's synopsis; null when there is none or it is taken down."`
+	Cover         *Image    `json:"cover" doc:"The hosted cover of the first part that has one, from a release in the original language when there is one."`
 	Book          *BookWork `json:"book"`
 	Parts         []Part    `json:"parts"`
 	Credits       []Credit  `json:"credits"`
@@ -81,6 +84,7 @@ type Release struct {
 	Released      *string      `json:"released"`
 	ReleaseStatus string       `json:"release_status"`
 	OfficialURL   string       `json:"official_url"`
+	Cover         *Image       `json:"cover" doc:"The cover as the image service hosts it; null until it is hosted, and while it is taken down."`
 	Book          *BookRelease `json:"book"`
 	Contents      []Content    `json:"contents"`
 	UpdatedAt     time.Time    `json:"updated_at"`

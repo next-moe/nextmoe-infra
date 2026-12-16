@@ -30,6 +30,9 @@ type FaninCursor func(*sql.Selector)
 // Hold is the predicate function for hold builders.
 type Hold func(*sql.Selector)
 
+// HostedImage is the predicate function for hostedimage builders.
+type HostedImage func(*sql.Selector)
+
 // IdentityKey is the predicate function for identitykey builders.
 type IdentityKey func(*sql.Selector)
 

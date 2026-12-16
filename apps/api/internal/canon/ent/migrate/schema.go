@@ -223,6 +223,21 @@ var (
 			},
 		},
 	}
+	// HostedImageColumns holds the columns for the "hosted_image" table.
+	HostedImageColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "source_hash", Type: field.TypeString, Unique: true},
+		{Name: "image_hash", Type: field.TypeString},
+		{Name: "width", Type: field.TypeInt},
+		{Name: "height", Type: field.TypeInt},
+		{Name: "created_at", Type: field.TypeTime},
+	}
+	// HostedImageTable holds the schema information for the "hosted_image" table.
+	HostedImageTable = &schema.Table{
+		Name:       "hosted_image",
+		Columns:    HostedImageColumns,
+		PrimaryKey: []*schema.Column{HostedImageColumns[0]},
+	}
 	// IdentityKeyColumns holds the columns for the "identity_key" table.
 	IdentityKeyColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -788,6 +803,7 @@ var (
 		EvidenceSnapshotTable,
 		FaninCursorTable,
 		HoldTable,
+		HostedImageTable,
 		IdentityKeyTable,
 		LibraryPartProgressTable,
 		LibraryTombstoneTable,
@@ -849,6 +865,9 @@ func init() {
 	}
 	HoldTable.Annotation = &entsql.Annotation{
 		Table: "hold",
+	}
+	HostedImageTable.Annotation = &entsql.Annotation{
+		Table: "hosted_image",
 	}
 	IdentityKeyTable.Annotation = &entsql.Annotation{
 		Table: "identity_key",
