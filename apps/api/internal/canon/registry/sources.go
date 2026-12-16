@@ -45,7 +45,7 @@ var Sources = []Source{
 	{Key: "chingwin", Kind: "host", Hosts: []string{"ching-win.com.tw"}, Tier: TierOfficial, MinDelaySeconds: 15, Note: "Chingwin official site; credit 資料提供：青文出版社"},
 	{Key: "tongli", Kind: "host", Hosts: []string{"tongli.com.tw"}, Tier: TierOfficial, MinDelaySeconds: 15, Note: "Tongli official site"},
 	{Key: "spp_tw", Kind: "host", Hosts: []string{"spp.com.tw"}, Tier: TierOfficial, MinDelaySeconds: 15, Note: "Sharp Point Press official site"},
-	{Key: "ncl_tw", Kind: "host", Hosts: []string{"isbn.ncl.edu.tw"}, Tier: TierRegistry, MinDelaySeconds: 5, Note: "Taiwan National Central Library ISBN registry (全國新書資訊網); ISBN evidence for Taiwanese editions"},
+	{Key: "ncl_tw", Kind: "host", Hosts: []string{"isbn.ncl.edu.tw"}, Tier: TierRegistry, MinDelaySeconds: 60, Note: "Taiwan National Central Library ISBN registry (全國新書資訊網); ISBN evidence for Taiwanese editions"},
 	{Key: "ln_news", Kind: "host", Hosts: []string{"ln-news.com"}, Tier: TierRegistry, MinDelaySeconds: 10, Note: "Authoritative Japanese light-novel release index & news"},
 
 	// Retail channels (fallback tier when official pages lack fields or are offline).
