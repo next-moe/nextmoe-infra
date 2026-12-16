@@ -1,5 +1,5 @@
 {
-  "version": "0.5.1",
+  "version": "0.5.2",
   "entities": [
     {
       "name": "book_release",
@@ -1585,6 +1585,16 @@
       "note": "Sharp Point Press official site"
     },
     {
+      "key": "ncl_tw",
+      "kind": "host",
+      "hosts": [
+        "isbn.ncl.edu.tw"
+      ],
+      "tier": "registry",
+      "min_delay_seconds": 5,
+      "note": "Taiwan National Central Library ISBN registry (全國新書資訊網); ISBN evidence for Taiwanese editions"
+    },
+    {
       "key": "ln_news",
       "kind": "host",
       "hosts": [
@@ -2006,7 +2016,7 @@
         },
         "contract_version": {
           "enum": [
-            "0.5.1"
+            "0.5.2"
           ],
           "type": "string"
         },
