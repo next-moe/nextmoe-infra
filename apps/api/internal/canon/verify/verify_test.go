@@ -182,3 +182,26 @@ func TestANumberedLabelIsAWholeNumber(t *testing.T) {
 		}
 	}
 }
+
+func TestASeriesTitleMaySpanTheVolumeMark(t *testing.T) {
+	title := prop(registry.ShapeTitle, "")
+	for _, c := range []struct {
+		line, v string
+		want    bool
+	}{
+		{"TRPGプレイヤーが異世界で最強ビルドを目指す 5 ～ヘンダーソン氏の福音を～", "TRPGプレイヤーが異世界で最強ビルドを目指す ～ヘンダーソン氏の福音を～", true},
+		{"バズれアリス 4 【追放聖女】応援や祈りが力になるので動画配信やってみます！", "バズれアリス 【追放聖女】応援や祈りが力になるので動画配信やってみます！", true},
+		{"キノの旅XXI the Beautiful World", "キノの旅 the Beautiful World", true},
+		{"新世界秩序03〈上〉 炎による世界の破滅", "新世界秩序 炎による世界の破滅", true},
+		{"TRPGプレイヤーが異世界で最強ビルドを目指す 5 ～別の副題～", "TRPGプレイヤーが異世界で最強ビルドを目指す ～ヘンダーソン氏の福音を～", false},
+		{"Only Sense Online 25", "Only Sense Online ―オンリーセンス・オンライン―", false},
+	} {
+		if got := Entails(title, c.v, Excerpt{Lines: []string{c.line}}); got != c.want {
+			t.Errorf("title %q on %q = %v, want %v", c.v, c.line, got, c.want)
+		}
+	}
+	if Entails(prop(registry.ShapeText, ""), "TRPGプレイヤーが異世界で最強ビルドを目指す ～ヘンダーソン氏の福音を～",
+		Excerpt{Lines: []string{"TRPGプレイヤーが異世界で最強ビルドを目指す 5 ～ヘンダーソン氏の福音を～"}}) {
+		t.Error("only a title spans a volume mark")
+	}
+}

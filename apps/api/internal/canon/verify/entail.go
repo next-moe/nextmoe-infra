@@ -3,6 +3,7 @@ package verify
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -46,7 +47,10 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 		if numeralRe.MatchString(v) {
 			return numeralAlone(squash(text), v)
 		}
-		return strings.Contains(squash(text), v)
+		if strings.Contains(squash(text), v) {
+			return true
+		}
+		return p.Shape == registry.ShapeTitle && slices.ContainsFunc(ex.Lines, func(l string) bool { return spansVolumeMark(l, v) })
 	case registry.ShapePartialDate:
 		v := fmt.Sprint(value)
 		if v == "unknown" {
@@ -161,6 +165,36 @@ func standsAlone(text, word string) bool {
 		}
 		_, n := utf8.DecodeRuneInString(text[start:])
 		from = start + n
+	}
+	return false
+}
+
+var lineVolumeRe = regexp.MustCompile(`第?[0-9]+(?:\.[0-9]+)?[巻卷集]?(?:[〈《(\[【]?[上中下前後]編?[〉》)\]】]?)?|(?:^|[^A-Za-z])([IVX]{1,6})(?:[^A-Za-z]|$)`)
+
+// spansVolumeMark finds a series title a volume mark interrupts, as every
+// volume prints 「TRPGプレイヤーが異世界で最強ビルドを目指す 5 ～ヘンダーソン氏の
+// 福音を～」: the title is on the line once the mark is taken out, and runs on
+// both sides of where it was.
+func spansVolumeMark(line, v string) bool {
+	l := norm.NFKC.String(line)
+	for _, m := range lineVolumeRe.FindAllStringSubmatchIndex(l, -1) {
+		a, b := m[0], m[1]
+		if m[2] >= 0 {
+			a, b = m[2], m[3]
+		}
+		head := squash(fold(l[:a]))
+		joined := head + squash(fold(l[b:]))
+		for from := 0; ; {
+			i := strings.Index(joined[from:], v)
+			if i < 0 {
+				break
+			}
+			i += from
+			if i < len(head) && i+len(v) > len(head) {
+				return true
+			}
+			from = i + 1
+		}
 	}
 	return false
 }
