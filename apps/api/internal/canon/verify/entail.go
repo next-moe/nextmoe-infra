@@ -42,7 +42,11 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 	text := fold(strings.Join(ex.Lines, "\n"))
 	switch p.Shape {
 	case registry.ShapeText, registry.ShapeTitle, registry.ShapePersonName:
-		return strings.Contains(squash(text), squash(fold(fmt.Sprint(value))))
+		v := squash(fold(fmt.Sprint(value)))
+		if numeralRe.MatchString(v) {
+			return numeralAlone(squash(text), v)
+		}
+		return strings.Contains(squash(text), v)
 	case registry.ShapePartialDate:
 		v := fmt.Sprint(value)
 		if v == "unknown" {
@@ -159,6 +163,27 @@ func standsAlone(text, word string) bool {
 		from = start + n
 	}
 	return false
+}
+
+var numeralRe = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?$`)
+
+// numeralAlone finds a bare number that is not a piece of a longer one: a
+// label 「6」 is not printed in 「ファミ通Xbox 360の攻略本」.
+func numeralAlone(text, v string) bool {
+	digitAt := func(i int) bool { return i >= 0 && i < len(text) && text[i] >= '0' && text[i] <= '9' }
+	for from := 0; ; {
+		i := strings.Index(text[from:], v)
+		if i < 0 {
+			return false
+		}
+		start, end := from+i, from+i+len(v)
+		before := digitAt(start-1) || start >= 2 && text[start-1] == '.' && digitAt(start-2)
+		after := digitAt(end) || end+1 < len(text) && text[end] == '.' && digitAt(end+1)
+		if !before && !after {
+			return true
+		}
+		from = start + 1
+	}
 }
 
 func wordRune(r rune) bool {

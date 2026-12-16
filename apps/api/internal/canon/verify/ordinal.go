@@ -10,15 +10,21 @@ import (
 )
 
 var (
+	labelVolumeRe = regexp.MustCompile(`(?i)^(?:第|vol(?:ume)?\.?|ep(?:isode)?\.?|level\.?|lv\.?|act\.?|book\.?|part\.?|stage\.?|#)?\s*`)
 	labelNumberRe = regexp.MustCompile(`^0*([0-9]+(?:\.[0-9]+)?)`)
-	labelRomanRe  = regexp.MustCompile(`(?i)^[ivxlc]+`)
+	labelRomanRe  = regexp.MustCompile(`^(?:[IVXLC]+|[ivxlc]+)`)
 )
 
+const labelTail = "上中下前後巻〈〉《》()[]【】「」『』<> \t"
+
 // OrdinalFitsLabel reports whether ordinal is the number a part's printed
-// label carries (「16」, 「ⅩⅥ」, 「8.5」), or, for parts sharing a number
-// (「03〈上〉」, 「03〈下〉」), that number plus a step of a tenth (R4.4).
+// label carries (「16」, 「ⅩⅥ」, 「8.5」, 「Ep.2」), or, for parts sharing a
+// number (「03〈上〉」, 「03〈下〉」), that number plus a step of a tenth (R4.4).
+// The number must be the label's own: 「３年生編１」 and 「Ex5」 number a run
+// inside the series (D32), and 「1 (旧校舎のディアボロス)」 carries a subtitle.
 func OrdinalFitsLabel(ordinal float64, label string) bool {
 	l := strings.TrimSpace(norm.NFKC.String(label))
+	l = l[len(labelVolumeRe.FindString(l)):]
 	var n float64
 	var rest string
 	if m := labelNumberRe.FindStringSubmatch(l); m != nil {
@@ -31,6 +37,9 @@ func OrdinalFitsLabel(ordinal float64, label string) bool {
 		}
 		n, rest = float64(v), l[len(m):]
 	} else {
+		return false
+	}
+	if strings.Trim(rest, labelTail) != "" {
 		return false
 	}
 	if ordinal == n {

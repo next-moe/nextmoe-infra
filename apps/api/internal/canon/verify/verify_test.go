@@ -161,3 +161,24 @@ func TestARefNeedsTheTargetsOwnName(t *testing.T) {
 		}
 	}
 }
+
+func TestANumberedLabelIsAWholeNumber(t *testing.T) {
+	label := prop(registry.ShapeText, "")
+	for _, c := range []struct {
+		line, v string
+		want    bool
+	}{
+		{"ファミ通Xbox 360の攻略本", "6", false},
+		{"ファミ通Xbox 360の攻略本", "360", true},
+		{"スパイ教室16 《失楽園》のリリィ", "16", true},
+		{"スパイ教室16 《失楽園》のリリィ", "6", false},
+		{"ゼロの使い魔 8.5 タバサの冒険", "8.5", true},
+		{"ゼロの使い魔 8.5 タバサの冒険", "5", false},
+		{"ゼロの使い魔 8.5 タバサの冒険", "8", false},
+		{"第１６巻", "16", true},
+	} {
+		if got := Entails(label, c.v, Excerpt{Lines: []string{c.line}}); got != c.want {
+			t.Errorf("label %q on %q = %v, want %v", c.v, c.line, got, c.want)
+		}
+	}
+}
