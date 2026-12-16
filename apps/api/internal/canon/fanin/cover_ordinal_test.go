@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
+	"strings"
 	"testing"
 
 	"api/internal/canon/canontest"
@@ -142,6 +144,53 @@ func TestAnOrdinalMayRestOnItsLabel(t *testing.T) {
 		}
 		if p.Ordinal == nil || *p.Ordinal != w.ordinal {
 			t.Errorf("answer %d: ordinal %v, want %v", i, p.Ordinal, w.ordinal)
+		}
+	}
+}
+
+func TestASeriesOwnVolumeWordNumbersItsParts(t *testing.T) {
+	client, _ := canontest.Client(t)
+	canontest.Mode(t, client, "ln-pilot", registry.ModeAuto)
+	ctx := context.Background()
+	pool := canontest.NewPool()
+	pool.NotFound = ErrNotFound
+	row := func(labels []string, ordinals []float64) {
+		title := canontest.Title("の攻略")
+		lines := []string{title}
+		for _, l := range labels {
+			lines = append(lines, title+" "+l)
+		}
+		page := pool.AddSnapshot("https://www.kadokawa.co.jp/product/322508000517/", lines...)
+		cite := func(v any, n int) contract.Candidate {
+			return contract.Candidate{Value: canontest.Val(v), Tier: "official", Evidence: []contract.Evidence{{SnapshotID: page.Hash, LineFrom: n, LineTo: n}}}
+		}
+		es := []contract.NewEntity{
+			canontest.New("w", "work", props{"medium": {Value: canontest.Val("novel")}}),
+			canontest.New("t", "work_title", props{"work_id": canontest.Ref("w"), "text": cite(title, 1), "lang": cite("ja", 1), "kind": cite("official", 1)}),
+		}
+		for i, l := range labels {
+			p := props{"work_id": canontest.Ref("w"), "kind": cite("volume", i+2), "label": cite(l, i+2)}
+			if ordinals[i] != 0 {
+				p["ordinal"] = contract.Candidate{Value: canontest.Val(ordinals[i]), Tier: "official"}
+			}
+			es = append(es, canontest.New(fmt.Sprintf("p%d", i), "work_part", p))
+		}
+		pool.Changeset(fresh("v"), es...)
+	}
+	row([]string{"life.1", "life.2"}, []float64{1, 2})
+	row([]string{"1", "短編集04"}, []float64{0, 4})
+	f := New(fresh("volword"), pool, client)
+	if _, err := f.RunOnce(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	got := pool.Take()
+	if len(got) != 2 || got[0].Result != "written" || got[1].Result != "refused" || !strings.HasPrefix(got[1].Detail, "p1.ordinal") {
+		t.Fatalf("answers %+v", got)
+	}
+	for i, want := range []float64{1, 2} {
+		p, err := client.WorkPart.Query().Where(workpart.ID(got[0].IDs[fmt.Sprintf("p%d", i)])).Only(ctx)
+		if err != nil || p.Ordinal == nil || *p.Ordinal != want {
+			t.Errorf("part %d: %+v %v, want ordinal %v", i, p, err, want)
 		}
 	}
 }

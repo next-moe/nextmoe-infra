@@ -43,6 +43,30 @@ func TestOrdinalFitsLabel(t *testing.T) {
 	}
 }
 
+func TestSeriesVolumeWord(t *testing.T) {
+	cases := []struct {
+		labels []string
+		want   string
+	}{
+		{[]string{"life.1", "life.2", "life.12"}, "life."},
+		{[]string{"Flag 1", "Flag ２", "上"}, "Flag"},
+		{[]string{"その1", "その２"}, "その"},
+		{[]string{"1", "2", "短編集04"}, ""},
+		{[]string{"短編集01", "短編集02", "3"}, ""},
+		{[]string{"life.1"}, ""},
+		{[]string{"1", "2"}, ""},
+		{[]string{"life.1 (副題)", "life.2"}, ""},
+	}
+	for _, c := range cases {
+		if got := SeriesVolumeWord(c.labels); got != c.want {
+			t.Errorf("SeriesVolumeWord(%q) = %q, want %q", c.labels, got, c.want)
+		}
+	}
+	if !OrdinalFitsLabel(12, "life.12", "life.") || OrdinalFitsLabel(12, "life.12") || OrdinalFitsLabel(4, "短編集04", "life.") {
+		t.Error("a series volume word")
+	}
+}
+
 func TestCarries(t *testing.T) {
 	img := "https://over-lap.co.jp/Contents/ProductImages/0/9784824000651_M.jpg"
 	cases := []struct {

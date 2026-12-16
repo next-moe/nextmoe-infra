@@ -22,7 +22,7 @@ var Sources = []Source{
 	// Authoritative bibliographic and industry registries.
 	{Key: "ndl", Kind: "record", Tier: TierRegistry, MinDelaySeconds: 3, Note: "NDL Search, NDL bibliographic data; credit 出典：国立国会図書館書誌データ"},
 	{Key: "jpro", Kind: "record", Tier: TierRegistry, MinDelaySeconds: 3, Note: "JPRO data relayed by NDL Search"},
-	{Key: "openbd", Kind: "record", Tier: TierRegistry, MinDelaySeconds: 1, Note: "openBD auxiliary book API (participating publishers & NDL CC-BY)"},
+	{Key: "openbd", Kind: "record", Hosts: []string{"api.openbd.jp"}, Tier: TierRegistry, MinDelaySeconds: 1, Note: "openBD auxiliary book API (participating publishers & NDL CC-BY)"},
 	{Key: "madb", Kind: "record", Tier: TierRegistry, MinDelaySeconds: 2, Note: "Japan Media Arts Database (CC-BY) for manga, anime, and games"},
 	{Key: "moepedia", Kind: "record", Tier: TierRegistry, MinDelaySeconds: 2, Note: "Moepedia visual novel registry (WP REST incremental)"},
 	{Key: "steam", Kind: "record", Tier: TierOfficial, MinDelaySeconds: 2, Note: "Steam Web API publisher-maintained store metadata"},

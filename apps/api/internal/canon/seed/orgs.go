@@ -9,9 +9,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"api/internal/canon/commit"
 	"api/internal/canon/ent"
+	"api/internal/canon/ent/orgname"
 	"api/internal/canon/identity"
 )
 
@@ -71,8 +73,31 @@ func Orgs(ctx context.Context, client *ent.Client) (map[string]int64, error) {
 			return ids, fmt.Errorf("%s: %w", o.Key, err)
 		}
 		ids[o.Key] = res.IDs["org"]
+		if err := addNames(ctx, client, svc, o, res.IDs["org"]); err != nil {
+			return ids, fmt.Errorf("%s: %w", o.Key, err)
+		}
 	}
 	return ids, nil
+}
+
+// addNames writes the names the file gained after the organization was
+// seeded: the seed changeset's key replays the first write and nothing more.
+func addNames(ctx context.Context, client *ent.Client, svc *commit.Service, o Org, id int64) error {
+	have, err := client.OrgName.Query().Where(orgname.OrgID(id)).Select(orgname.FieldText).Strings(ctx)
+	if err != nil {
+		return err
+	}
+	cs := commit.Changeset{Actor: commit.Actor{Kind: commit.ActorSystem, Key: "seed:orgs"}, Note: "organization seed names " + o.Key}
+	for _, n := range o.Names {
+		if !slices.Contains(have, n.Text) {
+			cs.Changes = append(cs.Changes, commit.Change{Entity: "org_name", Values: map[string]commit.Value{"org_id": raw(id), "text": raw(n.Text), "lang": raw(n.Lang)}})
+		}
+	}
+	if len(cs.Changes) == 0 {
+		return nil
+	}
+	_, err = svc.Apply(ctx, cs)
+	return err
 }
 
 func raw(v any) commit.Value {

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"api/internal/canon/contract"
 	"api/internal/canon/identity"
@@ -84,31 +85,60 @@ func titled(titles []string, ex verify.Excerpt) bool {
 		want = append(want, identity.TitleKeys(t)...)
 	}
 	for _, l := range ex.Lines {
-		if slices.ContainsFunc(identity.TitleKeys(l), func(k string) bool { return slices.Contains(want, k) }) {
+		if lineTitled(l, want) || lineTitled(withoutRuby(l), want) {
 			return true
-		}
-		cleaned := strings.TrimSpace(norm.NFKC.String(l))
-		cleaned = strings.TrimLeftFunc(cleaned, func(r rune) bool {
-			return !unicode.IsLetter(r) && !unicode.IsNumber(r)
-		})
-		cleaned = leadingTitleTagRe.ReplaceAllString(cleaned, "")
-		lk := identity.TitleKey(cleaned)
-		for _, w := range want {
-			if len([]rune(w)) < 2 {
-				continue
-			}
-			if allDigits(w) {
-				if lk == w {
-					return true
-				}
-				continue
-			}
-			if volumeBounded(lk, w) {
-				return true
-			}
 		}
 	}
 	return false
+}
+
+func lineTitled(l string, want []string) bool {
+	if slices.ContainsFunc(identity.TitleKeys(l), func(k string) bool { return slices.Contains(want, k) }) {
+		return true
+	}
+	cleaned := strings.TrimSpace(norm.NFKC.String(l))
+	cleaned = strings.TrimLeftFunc(cleaned, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+	})
+	cleaned = leadingTitleTagRe.ReplaceAllString(cleaned, "")
+	lk := identity.TitleKey(cleaned)
+	for _, w := range want {
+		if len([]rune(w)) < 2 {
+			continue
+		}
+		if allDigits(w) {
+			if lk == w {
+				return true
+			}
+			continue
+		}
+		if volumeBounded(lk, w) {
+			return true
+		}
+	}
+	return false
+}
+
+var rubyRe = regexp.MustCompile(`\([\p{Hiragana}\p{Katakana}ー・]+\)`)
+
+// withoutRuby drops a reading NDL prints in brackets right after the word it
+// glosses: 「創約とある魔術の禁書目録(インデックス) 10」 names
+// 「創約とある魔術の禁書目録」. A bracket after a space or a number is a
+// subtitle, not a reading.
+func withoutRuby(line string) string {
+	l := norm.NFKC.String(line)
+	var b strings.Builder
+	last := 0
+	for _, m := range rubyRe.FindAllStringIndex(l, -1) {
+		before, _ := utf8.DecodeLastRuneInString(l[:m[0]])
+		if !unicode.IsLetter(before) {
+			continue
+		}
+		b.WriteString(l[last:m[0]])
+		last = m[1]
+	}
+	b.WriteString(l[last:])
+	return b.String()
 }
 
 // volumeBounded takes a line that starts with the title only where a volume

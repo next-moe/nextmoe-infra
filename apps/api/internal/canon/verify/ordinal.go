@@ -22,9 +22,18 @@ const labelTail = "上中下前後巻〈〉《》()[]【】「」『』<> \t"
 // number (「03〈上〉」, 「03〈下〉」), that number plus a step of a tenth (R4.4).
 // The number must be the label's own: 「３年生編１」 and 「Ex5」 number a run
 // inside the series (D32), and 「1 (旧校舎のディアボロス)」 carries a subtitle.
-func OrdinalFitsLabel(ordinal float64, label string) bool {
+//
+// words are the series' own volume words (SeriesVolumeWord), such as 「life.」
+// in 「life.3」.
+func OrdinalFitsLabel(ordinal float64, label string, words ...string) bool {
 	l := strings.TrimSpace(norm.NFKC.String(label))
 	l = l[len(labelVolumeRe.FindString(l)):]
+	for _, w := range words {
+		if w != "" && strings.HasPrefix(strings.ToLower(l), strings.ToLower(w)) {
+			l = strings.TrimSpace(l[len(w):])
+			break
+		}
+	}
 	var n float64
 	var rest string
 	if m := labelNumberRe.FindStringSubmatch(l); m != nil {
@@ -49,6 +58,41 @@ func OrdinalFitsLabel(ordinal float64, label string) bool {
 	step := math.Round(tenths)
 	return n == math.Trunc(n) && strings.ContainsAny(rest, "上中下前後") &&
 		step >= 1 && step <= 9 && math.Abs(tenths-step) < 1e-6
+}
+
+// SeriesVolumeWord is the text every numbered label of a work prints before its
+// number (「life.」, 「Flag」, 「その」), when there are at least two and they all
+// agree. A run with its own numbering beside the main one (「短編集04」 next to
+// 「5」) disagrees, so it never lends its name as a volume word (D32).
+func SeriesVolumeWord(labels []string) string {
+	word, n := "", 0
+	for _, label := range labels {
+		w, ok := labelWord(label)
+		if !ok {
+			continue
+		}
+		if n > 0 && !strings.EqualFold(w, word) {
+			return ""
+		}
+		word, n = w, n+1
+	}
+	if n < 2 {
+		return ""
+	}
+	return word
+}
+
+func labelWord(label string) (string, bool) {
+	l := strings.TrimSpace(norm.NFKC.String(label))
+	i := strings.IndexFunc(l, func(r rune) bool { return r >= '0' && r <= '9' })
+	if i < 0 {
+		return "", false
+	}
+	m := labelNumberRe.FindString(l[i:])
+	if strings.Trim(l[i+len(m):], labelTail) != "" {
+		return "", false
+	}
+	return strings.TrimSpace(l[:i]), true
 }
 
 func roman(s string) (int, bool) {

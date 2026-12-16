@@ -1,6 +1,7 @@
 package fanin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"api/internal/canon/ent"
 	"api/internal/canon/ent/credit"
 	"api/internal/canon/ent/personalias"
+	"api/internal/canon/ent/workpart"
 	"api/internal/canon/identity"
 	"api/internal/canon/registry"
 	"api/internal/canon/verify"
@@ -73,7 +75,10 @@ func (f *Fanin) prepare(ctx context.Context, r *run, row contract.OutboxRow) (*i
 			ch.Values[key] = v
 		}
 		if c, ok := ne.Properties["ordinal"]; ok && ne.Entity == "work_part" {
-			v, ck, rf := f.ordinal(ctx, r, ch, c)
+			v, ck, rf, err := f.ordinal(ctx, r, ch, c)
+			if err != nil {
+				return nil, nil, err
+			}
 			if rf != nil {
 				rf.detail = ne.Ref + ".ordinal: " + rf.detail
 				return nil, rf, nil
@@ -122,17 +127,45 @@ func (f *Fanin) property(ctx context.Context, r *run, entity, key string, c cont
 // ordinal checks a part's ordinal on its own evidence, else on its label's.
 // 「スパイ教室16」 prints 16 with no 巻 beside it, so the ordinal check never
 // passed there and ingest left 458 of 2,834 pilot parts without one.
-func (f *Fanin) ordinal(ctx context.Context, r *run, ch commit.Change, c contract.Candidate) (commit.Value, checked, *refusal) {
+func (f *Fanin) ordinal(ctx context.Context, r *run, ch commit.Change, c contract.Candidate) (commit.Value, checked, *refusal, error) {
 	v, ck, rf := f.property(ctx, r, "work_part", "ordinal", c)
 	if rf == nil || rf.code != "VALUE_NOT_ENTAILED" && len(c.Evidence) > 0 {
-		return v, ck, rf
+		return v, ck, rf, nil
 	}
 	label, ok := ch.Values["label"]
 	var n float64
-	if !ok || json.Unmarshal(c.Value, &n) != nil || !verify.OrdinalFitsLabel(n, str(label)) {
-		return v, ck, rf
+	if !ok || json.Unmarshal(c.Value, &n) != nil {
+		return v, ck, rf, nil
 	}
-	return commit.Value{Raw: c.Value, Tier: label.Tier, Source: label.Source, Evidence: label.Evidence}, checked{}, nil
+	word, err := f.volumeWord(ctx, r, ch)
+	if err != nil {
+		return v, ck, rf, err
+	}
+	if !verify.OrdinalFitsLabel(n, str(label), word) {
+		return v, ck, rf, nil
+	}
+	return commit.Value{Raw: c.Value, Tier: label.Tier, Source: label.Source, Evidence: label.Evidence}, checked{}, nil, nil
+}
+
+// volumeWord reads the labels of every part the work has, in this changeset
+// and already in canon.
+func (f *Fanin) volumeWord(ctx context.Context, r *run, ch commit.Change) (string, error) {
+	work := ch.Values["work_id"].Raw
+	var labels []string
+	for _, ne := range r.row.Entities {
+		if ne.Entity == "work_part" && string(bytes.TrimSpace(ne.Properties["work_id"].Value)) == string(bytes.TrimSpace(work)) {
+			labels = append(labels, unquoted(ne.Properties["label"]))
+		}
+	}
+	var id int64
+	if json.Unmarshal(work, &id) == nil && id != 0 {
+		existing, err := f.Client.WorkPart.Query().Where(workpart.WorkID(id)).Select(workpart.FieldLabel).Strings(ctx)
+		if err != nil {
+			return "", err
+		}
+		labels = append(labels, existing...)
+	}
+	return verify.SeriesVolumeWord(labels), nil
 }
 
 // together wants a credited name and its role on one line, the next one, or

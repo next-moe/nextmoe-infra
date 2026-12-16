@@ -54,6 +54,15 @@ func TestSeedingTwiceWritesOnce(t *testing.T) {
 	if n, _ := client.OrgName.Query().Where(orgname.Text("富士見ファンタジア文庫")).Count(ctx); n != 1 {
 		t.Errorf("%d rows of one name", n)
 	}
+	if _, err := client.OrgName.Delete().Where(orgname.Text("台灣角川股份有限公司")).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Orgs(ctx, client); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := client.OrgName.Query().Where(orgname.Text("台灣角川股份有限公司"), orgname.OrgID(first["kadokawa-tw"])).Count(ctx); n != 1 {
+		t.Errorf("a name the file gained is written once on the next run, got %d", n)
+	}
 	sneaker, _ := client.Org.Get(ctx, first["sneaker"])
 	if sneaker == nil || sneaker.ParentID == nil || *sneaker.ParentID != first["kadokawa"] {
 		t.Errorf("the label belongs to its publisher: %+v", sneaker)

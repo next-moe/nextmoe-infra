@@ -56,6 +56,30 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 			want:   false,
 		},
 		{
+			name:   "reads past a reading NDL prints after the word",
+			titles: []string{"創約とある魔術の禁書目録"},
+			lines:  []string{"創約とある魔術の禁書目録(インデックス) 10"},
+			want:   true,
+		},
+		{
+			name:   "reads past a reading inside the title",
+			titles: []string{"我が焔炎にひれ伏せ世界"},
+			lines:  []string{"我が焔炎（ホムラ）にひれ伏せ世界 2"},
+			want:   true,
+		},
+		{
+			name:   "keeps a bracketed subtitle after the volume",
+			titles: []string{"されど罪人は竜と踊る"},
+			lines:  []string{"されど罪人は竜と踊る(ドラッケン) 18 (ダイヤモンドダスト)"},
+			want:   true,
+		},
+		{
+			name:   "rejects a short title that a reading would join to a longer one",
+			titles: []string{"魔王"},
+			lines:  []string{"魔王(まおう)学院の不適合者 2"},
+			want:   false,
+		},
+		{
 			name:   "rejects a short title behind a leading volume mark",
 			titles: []string{"魔王"},
 			lines:  []string{"第3巻 魔王学院の不適合者"},
