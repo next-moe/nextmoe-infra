@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -75,6 +76,7 @@ func (r *run) rowNames(entity, parent, property, ref string) []string {
 var (
 	leadingTitleTagRe = regexp.MustCompile(`^(?:輕小說|轻小说|シリーズ名|シリーズ|原文書名|作品名|書名|タイトル|電子書籍|電子版|電子書)[\s:：\-/｜|]*`)
 	embeddedVolRe     = regexp.MustCompile(`第?[0-9]+(?:\.[0-9]+)?[巻卷集]?(?:[〈《\(（\[【]?[上中下前後]編?[〉》\)）\]】]?)?`)
+	bareVolRe         = regexp.MustCompile(`第?[0-9]+(?:\.[0-9]+)?[巻卷集]?`)
 )
 
 // titled compares title keys, not strings: an edition's page prints the
@@ -85,11 +87,35 @@ func titled(titles []string, ex verify.Excerpt) bool {
 		want = append(want, identity.TitleKeys(t)...)
 	}
 	for _, l := range ex.Lines {
-		if lineTitled(l, want) || lineTitled(withoutRuby(l), want) {
-			return true
+		r := romanVolumes(l)
+		for _, form := range []string{l, withoutRuby(l), r, withoutRuby(r)} {
+			if lineTitled(form, want) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// romanVolumes writes a Roman numeral character as its number. NFKC turns
+// 「暗殺者（アサシン）の卵に転生したⅠ ～…～」 into a Latin "I" that no
+// volume mark matches, and all three volumes of that series were refused.
+func romanVolumes(line string) string {
+	if !strings.ContainsFunc(line, func(r rune) bool { return r >= 'Ⅰ' && r <= 'ⅻ' }) {
+		return line
+	}
+	var b strings.Builder
+	for _, r := range line {
+		switch {
+		case r >= 'Ⅰ' && r <= 'Ⅻ':
+			b.WriteString(strconv.Itoa(int(r-'Ⅰ') + 1))
+		case r >= 'ⅰ' && r <= 'ⅻ':
+			b.WriteString(strconv.Itoa(int(r-'ⅰ') + 1))
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 func lineTitled(l string, want []string) bool {
@@ -152,12 +178,16 @@ func volumeBounded(line, title string) bool {
 		loc := embeddedVolRe.FindStringIndex(rest)
 		return loc != nil && loc[0] == 0
 	}
-	for _, loc := range embeddedVolRe.FindAllStringIndex(line, -1) {
-		if loc[0] >= len(title) {
-			break
-		}
-		if loc[0] > 0 && strings.HasPrefix(line[:loc[0]]+line[loc[1]:], title) {
-			return true
+	// Punctuation is gone from the key, so 「しました 2 ～前世の…」 reads 「2前」
+	// as a split-part mark and the bare number has to be tried as well.
+	for _, re := range []*regexp.Regexp{embeddedVolRe, bareVolRe} {
+		for _, loc := range re.FindAllStringIndex(line, -1) {
+			if loc[0] >= len(title) {
+				break
+			}
+			if loc[0] > 0 && strings.HasPrefix(line[:loc[0]]+line[loc[1]:], title) {
+				return true
+			}
 		}
 	}
 	return false

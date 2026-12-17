@@ -92,6 +92,42 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 			want:   true,
 		},
 		{
+			name:   "Roman numeral volume before a series subtitle",
+			titles: []string{"暗殺者（アサシン）の卵に転生した"},
+			lines:  []string{"暗殺者（アサシン）の卵に転生したⅢ ～最凶外道の少年は、生き残るために手段を選ばない～｜オーバーラップ文庫"},
+			want:   true,
+		},
+		{
+			name:   "Roman numeral volume interrupting the full title",
+			titles: []string{"暗殺者（アサシン）の卵に転生した ～最凶外道の少年は、生き残るために手段を選ばない～"},
+			lines:  []string{"暗殺者（アサシン）の卵に転生したⅠ ～最凶外道の少年は、生き残るために手段を選ばない～"},
+			want:   true,
+		},
+		{
+			name:   "Roman numeral volume read past the reading",
+			titles: []string{"暗殺者の卵に転生した"},
+			lines:  []string{"暗殺者（アサシン）の卵に転生したⅡ ～最凶外道の少年は、生き残るために手段を選ばない～"},
+			want:   true,
+		},
+		{
+			name:   "rejects a short title that a Roman numeral does not end",
+			titles: []string{"暗殺者"},
+			lines:  []string{"暗殺者（アサシン）の卵に転生したⅠ ～最凶外道の少年は、生き残るために手段を選ばない～"},
+			want:   false,
+		},
+		{
+			name:   "volume number before a subtitle that starts with 前",
+			titles: []string{"死にゲー世界をクリアしたら別ゲー悪役貴族に転生しました ～前世のチートと不死身の身体で、好き勝手生きます～"},
+			lines:  []string{"死にゲー世界をクリアしたら別ゲー悪役貴族に転生しました 2 ～前世のチートと不死身の身体で、好き勝手生きます～"},
+			want:   true,
+		},
+		{
+			name:   "unbracketed split part still read as part of the volume",
+			titles: []string{"魔王 勇者の帰還"},
+			lines:  []string{"魔王 3上 勇者の帰還"},
+			want:   true,
+		},
+		{
 			name:   "rejects unrelated book",
 			titles: []string{"魔法科高校の劣等生"},
 			lines:  []string{"ソードアート・オンライン28 ユナイタル・リングVII"},
