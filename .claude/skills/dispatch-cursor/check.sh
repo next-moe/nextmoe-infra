@@ -4,6 +4,9 @@
 #
 #   check.sh <out-dir> [head-before] [exit-code] [elapsed-seconds] [kill-reason]
 #
+# Writes run.json and commands.tsv (call id, exit code or "refused", command line), which
+# ../dispatch/verify-report.py checks GATE lines against.
+#
 # Run it from the executor's worktree when passing head-before. Exits non-zero on any failure.
 set -uo pipefail
 
@@ -18,6 +21,14 @@ fail=0
 jq -c 'select(.type == "result")' "$stream" 2>/dev/null | tail -n 1 >"$out/run.json" || true
 calls=$(jq -s '[.[] | select(.type == "tool_call" and .subtype == "completed")] | length' "$stream" 2>/dev/null || echo '?')
 model=$(jq -r 'select(.type == "system" and .subtype == "init") | .model' "$stream" 2>/dev/null | head -n 1 || true)
+jq -r 'select(.type == "tool_call" and .subtype == "completed") | .call_id as $id | .tool_call.shellToolCall // empty
+  | .result as $r
+  | [ ($id // "?" | split("\n")[0]),
+      (if $r.success then ($r.success.exitCode // 0 | tostring)
+       elif $r.failure then ($r.failure.exitCode // "?" | tostring)
+       else "refused" end),
+      ((.args.command // "") | gsub("[\t\r\n]"; " ")) ] | @tsv' \
+  "$stream" >"$out/commands.tsv" 2>/dev/null || true
 
 if [ ! -s "$out/run.json" ]; then
   echo "dispatch: no result event (exit=$code elapsed=${elapsed}s calls=$calls ${reason}); see $out/stderr.log" >&2
