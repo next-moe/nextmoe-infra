@@ -49,10 +49,11 @@ var Sources = []Source{
 	{Key: "ln_news", Kind: "host", Hosts: []string{"ln-news.com"}, Tier: TierRegistry, MinDelaySeconds: 10, Note: "Authoritative Japanese light-novel release index & news"},
 
 	// Retail channels (fallback tier when official pages lack fields or are offline).
-	{Key: "stores", Kind: "host", Hosts: []string{"bookwalker.jp", "amazon.co.jp", "books.rakuten.co.jp", "books.com.tw"}, Tier: TierRetailer, MinDelaySeconds: 15, Note: "Retail product pages; notice-and-takedown, stop on WAF/CAPTCHA"},
+	{Key: "stores", Kind: "host", Hosts: []string{"bookwalker.jp", "amazon.co.jp", "books.rakuten.co.jp"}, Tier: TierRetailer, MinDelaySeconds: 15, Note: "Retail product pages; notice-and-takedown, stop on WAF/CAPTCHA"},
 	{Key: "doujin_stores", Kind: "host", Hosts: []string{"dlsite.com", "booth.pm", "getchu.com", "melonbooks.co.jp"}, Tier: TierRetailer, MinDelaySeconds: 10, Note: "Doujin / visual novel storefronts; notice-and-takedown"},
 
 	{Key: "hanmoto", Kind: "host", Hosts: []string{"hanmoto.com", "books.or.jp"}, Excluded: true, Note: "robots forbid"},
+	{Key: "books_com_tw", Kind: "host", Hosts: []string{"books.com.tw"}, Excluded: true, Note: "WAF challenge on nearly every request: 195 blocked, 13 circuit trips by 2026-12-17"},
 }
 
 func SourceForRecord(key string) (Source, bool) {
