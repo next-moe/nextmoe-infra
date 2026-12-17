@@ -697,7 +697,7 @@
   "Source key.": "来源键。",
   "Source rank. null if unrecorded.": "来源排名。未记录则为 null。",
   "Source ratings. Same items as include=ratings. Anonymous calls are allowed and limited per IP address; an application key or a user access token with catalog:read gets its own, higher limit.": "分源评分。与 include=ratings 同一批条目。可匿名调用，按 IP 地址限流；应用密钥或带 catalog:read 的用户访问令牌各有更高的额度。",
-  "Source-native aggregate score.": "来源原生的聚合分数。",
+  "Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's.": "来源原生的聚合分数。bangumi 和 erogamescape 把一部作品的各个版本列为不同条目；作品取自己名下票数最多的那个条目，vote_count、rank、distribution 和 stats 也都是该条目的。",
   "Source-native metric token. The one exception is nextmoe/favorites, which is ours: the number of distinct users holding this work in a folder. Unlike every other row it is always present, so 0 means nobody rather than unknown.": "来源原生的指标令牌。唯一的例外是 nextmoe/favorites,它是我们自己的:把这部作品放进收藏夹的去重用户数。与其他每一行不同,这一行恒有,因此 0 表示无人收藏,而不是未知。",
   "Source-provided lede. Must not be used as a discriminant.": "来源提供的导语。不得用作判别条件。",
   "Spoiler ceiling for the tags block: none (default), minor or major. Closed vocabulary; an unknown value is 400. Tag rows above the ceiling are not returned. Only the VNDB-derived tag vocabulary carries a spoiler level — Bangumi and DLsite folksonomy publish no spoiler concept, so those rows read none — and the default is the safe ceiling.": "标签块的剧透上限：none（缺省）、minor 或 major。封闭词表；未知值为 400。超过上限的标签行不下发。只有源自 VNDB 的标签词表带剧透等级 —— Bangumi 与 DLsite 的民间分类不发布剧透概念，因此那些行读作 none —— 缺省为安全上限。",

@@ -6003,7 +6003,7 @@ export const docsModel: DocsModel = {
                                   {
                                     "name": "score",
                                     "required": true,
-                                    "doc": "Source-native aggregate score.",
+                                    "doc": "Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's.",
                                     "format": "double",
                                     "type": "number"
                                   },
@@ -15845,7 +15845,7 @@ export const docsModel: DocsModel = {
                                       {
                                         "name": "score",
                                         "required": true,
-                                        "doc": "Source-native aggregate score.",
+                                        "doc": "Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's.",
                                         "format": "double",
                                         "type": "number"
                                       },
@@ -30485,7 +30485,7 @@ export const docsModel: DocsModel = {
                                       {
                                         "name": "score",
                                         "required": true,
-                                        "doc": "Source-native aggregate score.",
+                                        "doc": "Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's.",
                                         "format": "double",
                                         "type": "number"
                                       },
@@ -50232,7 +50232,7 @@ export const docsModel: DocsModel = {
                                       {
                                         "name": "score",
                                         "required": true,
-                                        "doc": "Source-native aggregate score.",
+                                        "doc": "Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's.",
                                         "format": "double",
                                         "type": "number"
                                       },
@@ -90035,7 +90035,7 @@ export const docsModel: DocsModel = {
                                   {
                                     "name": "score",
                                     "required": true,
-                                    "doc": "Source-native aggregate score.",
+                                    "doc": "Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's.",
                                     "format": "double",
                                     "type": "number"
                                   },
@@ -93979,7 +93979,7 @@ export const docsModel: DocsModel = {
                                   {
                                     "name": "score",
                                     "required": true,
-                                    "doc": "Source-native aggregate score.",
+                                    "doc": "Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's.",
                                     "format": "double",
                                     "type": "number"
                                   },
@@ -97791,7 +97791,7 @@ export const docsModel: DocsModel = {
                             {
                               "name": "score",
                               "required": true,
-                              "doc": "Source-native aggregate score.",
+                              "doc": "Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's.",
                               "format": "double",
                               "type": "number"
                             },
@@ -110844,7 +110844,7 @@ export const docsModel: DocsModel = {
                             {
                               "name": "score",
                               "required": true,
-                              "doc": "Source-native aggregate score.",
+                              "doc": "Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's.",
                               "format": "double",
                               "type": "number"
                             },
@@ -114129,7 +114129,7 @@ export const docsModel: DocsModel = {
                                       {
                                         "name": "score",
                                         "required": true,
-                                        "doc": "Source-native aggregate score.",
+                                        "doc": "Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's.",
                                         "format": "double",
                                         "type": "number"
                                       },
@@ -154484,7 +154484,7 @@ export const docsModel: DocsModel = {
                                   {
                                     "name": "score",
                                     "required": true,
-                                    "doc": "Source-native aggregate score.",
+                                    "doc": "Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's.",
                                     "format": "double",
                                     "type": "number"
                                   },
