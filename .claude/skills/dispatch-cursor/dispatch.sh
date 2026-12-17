@@ -111,7 +111,7 @@ done
 env_fence+=(CURSOR_CONFIG_DIR="$cfg")
 
 # Pinned, so a change to the global config's default cannot reach a run.
-model=(--model "${CURSOR_MODEL:-cursor-grok-4.6-xhigh}")
+model=(--model "${CURSOR_MODEL:-grok-4.7-xhigh}")
 
 # A listener on the host's loopback for the preflight to fail to reach. A socket that is
 # listening completes the handshake without accept(), so reaching it proves the loopback is shared.
