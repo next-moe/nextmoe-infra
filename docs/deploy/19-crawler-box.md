@@ -15,6 +15,11 @@
 > 并清掉 `X-Forwarded-*`。方向是 prod → 东京,仍符合本篇的规则。
 > 这次爬虫从 10-07 起每天失败、容器却一直 Up,中间断了十周没人发现。所以加了
 > `scripts/prod-cron/eg-mirror-watch`:`games.synced_at` 超过 72h 就发告警。
+> 2026-12-17 起 `dlsite-relay` 也清掉了 `X-Forwarded-*` / `X-Real-IP` / `Forwarded`。traefik 会把这几个头
+> 填成 prod 的地址,而 nginx 默认原样转发给上游，于是 DLsite 一直能看到被 Cloudflare 藏起来的那个 IP。
+> **改这两个中继的 inline `configs` 时要注意**:Dokploy 重新部署会写入新文件、报告 done,但不会重建容器,
+> 因为 compose 察觉不到 `content:` 变了。改完要在东京机上的 `/etc/dokploy/compose/<appName>/code` 里执行
+> `docker compose up -d --force-recreate`,然后用 `docker exec ... cat /etc/nginx/conf.d/default.conf` 核对。
 > 下面的表和正文记录的是 2026-09-15 当时的测量。
 
 2026-09-15 两侧同一批 curl 实测:
