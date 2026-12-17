@@ -81,4 +81,10 @@ func init() {
 		}
 		return p
 	}
+	// huma.Error404NotFound and its kin call NewError, not NewErrorWithContext:
+	// with only the latter replaced, a missing work answered huma's ErrorModel
+	// with no code, and the spec documented ErrorModel for every error.
+	huma.NewError = func(status int, msg string, errs ...error) huma.StatusError {
+		return huma.NewErrorWithContext(nil, status, msg, errs...)
+	}
 }

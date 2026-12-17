@@ -53,6 +53,7 @@ func New(client *ent.Client, opts ...Options) (http.Handler, huma.API) {
 	a.releases(h)
 	a.people(h)
 	a.xrefs(h)
+	annotateSpec(h.OpenAPI())
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()

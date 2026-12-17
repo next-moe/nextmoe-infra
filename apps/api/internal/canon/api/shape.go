@@ -10,13 +10,13 @@ import (
 type Title struct {
 	Text string `json:"text"`
 	Lang string `json:"lang"`
-	Kind string `json:"kind" doc:"official, alternative, romanized or translated."`
+	Kind string `json:"kind" vocab:"title_kind"`
 }
 
 type Part struct {
 	ID         string   `json:"id"`
 	ParentID   *string  `json:"parent_id"`
-	Kind       string   `json:"kind"`
+	Kind       string   `json:"kind" vocab:"part_kind"`
 	Ordinal    *float64 `json:"ordinal"`
 	Label      string   `json:"label"`
 	Subtitle   string   `json:"subtitle" doc:"The part's own subtitle as printed; empty when it has none."`
@@ -33,7 +33,7 @@ type AliasRef struct {
 
 type Credit struct {
 	ID        string    `json:"id"`
-	Role      string    `json:"role"`
+	Role      string    `json:"role" vocab:"book_role"`
 	WorkID    *string   `json:"work_id"`
 	PartID    *string   `json:"part_id"`
 	ReleaseID *string   `json:"release_id"`
@@ -42,15 +42,15 @@ type Credit struct {
 }
 
 type BookWork struct {
-	Category string `json:"category"`
+	Category string `json:"category" vocab:"book_category"`
 }
 
 type Work struct {
 	ID            string    `json:"id"`
-	Medium        string    `json:"medium"`
-	Status        string    `json:"status"`
-	ContentRating string    `json:"content_rating"`
-	DisplaySafety string    `json:"display_safety" enum:"unjudged,safe,suggestive,explicit" doc:"Whether the titles may show on a safe-for-work page; unjudged is not safe."`
+	Medium        string    `json:"medium" vocab:"medium"`
+	Status        string    `json:"status" vocab:"work_status"`
+	ContentRating string    `json:"content_rating" vocab:"content_rating" doc:"unrated when the publisher printed no age mark; not a judgement of all ages."`
+	DisplaySafety string    `json:"display_safety" vocab:"display_safety" doc:"Whether the titles may show on a safe-for-work page; unjudged is not safe."`
 	Olang         string    `json:"olang"`
 	Titles        []Title   `json:"titles"`
 	Synopsis      *string   `json:"synopsis" doc:"The publisher's synopsis; null when there is none or it is taken down."`
@@ -73,16 +73,16 @@ type BookRelease struct {
 type Content struct {
 	WorkID  string  `json:"work_id"`
 	PartID  *string `json:"part_id"`
-	Portion string  `json:"portion"`
+	Portion string  `json:"portion" vocab:"portion"`
 }
 
 type Release struct {
 	ID            string       `json:"id"`
 	Lang          string       `json:"lang"`
-	EditionKind   string       `json:"edition_kind"`
-	Format        string       `json:"format"`
+	EditionKind   string       `json:"edition_kind" vocab:"edition_kind"`
+	Format        string       `json:"format" vocab:"format"`
 	Released      *string      `json:"released"`
-	ReleaseStatus string       `json:"release_status"`
+	ReleaseStatus string       `json:"release_status" vocab:"release_status"`
 	OfficialURL   string       `json:"official_url"`
 	Cover         *Image       `json:"cover" doc:"The cover as the image service hosts it; null until it is hosted, and while it is taken down."`
 	Book          *BookRelease `json:"book"`
@@ -111,7 +111,7 @@ type OrgName struct {
 
 type Org struct {
 	ID       string    `json:"id"`
-	Kind     string    `json:"kind"`
+	Kind     string    `json:"kind" vocab:"org_kind"`
 	ParentID *string   `json:"parent_id"`
 	Names    []OrgName `json:"names"`
 }
