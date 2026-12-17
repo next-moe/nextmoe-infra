@@ -53,6 +53,7 @@ had to be rebuilt by hand.
 | work-dedup-watch | Mon 04:20 | Sun 20:20 | 192h |
 | reconcile-watch | Mon 05:30 | Sun 21:30 | 192h |
 | ymgal-pending-watch | daily 09:30 | daily 01:30 | 48h |
+| eg-mirror-watch | daily 09:40 | daily 01:40 | 48h |
 | cover-shelf-watch | daily 17:00 | daily 09:00 | 48h |
 | retire-merged-comments | daily 23:30 | daily 15:30 | 48h |
 | pg-backup | daily 02:30 | daily 18:30 (prev. day) | 48h |

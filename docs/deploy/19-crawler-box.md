@@ -6,6 +6,17 @@
 
 ## 19.0 出口能力恰好互补,所以爬虫分两处
 
+> **2026-12-16 更新(forum #377)**:ErogameScape 换到了 Cloudflare 后面的 `erogamescape.org`,
+> 旧源站 `erogamescape.dyndns.org`(162.43.79.37)从哪台机都连不上了。现在 Cloudflare 给 prod 的
+> 德国 IP 段返回 JS 质询(`403`、`cf-mitigated: challenge`),给东京机返回 `200`,出口能力正好反过来。
+> 爬虫仍跑在 prod、仍直接写 prod 本地的 `erogamescape` 库,只有请求从东京机的 **`eg-relay`** 出去。
+> `eg-relay` 是 Dokploy raw compose,形状和 `dlsite-relay` 一样:`eg-relay.nextmoe.dev` 灰云指向
+> 43.230.161.212,traefik 只放行 194.238.79.49/32,nginx 只转发 `POST sql_for_erogamer_form.php`,
+> 并清掉 `X-Forwarded-*`。方向是 prod → 东京,仍符合本篇的规则。
+> 这次爬虫从 10-07 起每天失败、容器却一直 Up,中间断了十周没人发现。所以加了
+> `scripts/prod-cron/eg-mirror-watch`:`games.synced_at` 超过 72h 就发告警。
+> 下面的表和正文记录的是 2026-09-15 当时的测量。
+
 2026-09-15 两侧同一批 curl 实测:
 
 | 源 | nextmoe-crawler(43.230.161.212,东京) | kungal-neo(194.238.79.49,德国 prod) |
@@ -59,7 +70,7 @@ Dokploy 远程服务器,机上已有 `dokploy-traefik` 和 `dlsite-relay`。
 | dlsite | 东京 | kun-dlsite-api `docker-compose.prod.yml` | `sync,fetch,refresh` 每 24h |
 | getchu | 东京 | kun-getchu-api `docker-compose.prod.yml` | `discover,fetch` 每 24h |
 | hltb | 东京 | kun-howlongtobeat-api `docker-compose.prod.yml` | `sync` 每 24h |
-| erogamescape | **prod** | kun-erogamescape-api `docker-compose.prod.yml` | `refresh` 每 24h,直连 |
+| erogamescape | **prod** | kun-erogamescape-api `docker-compose.prod.yml` | `migrate,sync` 每 24h,经东京 `eg-relay`(2026-12-16 起) |
 
 东京三条链的启动分别延后 10m / 1h / 2h(`--start-after`),这样它们不会在同一分钟
 一起醒。prod 上那个是 10m,单纯为了别在部署窗口里开爬 —— `--start-after` 从容器启动
