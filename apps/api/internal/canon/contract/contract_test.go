@@ -79,6 +79,50 @@ func TestEveryPropertyIsWellFormed(t *testing.T) {
 	}
 }
 
+// A default is what a work carries when nothing was cited, so it must be a term
+// no page word entails: content_rating defaulted to all_ages, and every light
+// novel without a printed mark read as judged all-ages.
+func TestAVocabDefaultIsNeverAPageReading(t *testing.T) {
+	c, err := Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defaults := map[string]any{}
+	for _, tbl := range migrate.Tables {
+		for _, col := range tbl.Columns {
+			if col.Default != nil {
+				defaults[tbl.Name+"."+col.Name] = col.Default
+			}
+		}
+	}
+	checked := 0
+	for _, e := range c.Entities {
+		for _, p := range e.Properties {
+			d, ok := defaults[e.Name+"."+p.Key]
+			if !ok || p.Shape != registry.ShapeVocab {
+				continue
+			}
+			v, _ := registry.VocabularyByName(p.Vocab)
+			var term *registry.Term
+			for i := range v.Terms {
+				if v.Terms[i].Key == d {
+					term = &v.Terms[i]
+				}
+			}
+			switch {
+			case term == nil:
+				t.Errorf("%s.%s defaults to %v, not a %s term", e.Name, p.Key, d, p.Vocab)
+			case len(term.EntailedBy) > 0:
+				t.Errorf("%s.%s defaults to %v, a term pages print", e.Name, p.Key, d)
+			}
+			checked++
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no defaulted vocabulary property found; the lookup no longer matches the schema")
+	}
+}
+
 func TestRegistryListsHaveNoDuplicates(t *testing.T) {
 	seen := map[string]bool{}
 	for _, c := range registry.RefusalCodes {

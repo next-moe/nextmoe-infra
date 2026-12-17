@@ -142,6 +142,27 @@ func TestARoleWordStandsAlone(t *testing.T) {
 	}
 }
 
+func TestAnAgeRatingNeedsAPrintedMark(t *testing.T) {
+	rating := registry.Property{Shape: registry.ShapeVocab, Vocab: "content_rating"}
+	for _, c := range []struct {
+		line, term string
+		want       bool
+	}{
+		{"レーベル：MF文庫J", "all_ages", false},
+		{"対象年齢：全年齢対象", "all_ages", true},
+		{"分級：普遍級", "all_ages", true},
+		{"レーベル：MF文庫J", "unrated", true},
+		{"成人向け", "r18", true},
+		{"Ｒ－１８", "r18", true},
+		{"R-15", "r15", true},
+		{"R18", "all_ages", false},
+	} {
+		if got := Entails(rating, c.term, Excerpt{Lines: []string{c.line}}); got != c.want {
+			t.Errorf("%q as %s: %v", c.line, c.term, got)
+		}
+	}
+}
+
 func TestARefNeedsTheTargetsOwnName(t *testing.T) {
 	page := func(l string) Excerpt { return Excerpt{Lines: []string{l}} }
 	for _, c := range []struct {

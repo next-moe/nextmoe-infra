@@ -1,4 +1,4 @@
-h1:iuxDiAzToXaVHCRyt1hLwI7ILWFz3+sT54tqKa/9bXE=
+h1:Uh3T/CPDPY7c5wIdmCqyslCXufDiT7qEUE2iRC9P8c8=
 20261122103544_init.sql h1:cVdJHTXcH347J9XKtTHMCYQU4DxO+AcCLVxDtwYGyvs=
 20261122111210_governance.sql h1:iiD4hPW4RMCpOoXZP2PdRqRfDH2bAAyHWL0GdYWRn9I=
 20261122111658_xref.sql h1:pHTdKMpkHB430DAXSE/vEKLVhfg0qdiGEN3La1Smed8=
@@ -13,3 +13,4 @@ h1:iuxDiAzToXaVHCRyt1hLwI7ILWFz3+sT54tqKa/9bXE=
 20261214102416_subtitle_cover_synopsis.sql h1:7z51GiY8rCNA8tFVAj9YuJhGrErggELepKvbHpxiSg0=
 20261216054426_release_cover_image.sql h1:4nBnb9ZCk46ggCi5O0fpq0W+KtxkmCgrHz+jspZN4G0=
 20261216060015_hosted_image.sql h1:ShUE/s6JLjI/1GzPlPJmKtIdwZ6K5a6Fv2ipMGoKeGo=
+20261217043906_content_rating_unrated.sql h1:+nCz0jj+XLYKmp8unTOhptZbK44pu2NvLZFmBRtFnas=

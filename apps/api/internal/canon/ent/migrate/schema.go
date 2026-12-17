@@ -688,7 +688,7 @@ var (
 		{Name: "medium", Type: field.TypeString},
 		{Name: "olang", Type: field.TypeString, Nullable: true},
 		{Name: "status", Type: field.TypeString, Default: "unknown"},
-		{Name: "content_rating", Type: field.TypeString, Default: "all_ages"},
+		{Name: "content_rating", Type: field.TypeString, Default: "unrated"},
 		{Name: "synopsis", Type: field.TypeString, Nullable: true},
 		{Name: "display_safety", Type: field.TypeString, Default: "unjudged"},
 		{Name: "field_state", Type: field.TypeJSON},

@@ -25,7 +25,12 @@ var Vocabularies = []Vocabulary{
 		{Key: "hiatus", EntailedBy: []string{"休載", "刊行停止"}},
 		{Key: "unknown"},
 	}},
-	{Name: "content_rating", Terms: []Term{{Key: "all_ages"}, {Key: "r15", EntailedBy: []string{"R15", "R-15"}}, {Key: "r18", EntailedBy: []string{"18禁", "R18", "R-18", "成人向け"}}}},
+	{Name: "content_rating", Terms: []Term{
+		{Key: "unrated", Doc: "No age mark is printed. The default: leave the property out rather than cite it."},
+		{Key: "all_ages", EntailedBy: []string{"全年齢", "全年齡", "全年龄", "普遍級", "普遍级"}, Doc: "An all-ages mark is printed, or a person judged it; never the reading of a missing mark."},
+		{Key: "r15", EntailedBy: []string{"R15", "R-15"}},
+		{Key: "r18", EntailedBy: []string{"18禁", "R18", "R-18", "成人向け"}},
+	}},
 	{Name: "display_safety", Terms: []Term{{Key: "unjudged"}, {Key: "safe"}, {Key: "suggestive"}, {Key: "explicit"}}},
 	{Name: "title_kind", Terms: []Term{{Key: "official"}, {Key: "alternative"}, {Key: "romanized"}, {Key: "translated"}}},
 	{Name: "part_kind", Terms: []Term{
