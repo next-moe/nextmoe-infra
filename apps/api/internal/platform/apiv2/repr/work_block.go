@@ -115,7 +115,7 @@ type WorkLink struct {
 type Rating struct {
 	_            struct{}        `json:"-" additionalProperties:"true"`
 	Source       string          `json:"source" maxLength:"64" doc:"Open vocabulary sources. Must not be used as a discriminant."`
-	Score        float64         `json:"score" minimum:"0" doc:"Source-native aggregate score."`
+	Score        float64         `json:"score" minimum:"0" doc:"Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's."`
 	VoteCount    int             `json:"vote_count" minimum:"0" doc:"Votes backing score."`
 	Rank         *int            `json:"rank" minimum:"0" doc:"Source rank. null if unrecorded."`
 	Distribution *[]RatingBucket `json:"distribution,omitempty" doc:"Vote histogram on the source-native scale, ascending and sparse: a value with no votes has no bucket. Present on the work detail face and on works/{id}/ratings only, never on a list face. The bars do not share one denominator: bangumi, dlsite and howlongtobeat publish the histogram beside the aggregate, so their bars sum to vote_count; erogamescape bars come from an independently synced reviews mirror, so their sum is its own denominator and need not equal vote_count; vndb bars omit votes held on private lists, so they sum to at most vote_count."`

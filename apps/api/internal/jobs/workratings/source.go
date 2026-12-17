@@ -55,20 +55,63 @@ type bgmCandidate struct {
 	ScoreDetails []byte  `gorm:"column:score_details"`
 }
 
+// Bangumi and ErogameScape list a work's editions as separate entries; the
+// catalog keeps one exact and the rest related. Reading only the exact one put
+// WHITE ALBUM2 at its introductory chapter's EG 84 while the closing chapter,
+// 94 on more votes, sat on the same work unread (forum #377). A work reads the
+// most-voted of its own editions: its exact anchors plus the related refs that
+// no other live work holds and that are not bundles of several games.
+const editionPoolSQL = `r.entity_type = @entity AND r.source_id = @source
+	AND w.medium_id = @medium AND w.deleted_at IS NULL
+	AND (r.link_kind = @exact OR (r.link_kind = @related
+		AND r.matched_by NOT IN @shared
+		AND NOT EXISTS (SELECT 1 FROM catalog_external_ref o
+			JOIN catalog_work ow ON ow.id = o.entity_id AND ow.deleted_at IS NULL
+			WHERE o.entity_type = r.entity_type AND o.source_id = r.source_id
+				AND o.external_id = r.external_id AND o.entity_id <> r.entity_id)))
+	AND EXISTS (SELECT 1 FROM catalog_external_ref e
+		WHERE e.entity_type = r.entity_type AND e.entity_id = r.entity_id
+			AND e.source_id = r.source_id AND e.link_kind = @exact)`
+
+func editionPoolArgs(reg registry, source int16, shared []string) map[string]any {
+	return map[string]any{
+		"entity": model.EntityTypeWork, "source": source, "medium": reg.galgameMedium,
+		"exact": model.LinkKindExact, "related": model.LinkKindRelated, "shared": shared,
+	}
+}
+
+var (
+	bgmSharedRules = []string{"merge:absorb-bundle"}
+	egSharedRules  = []string{"rule:eg-xlink-multi", "rule:eg-xlink-twin", "rule:eg-pack"}
+)
+
 func loadBgmCandidates(ctx context.Context, db *gorm.DB, reg registry, limit, offset int) ([]bgmCandidate, error) {
-	var out []bgmCandidate
+	var rows []bgmCandidate
 	if err := db.WithContext(ctx).
-		Raw(`SELECT DISTINCT ON (w.id) w.id AS work_id, r.external_id::bigint AS subject_id,
+		Raw(`SELECT w.id AS work_id, r.external_id::bigint AS subject_id,
 				sub.score AS score, sub.rank AS rank, sub.score_details AS score_details
-			FROM catalog_work w
-			JOIN catalog_external_ref r ON r.entity_type = ? AND r.entity_id = w.id
-				AND r.source_id = ? AND r.link_kind = ?
+			FROM catalog_external_ref r
+			JOIN catalog_work w ON w.id = r.entity_id
 			JOIN src_bangumi.subject sub ON sub.id = r.external_id::bigint
-			WHERE w.medium_id = ? AND w.deleted_at IS NULL
-			ORDER BY w.id, r.external_id`,
-			model.EntityTypeWork, reg.bangumiSource, model.LinkKindExact, reg.galgameMedium).
-		Scan(&out).Error; err != nil {
+			WHERE `+editionPoolSQL+`
+			ORDER BY w.id, r.link_kind, r.external_id::bigint`,
+			editionPoolArgs(reg, reg.bangumiSource, bgmSharedRules)).
+		Scan(&rows).Error; err != nil {
 		return nil, err
+	}
+	var out []bgmCandidate
+	best := -1
+	for _, r := range rows {
+		votes := bucketsTotal(bgmBuckets(r.ScoreDetails))
+		if len(out) == 0 || out[len(out)-1].WorkID != r.WorkID {
+			out = append(out, r)
+			best = votes
+			continue
+		}
+		if votes > best {
+			out[len(out)-1] = r
+			best = votes
+		}
 	}
 	return window(out, limit, offset), nil
 }
@@ -88,10 +131,9 @@ func loadEgCandidates(ctx context.Context, db *gorm.DB, reg registry, limit, off
 		Raw(`SELECT w.id AS work_id, r.external_id AS external_id
 			FROM catalog_external_ref r
 			JOIN catalog_work w ON w.id = r.entity_id
-			WHERE r.entity_type = ? AND r.source_id = ? AND r.link_kind = ?
-				AND w.medium_id = ? AND w.deleted_at IS NULL
-			ORDER BY w.id, r.external_id`,
-			model.EntityTypeWork, reg.egSource, model.LinkKindExact, reg.galgameMedium).
+			WHERE `+editionPoolSQL+`
+			ORDER BY w.id, r.link_kind, r.external_id`,
+			editionPoolArgs(reg, reg.egSource, egSharedRules)).
 		Scan(&rows).Error; err != nil {
 		return nil, err
 	}

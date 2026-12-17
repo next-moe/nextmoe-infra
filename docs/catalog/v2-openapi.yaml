@@ -10574,7 +10574,7 @@ components:
             - integer
             - "null"
         score:
-          description: Source-native aggregate score.
+          description: Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's.
           format: double
           minimum: 0
           type: number
@@ -15575,7 +15575,7 @@ components:
 info:
   description: "NextMoe public API v2. Public since 2026-08-25: any application mints its own nmk_ key in the developer portal, no approval required. The /v2/catalog read surface also answers with no credential at all; such calls share one rate limit and daily quota per IPv4 address or IPv6 /64, well below a key's. The shape evolves additively; a breaking change to this document fails CI."
   title: NextMoe Public API v2
-  version: 2.94.0
+  version: 2.94.1
   x-stability: stable
 openapi: 3.1.0
 paths:

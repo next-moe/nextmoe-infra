@@ -3150,3 +3150,13 @@ The works collection could only AND its filters: `tag_id=` is all-of, `exclude_t
 - **`fields=`** is applied on this POST as on GET. The anonymous-access contract test names it as the one read that takes POST.
 
 Spec 2.94.0, additive: one operation. **No migration and no reindex**: every attribute the filter reads is already in `catalog_works`.
+
+## A work's rating reads its most-voted edition (spec 2.94.1, 2026-12-16)
+
+Forum #377: WHITE ALBUM2 (work 628) ranked 82nd by ErogameScape at 84, while ErogameScape itself has the closing chapter around 95. The catalog keeps one exact anchor per work for Bangumi and ErogameScape, which list editions as separate entries. For 628 that anchor is the earliest PC release, the introductory chapter (EG 12942: 84 on 2,044 votes). The closing chapter (13255: 94 on 2,634 votes) sat on the same work as a related ref, and `backfill-work-ratings` read exact anchors only.
+
+- **The rule.** A work's bangumi and erogamescape ratings now come from the most-voted of its own editions. Those are its exact anchors plus any related ref that is not a bundle of several games (`rule:eg-xlink-multi`, `rule:eg-xlink-twin`, `rule:eg-pack`, `merge:absorb-bundle`) and that no other live work holds. A work with no exact anchor still gets no rating from that source. Ties keep the earlier choice: for ErogameScape the higher median, for Bangumi the exact anchor.
+- **Why the most votes and not a pooled score.** A pooled number appears on no source's page, so a reader could not check it. The most-voted entry is the one the source's own rankings place, and every number served stays one the source publishes.
+- **Scope, measured on prod 2026-12-16 (read-only).** 306 works change their EG entry, 165 of them by 5 points or more. 124 works change their Bangumi subject, 78 of them by 0.5 or more. Examples: アトラク=ナクア read a 4-vote entry beside a 1,294-vote one, and 金色ラブリッチェ read a 5-vote subject beside a 3,411-vote one.
+
+Spec 2.94.1: the doc of `Rating.score` only, with no shape change. **No migration.** The next `backfill-work-ratings -apply` (bgm-refresh on Wednesdays, vndb-refresh on Sundays) rewrites the rows. The reindex after it refits the rating model and moves the rankings.
