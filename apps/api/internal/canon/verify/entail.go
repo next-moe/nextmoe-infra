@@ -24,7 +24,7 @@ type Excerpt struct {
 var (
 	dateRe     = regexp.MustCompile(`([0-9]{4})\s*[年/.\-]\s*([0-9]{1,2})(?:\s*[月/.\-]\s*([0-9]{1,2})\s*日?)?`)
 	priceMarks = []string{"円", "定価", "税込", "税抜", "本体", "価格", "¥", "￥", "元", "nt$", "售價", "定價", "价格"}
-	unitMarks  = []string{"ページ", "頁", "页", "p.", "pp"}
+	unitMarks  = []string{"ページ", "頁", "页", "p.", "pp", `"page":`}
 	volMarks   = []string{"巻", "卷", "集", "第", "vol"}
 	currencies = map[string][]string{
 		"JPY": {"円", "¥", "￥"},

@@ -111,6 +111,25 @@ func TestEntailment(t *testing.T) {
 	}
 }
 
+func TestAPageCountReadsTheBookRecordKeyNotTheEbookOne(t *testing.T) {
+	shogakukan := Excerpt{URL: "https://www.shogakukan.co.jp/books/09451725", Lines: []string{
+		`"kansu_hyouji": "２"`,
+		`"page": 328`,
+		`"sns_page_title": "%E3%80%8C"`,
+		`"page_original": 312`,
+	}}
+	pages := prop(registry.ShapeInteger, "")
+	if !Entails(pages, 328, shogakukan) {
+		t.Error(`"page": 328 is the printed book's page count`)
+	}
+	if Entails(pages, 312, shogakukan) {
+		t.Error(`"page_original" belongs to the e-book record and must not entail the page count`)
+	}
+	if Entails(pages, 2, shogakukan) {
+		t.Error("a volume number is not a page count")
+	}
+}
+
 func TestARoleWordStandsAlone(t *testing.T) {
 	role := registry.Property{Shape: registry.ShapeVocab, Vocab: "book_role"}
 	for _, c := range []struct {
