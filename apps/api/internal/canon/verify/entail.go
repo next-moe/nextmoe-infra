@@ -226,11 +226,14 @@ func numeralAlone(text, v string) bool {
 	}
 }
 
-// romanAlone finds a Roman numeral with no Latin letter against either end: a
-// label 「Ⅿ」 folds to 「m」, which nearly every page prints somewhere. A kana
-// or kanji neighbour is fine, as in 「オンラインXI」.
+// romanAlone finds a Roman numeral with no ASCII word character against either
+// end: a label 「Ⅿ」 folds to 「m」, which nearly every page prints somewhere,
+// and an image address 「…9784824005281_M.jpg」 still passed it while only
+// letters counted. A kana or kanji neighbour is fine, as in 「オンラインXI」.
 func romanAlone(text, v string) bool {
-	latin := func(r rune) bool { return r < utf8.RuneSelf && unicode.IsLetter(r) }
+	latin := func(r rune) bool {
+		return r < utf8.RuneSelf && (unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_')
+	}
 	for from := 0; ; {
 		i := strings.Index(text[from:], v)
 		if i < 0 {
