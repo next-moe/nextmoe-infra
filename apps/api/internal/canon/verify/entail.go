@@ -47,6 +47,9 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 		if numeralRe.MatchString(v) {
 			return numeralAlone(text, v)
 		}
+		if romanRe.MatchString(v) {
+			return romanAlone(text, v)
+		}
 		if strings.Contains(squash(text), v) {
 			return true
 		}
@@ -199,7 +202,10 @@ func spansVolumeMark(line, v string) bool {
 	return false
 }
 
-var numeralRe = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?$`)
+var (
+	numeralRe = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?$`)
+	romanRe   = regexp.MustCompile(`^[ivxlcdm]+$`)
+)
 
 // numeralAlone finds a bare number that is not a piece of a longer one: a
 // label 「6」 is not printed in 「ファミ通Xbox 360の攻略本」.
@@ -214,6 +220,26 @@ func numeralAlone(text, v string) bool {
 		before := digitAt(start-1) || start >= 2 && text[start-1] == '.' && digitAt(start-2)
 		after := digitAt(end) || end+1 < len(text) && text[end] == '.' && digitAt(end+1)
 		if !before && !after {
+			return true
+		}
+		from = start + 1
+	}
+}
+
+// romanAlone finds a Roman numeral with no Latin letter against either end: a
+// label 「Ⅿ」 folds to 「m」, which nearly every page prints somewhere. A kana
+// or kanji neighbour is fine, as in 「オンラインXI」.
+func romanAlone(text, v string) bool {
+	latin := func(r rune) bool { return r < utf8.RuneSelf && unicode.IsLetter(r) }
+	for from := 0; ; {
+		i := strings.Index(text[from:], v)
+		if i < 0 {
+			return false
+		}
+		start, end := from+i, from+i+len(v)
+		before, _ := utf8.DecodeLastRuneInString(text[:start])
+		after, _ := utf8.DecodeRuneInString(text[end:])
+		if !latin(before) && !latin(after) {
 			return true
 		}
 		from = start + 1

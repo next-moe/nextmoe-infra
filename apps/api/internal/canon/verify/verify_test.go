@@ -221,6 +221,10 @@ func TestANumberedLabelIsAWholeNumber(t *testing.T) {
 		{"第１６巻", "16", true},
 		{"クズレス ６ 18禁ゲーの世界", "6", true},
 		{"クズレス ６ 18禁ゲーの世界", "18", true},
+		{"現実主義勇者の王国再建記ⅩⅨ Amazonで購入", "Ⅿ", false},
+		{"現実主義勇者の王国再建記ⅩⅨ", "ⅩⅨ", true},
+		{"現実主義勇者の王国再建記ⅩⅨ", "XI", false},
+		{"ガンゲイル・オンラインXI ―フィフス・スクワッド・ジャム〈上〉―", "XI", true},
 	} {
 		if got := Entails(label, c.v, Excerpt{Lines: []string{c.line}}); got != c.want {
 			t.Errorf("label %q on %q = %v, want %v", c.v, c.line, got, c.want)
