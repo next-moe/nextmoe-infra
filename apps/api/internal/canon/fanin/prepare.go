@@ -159,7 +159,9 @@ func (f *Fanin) volumeWord(ctx context.Context, r *run, ch commit.Change) (strin
 	}
 	var id int64
 	if json.Unmarshal(work, &id) == nil && id != 0 {
-		existing, err := f.Client.WorkPart.Query().Where(workpart.WorkID(id)).Select(workpart.FieldLabel).Strings(ctx)
+		// A part that prints no mark has a NULL label, and Strings refuses to scan
+		// one: "converting NULL to string is unsupported" stopped a whole fan-in.
+		existing, err := f.Client.WorkPart.Query().Where(workpart.WorkID(id), workpart.LabelNotNil()).Select(workpart.FieldLabel).Strings(ctx)
 		if err != nil {
 			return "", err
 		}

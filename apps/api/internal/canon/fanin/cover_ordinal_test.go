@@ -148,6 +148,43 @@ func TestAnOrdinalMayRestOnItsLabel(t *testing.T) {
 	}
 }
 
+func TestAPartWithoutALabelDoesNotStopTheNextOnesOrdinal(t *testing.T) {
+	client, _ := canontest.Client(t)
+	canontest.Mode(t, client, "ln-pilot", registry.ModeAuto)
+	ctx := context.Background()
+	title := canontest.Title("の階段")
+	w, err := client.Work.Create().SetMedium("novel").Save(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.WorkTitle.Create().SetWorkID(w.ID).SetText(title).SetLang("ja").SetKind("official").Save(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.WorkPart.Create().SetWorkID(w.ID).SetKind("volume").Save(ctx); err != nil {
+		t.Fatal(err)
+	}
+	pool := canontest.NewPool()
+	pool.NotFound = ErrNotFound
+	page := pool.AddSnapshot("https://www.kadokawa.co.jp/product/322508000518/", title, title+" 2")
+	cite := func(v any) contract.Candidate {
+		return contract.Candidate{Value: canontest.Val(v), Tier: "official", Evidence: []contract.Evidence{{SnapshotID: page.Hash, LineFrom: 2, LineTo: 2}}}
+	}
+	pool.Changeset(fresh("n"), canontest.New("p", "work_part", props{"work_id": {Value: canontest.Val(w.ID)}, "kind": cite("volume"), "label": cite("2"),
+		"ordinal": {Value: canontest.Val(2), Tier: "official"}}))
+	f := New(fresh("nolabel"), pool, client)
+	if _, err := f.RunOnce(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	got := pool.Take()
+	if len(got) != 1 || got[0].Result != "written" {
+		t.Fatalf("answers %+v", got)
+	}
+	p, err := client.WorkPart.Query().Where(workpart.ID(got[0].IDs["p"])).Only(ctx)
+	if err != nil || p.Ordinal == nil || *p.Ordinal != 2 {
+		t.Errorf("part %+v %v, want ordinal 2", p, err)
+	}
+}
+
 func TestASeriesOwnVolumeWordNumbersItsParts(t *testing.T) {
 	client, _ := canontest.Client(t)
 	canontest.Mode(t, client, "ln-pilot", registry.ModeAuto)
