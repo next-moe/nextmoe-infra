@@ -10,9 +10,10 @@ import (
 )
 
 var (
-	labelVolumeRe = regexp.MustCompile(`(?i)^(?:第|vol(?:ume)?\.?|ep(?:isode)?\.?|level\.?|lv\.?|act\.?|book\.?|part\.?|stage\.?|#)?\s*`)
-	labelNumberRe = regexp.MustCompile(`^0*([0-9]+(?:\.[0-9]+)?)`)
-	labelRomanRe  = regexp.MustCompile(`^(?:[IVXLC]+|[ivxlc]+)`)
+	labelVolumeRe  = regexp.MustCompile(`(?i)^(?:第|vol(?:ume)?\.?|ep(?:isode)?\.?|level\.?|lv\.?|act\.?|book\.?|part\.?|stage\.?|#)?\s*`)
+	labelNumberRe  = regexp.MustCompile(`^0*([0-9]+(?:\.[0-9]+)?)`)
+	labelRomanRe   = regexp.MustCompile(`^(?:[IVXLC]+|[ivxlc]+)`)
+	subtitleMarkRe = regexp.MustCompile(`(?:[〈《(\[【<]\s*[上中下前後]編?\s*[〉》)\]】>]|(?:^|\s)(?:[上中下]巻|[前後]編))\s*$`)
 )
 
 const labelTail = "上中下前後巻〈〉《》()[]【】「」『』<> \t"
@@ -23,9 +24,12 @@ const labelTail = "上中下前後巻〈〉《》()[]【】「」『』<> \t"
 // The number must be the label's own: 「３年生編１」 and 「Ex5」 number a run
 // inside the series (D32), and 「1 (旧校舎のディアボロス)」 carries a subtitle.
 //
+// subtitle is the part's own: 「Flag 4. でも、…〈下〉」 prints its 〈下〉 after the
+// subtitle, so the label is 「Flag 4」 and the step rests on the subtitle's end.
+//
 // words are the series' own volume words (SeriesVolumeWord), such as 「life.」
 // in 「life.3」.
-func OrdinalFitsLabel(ordinal float64, label string, words ...string) bool {
+func OrdinalFitsLabel(ordinal float64, label, subtitle string, words ...string) bool {
 	l := strings.TrimSpace(norm.NFKC.String(label))
 	l = l[len(labelVolumeRe.FindString(l)):]
 	for _, w := range words {
@@ -56,30 +60,44 @@ func OrdinalFitsLabel(ordinal float64, label string, words ...string) bool {
 	}
 	tenths := (ordinal - n) * 10
 	step := math.Round(tenths)
-	return n == math.Trunc(n) && strings.ContainsAny(rest, "上中下前後") &&
-		step >= 1 && step <= 9 && math.Abs(tenths-step) < 1e-6
+	marked := strings.ContainsAny(rest, "上中下前後") || subtitleMarkRe.MatchString(norm.NFKC.String(subtitle))
+	return n == math.Trunc(n) && marked && step >= 1 && step <= 9 && math.Abs(tenths-step) < 1e-6
 }
 
-// SeriesVolumeWord is the text every numbered label of a work prints before its
-// number (「life.」, 「Flag」, 「その」), when there are at least two and they all
-// agree. A run with its own numbering beside the main one (「短編集04」 next to
-// 「5」) disagrees, so it never lends its name as a volume word (D32).
+// SeriesVolumeWord is the text a work's main run prints before its number
+// (「life.」, 「Flag」, 「その」). A run with its own numbering beside the main one
+// (「短編集04」 next to 「5」, 「Side 2」 next to 「Flag 13」) is a sub-series and
+// never lends its name (D32): a plain number anywhere makes the plain numbers
+// the main run, and otherwise the word on the most labels, at least two and
+// strictly more than any other, is the main run's (R4.4).
 func SeriesVolumeWord(labels []string) string {
-	word, n := "", 0
+	count := map[string]int{}
+	spelled := map[string]string{}
 	for _, label := range labels {
 		w, ok := labelWord(label)
 		if !ok {
 			continue
 		}
-		if n > 0 && !strings.EqualFold(w, word) {
+		if w == "" {
 			return ""
 		}
-		word, n = w, n+1
+		k := strings.ToLower(w)
+		count[k]++
+		spelled[k] = w
 	}
-	if n < 2 {
+	best, n, tied := "", 0, false
+	for k, c := range count {
+		switch {
+		case c > n:
+			best, n, tied = k, c, false
+		case c == n:
+			tied = true
+		}
+	}
+	if n < 2 || tied {
 		return ""
 	}
-	return word
+	return spelled[best]
 }
 
 func labelWord(label string) (string, bool) {

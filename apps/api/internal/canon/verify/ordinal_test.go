@@ -37,7 +37,7 @@ func TestOrdinalFitsLabel(t *testing.T) {
 		{3.1, "3(下)", true},
 	}
 	for _, c := range cases {
-		if got := OrdinalFitsLabel(c.ordinal, c.label); got != c.want {
+		if got := OrdinalFitsLabel(c.ordinal, c.label, ""); got != c.want {
 			t.Errorf("OrdinalFitsLabel(%v, %q) = %v, want %v", c.ordinal, c.label, got, c.want)
 		}
 	}
@@ -56,13 +56,16 @@ func TestSeriesVolumeWord(t *testing.T) {
 		{[]string{"life.1"}, ""},
 		{[]string{"1", "2"}, ""},
 		{[]string{"life.1 (副題)", "life.2"}, ""},
+		{[]string{"Flag 1", "Flag 2", "Flag 3", "Side 1", "Side 2"}, "Flag"},
+		{[]string{"Flag 1", "Flag 2", "Side 1", "Side 2"}, ""},
+		{[]string{"短編集01", "短編集02", "短編集03", "4"}, ""},
 	}
 	for _, c := range cases {
 		if got := SeriesVolumeWord(c.labels); got != c.want {
 			t.Errorf("SeriesVolumeWord(%q) = %q, want %q", c.labels, got, c.want)
 		}
 	}
-	if !OrdinalFitsLabel(12, "life.12", "life.") || OrdinalFitsLabel(12, "life.12") || OrdinalFitsLabel(4, "短編集04", "life.") {
+	if !OrdinalFitsLabel(12, "life.12", "", "life.") || OrdinalFitsLabel(12, "life.12", "") || OrdinalFitsLabel(4, "短編集04", "", "life.") {
 		t.Error("a series volume word")
 	}
 }
@@ -88,6 +91,28 @@ func TestCarries(t *testing.T) {
 		}
 		if got := Carries(c.lines, c.page, addr); got != c.want {
 			t.Errorf("%s: Carries = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestAStepMayRestOnTheSubtitlesMark(t *testing.T) {
+	cases := []struct {
+		ordinal  float64
+		label    string
+		subtitle string
+		want     bool
+	}{
+		{4.1, "Flag 4", "でも、恋人なんだからアタシのこと好きだよね？〈下〉", true},
+		{4, "Flag 4", "でも、恋人なんだからアタシのこと好きだよね？〈上〉", true},
+		{4.1, "Flag 4", "でも、恋人なんだからアタシのこと好きだよね？", false},
+		{2.1, "Ep.2", "ラン・スルー・ザ・バトルフロント（下）", true},
+		{12.2, "12", "＜中＞", true},
+		{3.1, "3", "決戦の頂上", false},
+		{3.1, "3", "旅の終わり 下巻", true},
+	}
+	for _, c := range cases {
+		if got := OrdinalFitsLabel(c.ordinal, c.label, c.subtitle, "Flag"); got != c.want {
+			t.Errorf("OrdinalFitsLabel(%v, %q, %q) = %v, want %v", c.ordinal, c.label, c.subtitle, got, c.want)
 		}
 	}
 }

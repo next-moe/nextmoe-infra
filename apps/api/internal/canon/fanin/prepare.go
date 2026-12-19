@@ -141,7 +141,7 @@ func (f *Fanin) ordinal(ctx context.Context, r *run, ch commit.Change, c contrac
 	if err != nil {
 		return v, ck, rf, err
 	}
-	if !verify.OrdinalFitsLabel(n, str(label), word) {
+	if !verify.OrdinalFitsLabel(n, str(label), str(ch.Values["subtitle"]), word) {
 		return v, ck, rf, nil
 	}
 	return commit.Value{Raw: c.Value, Tier: label.Tier, Source: label.Source, Evidence: label.Evidence}, checked{}, nil, nil

@@ -45,7 +45,7 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 	case registry.ShapeText, registry.ShapeTitle, registry.ShapePersonName:
 		v := squash(fold(fmt.Sprint(value)))
 		if numeralRe.MatchString(v) {
-			return numeralAlone(squash(text), v)
+			return numeralAlone(text, v)
 		}
 		if strings.Contains(squash(text), v) {
 			return true

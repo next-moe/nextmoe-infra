@@ -219,6 +219,8 @@ func TestANumberedLabelIsAWholeNumber(t *testing.T) {
 		{"ゼロの使い魔 8.5 タバサの冒険", "5", false},
 		{"ゼロの使い魔 8.5 タバサの冒険", "8", false},
 		{"第１６巻", "16", true},
+		{"クズレス ６ 18禁ゲーの世界", "6", true},
+		{"クズレス ６ 18禁ゲーの世界", "18", true},
 	} {
 		if got := Entails(label, c.v, Excerpt{Lines: []string{c.line}}); got != c.want {
 			t.Errorf("label %q on %q = %v, want %v", c.v, c.line, got, c.want)
@@ -246,5 +248,11 @@ func TestASeriesTitleMaySpanTheVolumeMark(t *testing.T) {
 	if Entails(prop(registry.ShapeText, ""), "TRPGプレイヤーが異世界で最強ビルドを目指す ～ヘンダーソン氏の福音を～",
 		Excerpt{Lines: []string{"TRPGプレイヤーが異世界で最強ビルドを目指す 5 ～ヘンダーソン氏の福音を～"}}) {
 		t.Error("only a title spans a volume mark")
+	}
+}
+
+func TestAChineseCharacterDesignCredit(t *testing.T) {
+	if !Entails(prop(registry.ShapeVocab, "book_role"), "character_design", Excerpt{Lines: []string{"角色原案：ニリツ"}}) {
+		t.Error("角色原案 is a character design credit")
 	}
 }

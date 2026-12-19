@@ -1,5 +1,5 @@
 {
-  "version": "0.6.3",
+  "version": "0.6.4",
   "entities": [
     {
       "name": "book_release",
@@ -1243,7 +1243,8 @@
           "key": "character_design",
           "entailed_by": [
             "キャラクター原案",
-            "キャラクターデザイン"
+            "キャラクターデザイン",
+            "角色原案"
           ]
         },
         {
@@ -2041,7 +2042,7 @@
         },
         "contract_version": {
           "enum": [
-            "0.6.3"
+            "0.6.4"
           ],
           "type": "string"
         },
