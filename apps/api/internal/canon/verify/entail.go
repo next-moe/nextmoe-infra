@@ -202,6 +202,10 @@ func spansVolumeMark(line, v string) bool {
 	return false
 }
 
+func SpansVolumeMark(line, title string) bool {
+	return spansVolumeMark(line, squash(fold(title)))
+}
+
 var (
 	numeralRe = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?$`)
 	romanRe   = regexp.MustCompile(`^[ivxlcdm]+$`)

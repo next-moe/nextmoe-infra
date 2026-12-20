@@ -89,7 +89,7 @@ func titled(titles []string, ex verify.Excerpt) bool {
 	for _, l := range ex.Lines {
 		r := romanVolumes(l)
 		for _, form := range []string{l, withoutRuby(l), r, withoutRuby(r)} {
-			if lineTitled(form, want) {
+			if lineTitled(form, want) || spansTitle(form, titles) {
 				return true
 			}
 		}
@@ -116,6 +116,14 @@ func romanVolumes(line string) string {
 		}
 	}
 	return b.String()
+}
+
+// spansTitle reads the line itself, not its key: the key drops the space that
+// parts 「クズレス・オブリージュ７ 18禁ゲー世界の…」's volume from a subtitle
+// starting with digits, 「…ジュ718禁…」 cuts back to no title, and volume 7
+// was refused its work.
+func spansTitle(line string, titles []string) bool {
+	return slices.ContainsFunc(titles, func(t string) bool { return verify.SpansVolumeMark(line, t) })
 }
 
 func lineTitled(l string, want []string) bool {

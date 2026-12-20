@@ -128,6 +128,12 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 			want:   true,
 		},
 		{
+			name:   "volume number before a subtitle that starts with a number",
+			titles: []string{"クズレス・オブリージュ 18禁ゲー世界のクズ悪役に転生してしまった俺は、原作知識の力でどうしてもモブ人生をつかみ取りたい"},
+			lines:  []string{"「クズレス・オブリージュ７ 18禁ゲー世界のクズ悪役に転生してしまった俺は、原作知識の力でどうしてもモブ人生をつかみ取りたい」アバタロー [角川スニーカー文庫] - KADOKAWA"},
+			want:   true,
+		},
+		{
 			name:   "rejects unrelated book",
 			titles: []string{"魔法科高校の劣等生"},
 			lines:  []string{"ソードアート・オンライン28 ユナイタル・リングVII"},
