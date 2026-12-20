@@ -1,5 +1,5 @@
 {
-  "version": "0.6.4",
+  "version": "0.6.5",
   "entities": [
     {
       "name": "book_release",
@@ -1386,6 +1386,10 @@
     {
       "code": "HOST_EXCLUDED",
       "doc": "the evidence comes from an excluded host"
+    },
+    {
+      "code": "COVER_SHARED",
+      "doc": "a release of another volume already has this image as its cover"
     }
   ],
   "sources": [
@@ -1900,7 +1904,8 @@
             "IDENTITY_UNSURE",
             "AWAITING_REVIEW",
             "REJECTED_IN_REVIEW",
-            "HOST_EXCLUDED"
+            "HOST_EXCLUDED",
+            "COVER_SHARED"
           ],
           "type": "string"
         },
@@ -2042,7 +2047,7 @@
         },
         "contract_version": {
           "enum": [
-            "0.6.4"
+            "0.6.5"
           ],
           "type": "string"
         },

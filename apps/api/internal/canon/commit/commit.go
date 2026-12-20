@@ -175,6 +175,9 @@ func (s *Service) run(ctx context.Context, cs Changeset, keep bool) (Result, err
 			return Result{}, err
 		}
 	}
+	if err := a.sharedCover(ctx); err != nil {
+		return Result{}, err
+	}
 	if !keep {
 		return Result{}, nil
 	}

@@ -21,6 +21,7 @@ type applier struct {
 	batch   string
 	ids     map[string]int64
 	created map[string]Change
+	covers  []cover
 }
 
 func (a *applier) apply(ctx context.Context, i int, ch Change) error {
@@ -137,6 +138,9 @@ func (a *applier) apply(ctx context.Context, i int, ch Change) error {
 	}
 	if err := a.authority(ctx, ch, id); err != nil {
 		return err
+	}
+	if c, ok := changes["cover_image"].(map[string]any); ok && ch.Entity == "release" {
+		a.covers = append(a.covers, cover{change: i, release: id, image: fmt.Sprint(c["value"])})
 	}
 	root, rootID := rootOf(ch.Entity, id, saved)
 	return a.tx.Revision.Create().SetEntity(ch.Entity).SetEntityID(id).SetAction(action).

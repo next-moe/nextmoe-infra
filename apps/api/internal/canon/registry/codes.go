@@ -27,4 +27,5 @@ var RefusalCodes = []Code{
 	{"AWAITING_REVIEW", "the program is in review mode; the row is in the review queue"},
 	{"REJECTED_IN_REVIEW", "a reviewer rejected the todo this row opened"},
 	{"HOST_EXCLUDED", "the evidence comes from an excluded host"},
+	{"COVER_SHARED", "a release of another volume already has this image as its cover"},
 }

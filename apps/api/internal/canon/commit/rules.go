@@ -124,7 +124,11 @@ func redirected(ctx context.Context, tx *ent.Tx, entity string, id int64) (int64
 }
 
 func holder(ctx context.Context, tx *ent.Tx, entity, column string, val any, self int64) (int64, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM canon.`+entity+` WHERE `+column+` = $1 AND id <> $2 LIMIT 1`, val, self)
+	return holderOf(ctx, tx, `SELECT id FROM canon.`+entity+` WHERE `+column+` = $1 AND id <> $2 LIMIT 1`, val, self)
+}
+
+func holderOf(ctx context.Context, tx *ent.Tx, query string, args ...any) (int64, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -212,4 +216,37 @@ func entityID(v ent.Value) int64 {
 		return f.Int()
 	}
 	return 0
+}
+
+type cover struct {
+	change  int
+	release int64
+	image   string
+}
+
+// sharedCover refuses an agent's cover that a release of another volume
+// already has. A page line carries a placeholder or a lineup page's first
+// image as readily as the book's own cover: 35 books were given one of 10 such
+// images, noimage.png and syoei.gif among them, and each passed image(). It
+// runs after the last change, when a new release's contents exist.
+func (a *applier) sharedCover(ctx context.Context) error {
+	if a.cs.Actor.Kind != ActorAgent {
+		return nil
+	}
+	for _, c := range a.covers {
+		other, err := holderOf(ctx, a.tx, `SELECT o.id FROM canon.release o
+			WHERE o.cover_image = $1 AND o.id <> $2
+			AND NOT EXISTS (SELECT 1 FROM canon.release_content m JOIN canon.release_content t
+				ON t.work_id = m.work_id AND t.part_id IS NOT DISTINCT FROM m.part_id
+				WHERE m.release_id = $2 AND t.release_id = o.id)
+			ORDER BY o.id LIMIT 1`, c.image, c.release)
+		if err != nil {
+			return err
+		}
+		if other != 0 {
+			return Refused{{Change: c.change, Property: "cover_image", Code: "COVER_SHARED",
+				Detail: fmt.Sprintf("release %d, another volume, already has image %s as its cover", other, c.image)}}
+		}
+	}
+	return nil
 }
