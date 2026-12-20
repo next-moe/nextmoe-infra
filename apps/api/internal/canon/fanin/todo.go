@@ -143,3 +143,15 @@ func convert(from, to any) error {
 	}
 	return json.Unmarshal(b, to)
 }
+
+// withdraw closes the open todos of a lead ingest no longer builds. A todo was
+// superseded only by its own lead's newer changeset, so ten leads folded into
+// series leads kept their todos open beside the todos that took their books,
+// and approving one of those first refuses the whole series as UNIQUE_CONFLICT.
+func (f *Fanin) withdraw(ctx context.Context, lr *contract.LeadResult) error {
+	if lr == nil || lr.Outcome != "withdrawn" {
+		return nil
+	}
+	return f.Client.Todo.Update().Where(enttodo.GroupKey("lead:"+f.Name+":"+lr.LeadID), enttodo.State("open")).
+		SetState("superseded").SetAnswered(true).Exec(ctx)
+}

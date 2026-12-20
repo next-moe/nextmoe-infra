@@ -116,6 +116,9 @@ func (f *Fanin) process(ctx context.Context, r *run, e contract.OutboxEntry, mod
 		return refused(refuse("CONTRACT_VERSION_UNSUPPORTED", "fanin accepts %s, not %q", contract.Version, row.ContractVersion))
 	}
 	if row.Kind == "lead_result" {
+		if err := f.withdraw(ctx, row.LeadResult); err != nil {
+			return contract.InboxRow{}, err
+		}
 		return contract.InboxRow{OutboxID: e.ID, Result: "written"}, nil
 	}
 	prog, ok := registry.ProgramByKey(row.Program)

@@ -49,7 +49,7 @@ type Changeset struct {
 
 type LeadResult struct {
 	LeadID  string `json:"lead_id"`
-	Outcome string `json:"outcome" enum:"verified,not_eligible,unsure,blocked"`
+	Outcome string `json:"outcome" enum:"verified,not_eligible,unsure,blocked,withdrawn"`
 	Reason  string `json:"reason,omitempty"`
 }
 

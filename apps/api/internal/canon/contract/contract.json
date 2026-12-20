@@ -1,5 +1,5 @@
 {
-  "version": "0.6.5",
+  "version": "0.6.6",
   "entities": [
     {
       "name": "book_release",
@@ -1951,7 +1951,8 @@
             "verified",
             "not_eligible",
             "unsure",
-            "blocked"
+            "blocked",
+            "withdrawn"
           ],
           "type": "string"
         },
@@ -2045,7 +2046,7 @@
         },
         "contract_version": {
           "enum": [
-            "0.6.5"
+            "0.6.6"
           ],
           "type": "string"
         },
