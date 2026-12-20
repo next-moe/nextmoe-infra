@@ -81,6 +81,12 @@ func Fact(shape Shape, doc string, clauses ...string) Property {
 	return Property{Shape: shape, Tiers: FactTiers, Agent: true, Clauses: clauses, Doc: doc}
 }
 
+func OfficialFact(shape Shape, doc string, clauses ...string) Property {
+	p := Fact(shape, doc, clauses...)
+	p.Tiers = []Tier{TierOfficial}
+	return p
+}
+
 func VocabFact(vocab, doc string, clauses ...string) Property {
 	p := Fact(ShapeVocab, doc, clauses...)
 	p.Vocab = vocab

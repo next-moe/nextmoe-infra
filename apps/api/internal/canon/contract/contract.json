@@ -550,9 +550,7 @@
           "optional": true,
           "shape": "url",
           "tiers": [
-            "official",
-            "registry",
-            "retailer"
+            "official"
           ],
           "agent": true,
           "clauses": [

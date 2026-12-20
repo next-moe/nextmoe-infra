@@ -24,7 +24,7 @@ func (Release) Fields() []ent.Field {
 		with(field.String("format"), r.VocabFact("format", "Physical or digital form.", "R4.2")),
 		with(partialDate("released"), r.Fact(r.ShapePartialDate, "Release date; precision as stated, never completed.", "R8.1")),
 		with(field.String("release_status").Default("released"), r.VocabFact("release_status", "Announced, released or cancelled.", "R8.1")),
-		with(field.String("official_url").Optional(), r.Fact(r.ShapeURL, "The publisher's own page for this edition.", "R2.2")),
+		with(field.String("official_url").Optional(), r.OfficialFact(r.ShapeURL, "The publisher's own page for this edition.", "R2.2")),
 		with(field.String("cover_url").Optional(), r.Fact(r.ShapeURL, "Where the cover image was found. Provenance only: canon never serves it, so a client never loads an image from the publisher.", "R2.2")),
 		with(field.String("cover_image").Optional(), r.Fact(r.ShapeImage, "The cover: sha256 of the image bytes the pool archived (an asset snapshot), cited with a page line that carries the address the image was fetched from. canon re-hosts it before serving; subject to notice-and-takedown.", "R8.2")),
 	}, stamps()...)
