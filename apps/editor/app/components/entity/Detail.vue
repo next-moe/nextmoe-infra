@@ -60,10 +60,10 @@ const publicFacts = computed(() =>
 
 workspace.load()
 
-const preferences = useEditorPreferences()
+const entity = useEntityName(props.family, summary)
 
 useHead(() => ({
-  title: `${preferences.nameOf(summary.value) || summary.value?.title || `${meta.label} #${entityId.value}`} · 未萌编辑台`
+  title: `${entity.name.value || `${meta.label} #${entityId.value}`} · 未萌编辑台`
 }))
 </script>
 

@@ -34,6 +34,8 @@ type plannedAction struct {
 	Action     string
 	GetchuID   string
 	GetchuIDs  []string
+	Title      string
+	Media      string
 	WorkID     int64
 	ReleaseID  int64
 	MatchedBy  string
@@ -206,7 +208,7 @@ func attachOn(it item, workID int64, rule string, snap snapshot) plannedAction {
 	}
 	y, m, d := releaseParts(it.ReleaseDate, snap.now)
 	return plannedAction{
-		Action: actionAttach, GetchuID: it.GetchuID, WorkID: workID,
+		Action: actionAttach, GetchuID: it.GetchuID, Title: it.Title, Media: it.Media, WorkID: workID,
 		MatchedBy: rule, Hits: []int64{workID},
 		ReleasedY: y, ReleasedM: m, ReleasedD: d,
 	}

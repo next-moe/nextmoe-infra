@@ -233,7 +233,7 @@ func writeAttachChunk(tx *gorm.DB, ids registryIDs, chunk []plannedAction) (int,
 	releases := make([]model.CatalogRelease, len(chunk))
 	for i, p := range chunk {
 		releases[i] = model.CatalogRelease{
-			WorkID: p.WorkID, Kind: model.ReleaseKindPhysical,
+			WorkID: p.WorkID, Kind: releaseKind(p.Media), Title: strCopy(p.Title),
 			ReleasedY: p.ReleasedY, ReleasedM: p.ReleasedM, ReleasedD: p.ReleasedD,
 			Extra: emptyJSON(), FieldProvenance: emptyJSON(),
 		}
