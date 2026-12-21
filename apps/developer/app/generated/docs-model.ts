@@ -405961,7 +405961,7 @@ export const docsModel: DocsModel = {
                             {
                               "name": "has_direct_download",
                               "required": true,
-                              "doc": "A published resource downloads without a netdisk — a hosted file, a merged download or a direct link.",
+                              "doc": "A published resource has letmoe's own file — a hosted file or a merged download.",
                               "type": "boolean"
                             },
                             {
@@ -406677,7 +406677,7 @@ export const docsModel: DocsModel = {
                             {
                               "name": "providers",
                               "required": true,
-                              "doc": "Where the mirrors live. A hosted file is `direct`.",
+                              "doc": "Where the mirrors live. A hosted file or a merged download is `direct`; a link never is.",
                               "type": "array",
                               "itemsOf": {
                                 "enum": [
@@ -406710,7 +406710,7 @@ export const docsModel: DocsModel = {
                             {
                               "name": "direct_download",
                               "required": true,
-                              "doc": "One of the mirrors or a merged download downloads without a netdisk.",
+                              "doc": "One of the mirrors is letmoe's own file, or a merged download is offered.",
                               "type": "boolean"
                             },
                             {
@@ -407533,7 +407533,7 @@ export const docsModel: DocsModel = {
                       {
                         "name": "providers",
                         "required": true,
-                        "doc": "Where the mirrors live. A hosted file is `direct`.",
+                        "doc": "Where the mirrors live. A hosted file or a merged download is `direct`; a link never is.",
                         "type": "array",
                         "itemsOf": {
                           "enum": [
@@ -407566,7 +407566,7 @@ export const docsModel: DocsModel = {
                       {
                         "name": "direct_download",
                         "required": true,
-                        "doc": "One of the mirrors or a merged download downloads without a netdisk.",
+                        "doc": "One of the mirrors is letmoe's own file, or a merged download is offered.",
                         "type": "boolean"
                       },
                       {
@@ -408189,7 +408189,7 @@ export const docsModel: DocsModel = {
                             {
                               "name": "provider",
                               "required": true,
-                              "doc": "Empty on a `hosted` mirror.",
+                              "doc": "Empty on a `hosted` mirror. An `external_link` is never `direct`.",
                               "type": "object"
                             },
                             {
