@@ -10,7 +10,6 @@ import (
 	"api/internal/platform/editing"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 var (
@@ -164,15 +163,6 @@ func applyLinksFor(ctx context.Context, tx *gorm.DB, entityType int16, entityID 
 	if err := rejectUpstreamLinkCollisions(ctx, tx, entityType, entityID, urls, sources); err != nil {
 		return err
 	}
-	if err := tx.WithContext(ctx).
-		Where("entity_type = ? AND entity_id = ? AND matched_by = ?",
-			entityType, entityID, curatedMatchedBy).
-		Delete(&catmodel.CatalogExternalRef{}).Error; err != nil {
-		return err
-	}
-	if len(urls) == 0 {
-		return nil
-	}
 	rows := make([]catmodel.CatalogExternalRef, 0, len(urls))
 	for _, u := range urls {
 		cl, _ := classifyWorkLink(u)
@@ -189,7 +179,22 @@ func applyLinksFor(ctx context.Context, tx *gorm.DB, entityType int16, entityID 
 			LinkKind: cl.LinkKind, MatchedBy: curatedMatchedBy,
 		})
 	}
-	return tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
+	return writeCuratedRefs(ctx, tx, entityType, entityID, rows)
+}
+
+func linksClaimIdentity(entityType int16) func(context.Context, *gorm.DB, int64, any) (bool, error) {
+	return func(ctx context.Context, db *gorm.DB, entityID int64, value any) (bool, error) {
+		urls, err := parseLinks(value)
+		if err != nil {
+			return false, nil
+		}
+		links := make([]classifiedLink, 0, len(urls))
+		for _, u := range urls {
+			cl, _ := classifyWorkLink(u)
+			links = append(links, cl)
+		}
+		return claimsNewIdentity(ctx, db, entityType, entityID, links)
+	}
 }
 
 func linksFieldKey(entityType int16) string {

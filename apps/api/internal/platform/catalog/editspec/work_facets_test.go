@@ -250,25 +250,23 @@ func TestLinksCanonicalizeAndGrade(t *testing.T) {
 		Order("source_id, external_id").Find(&refs).Error; err != nil {
 		t.Fatal(err)
 	}
-	var exact, probable, related int
+	var exact, related int
 	for _, r := range refs {
 		switch r.LinkKind {
 		case model.LinkKindExact:
 			exact++
-			if r.ExternalID != "v999" || r.MatchedBy != "importer" {
+			if r.ExternalID == "v999" && r.MatchedBy != "importer" {
 				t.Fatalf("the importer anchor was rewritten: %+v", r)
 			}
-		case model.LinkKindProbable:
-			probable++
-			if r.MatchedBy != "curated" {
-				t.Fatalf("candidate must be stamped curated: %+v", r)
+			if r.ExternalID == "v123" && (r.MatchedBy != "curated" || r.VerifiedBy == nil) {
+				t.Fatalf("the approved candidate must be curated and verified: %+v", r)
 			}
 		case model.LinkKindRelated:
 			related++
 		}
 	}
-	if exact != 1 || probable != 1 || related != 2 {
-		t.Fatalf("grades: exact=%d probable=%d related=%d (%+v)", exact, probable, related, refs)
+	if exact != 2 || related != 2 {
+		t.Fatalf("grades: exact=%d related=%d (%+v)", exact, related, refs)
 	}
 }
 

@@ -353,7 +353,7 @@ export const PERSON_EDIT_CONFIG: EditEntityConfig = {
     'catalog.person.intros': introsField(),
     'catalog.person.links': {
       ...linksField,
-      help: '填写完整网址。VNDB、Bangumi、EGS 的人物页会作为待确认的身份链接写入；身份链接不能隐藏，认错人请到署名名里改归属。'
+      help: '填写完整网址。VNDB、Bangumi、EGS 的人物页是身份链接，经审核者批准后生效（审核者添加的直接生效）；身份链接不能隐藏，认错人请到署名名里改归属。'
     }
   }
 }

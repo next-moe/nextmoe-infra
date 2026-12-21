@@ -75,6 +75,17 @@ func (e *Engine) CreateProposal(ctx context.Context, in CreateProposalInput) (*P
 			break
 		}
 	}
+	for _, key := range sortedKeys(in.Patch) {
+		if !automerge {
+			break
+		}
+		f, _ := spec.Field(key)
+		hold, err := holdsForReview(ctx, e.db.WithContext(ctx), f, pols[key], in.Actor, in.EntityID, in.Patch[key])
+		if err != nil {
+			return nil, nil, err
+		}
+		automerge = !hold
+	}
 	if _, err := spec.LoadSnapshot(ctx, in.EntityID); err != nil {
 		return nil, nil, err
 	}
@@ -106,7 +117,7 @@ func (e *Engine) CreateProposal(ctx context.Context, in CreateProposalInput) (*P
 		if err := etx.Create(prop).Error; err != nil {
 			return err
 		}
-		r, err := e.mergeLocked(ctx, etx, spec, prop, in.Patch, ActionDirect, nil, in.Actor.UserID, "")
+		r, err := e.mergeLocked(ctx, etx, spec, prop, in.Patch, ActionDirect, nil, in.Actor, "")
 		if err != nil {
 			return err
 		}
@@ -248,7 +259,7 @@ func (e *Engine) MergeProposal(ctx context.Context, proposalID int64, actor Poli
 			if n := len(amendments); n > 0 {
 				amender = &amendments[n-1].AmenderUID
 			}
-			rev, err = e.mergeBirthLocked(ctx, etx, spec, prop, eff, amender, actor.UserID, note)
+			rev, err = e.mergeBirthLocked(ctx, etx, spec, prop, eff, amender, actor, note)
 			return err
 		}
 		if err := lockEntity(etx, prop.EntityType, prop.EntityID); err != nil {
@@ -300,7 +311,7 @@ func (e *Engine) MergeProposal(ctx context.Context, proposalID int64, actor Poli
 		if n := len(amendments); n > 0 {
 			amender = &amendments[n-1].AmenderUID
 		}
-		rev, err = e.mergeLocked(ctx, etx, spec, prop, eff, ActionMerged, amender, actor.UserID, note)
+		rev, err = e.mergeLocked(ctx, etx, spec, prop, eff, ActionMerged, amender, actor, note)
 		return err
 	})
 	if err != nil {
@@ -372,8 +383,9 @@ func (e *Engine) WithdrawProposal(ctx context.Context, proposalID int64, actor P
 
 func (e *Engine) mergeLocked(
 	ctx context.Context, etx *gorm.DB, spec *EntityTypeSpec, prop *Proposal,
-	eff map[string]any, action int16, amenderUID *int64, decidedBy int64, decisionNote string,
+	eff map[string]any, action int16, amenderUID *int64, decider PolicyContext, decisionNote string,
 ) (*Revision, error) {
+	decidedBy := decider.UserID
 	base, err := spec.LoadSnapshot(ctx, prop.EntityID)
 	if err != nil {
 		return nil, err
@@ -439,7 +451,8 @@ func (e *Engine) mergeLocked(
 	prop.DecisionNote = decisionNote
 	for _, key := range changed {
 		f, _ := spec.Field(key)
-		if err := ApplyField(ctx, etx, f, prop.EntityID, eff[key]); err != nil {
+		fctx := applyContext(ctx, spec.EffectivePolicy(key), decider)
+		if err := ApplyField(fctx, etx, f, prop.EntityID, eff[key]); err != nil {
 			return nil, err
 		}
 	}

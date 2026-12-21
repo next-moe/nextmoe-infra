@@ -25,7 +25,7 @@ type FieldCapability struct {
 	Locked         bool     `json:"locked" doc:"true when the editing policy accepts no proposal of this field from anyone."`
 	CanPropose     bool     `json:"can_propose" doc:"true when the bearer may file a proposal touching this field now: the policy allows it and the bearer's quota is not exhausted."`
 	CanReview      bool     `json:"can_review" doc:"true when the bearer may decide a proposal touching this field. Always false for a developer-owned app, whatever roles the user carries."`
-	WouldAutomerge bool     `json:"would_automerge" doc:"true when a proposal of this field by this bearer would apply immediately rather than queue. Requires entity_id for the owner channel. false for an editor whose daily direct-edit allowance is used up: the edit queues instead."`
+	WouldAutomerge bool     `json:"would_automerge" doc:"true when a proposal of this field by this bearer would apply immediately rather than queue. Requires entity_id for the owner channel. false for an editor whose daily direct-edit allowance is used up: the edit queues instead. A true still queues a links edit that adds a VNDB or Bangumi identity link when the bearer holds no review permission for the field: an identity link takes effect only through a reviewer, who confirms it on approval."`
 }
 
 type EditQuota struct {

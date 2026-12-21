@@ -315,6 +315,8 @@ func workFieldSpecs() []editing.FieldSpec {
 			Validate: validateLinks,
 			Apply:    applyLinks,
 			Restore:  restoreWorkLinks,
+
+			HoldsForReview: linksClaimIdentity(catmodel.EntityTypeWork),
 		},
 		{
 			Key: FieldWorkCovers, Kind: editing.KindList, DiffHint: editing.DiffHintImage,

@@ -184,8 +184,8 @@ func TestPersonLinksCuratedLaneAndSuppression(t *testing.T) {
 		model.EntityTypePerson, p.ID, sources["bangumi"]).First(&bgm).Error; err != nil {
 		t.Fatal(err)
 	}
-	if bgm.LinkKind != model.LinkKindProbable || bgm.MatchedBy != "curated" {
-		t.Fatalf("a human may assert a person anchor only as probable: %+v", bgm)
+	if bgm.LinkKind != model.LinkKindExact || bgm.MatchedBy != "curated" || bgm.VerifiedBy == nil {
+		t.Fatalf("a reviewer-approved person anchor must be confirmed: %+v", bgm)
 	}
 
 	err := proposeErr(t, e, editspec.TypePerson, p.ID, map[string]any{

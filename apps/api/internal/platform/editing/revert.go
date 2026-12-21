@@ -180,7 +180,7 @@ func (e *Engine) commitRevert(ctx context.Context, spec *EntityTypeSpec, entityI
 		if err := etx.Create(prop).Error; err != nil {
 			return err
 		}
-		r, err := e.mergeLocked(ctx, etx, spec, prop, patch, ActionReverted, nil, actor.UserID, note)
+		r, err := e.mergeLocked(ctx, etx, spec, prop, patch, ActionReverted, nil, actor, note)
 		if err != nil {
 			return err
 		}

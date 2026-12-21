@@ -81,7 +81,11 @@ func (p Policy) AllowsReview(pc PolicyContext) bool {
 	if p.OwnerReview && pc.IsEntityOwner {
 		return true
 	}
-	if !strings.HasPrefix(p.Review, permPrefix) {
+	return p.reviewsByPermission(pc)
+}
+
+func (p Policy) reviewsByPermission(pc PolicyContext) bool {
+	if pc.ModerationCapped || !strings.HasPrefix(p.Review, permPrefix) {
 		return false
 	}
 	return pc.hasPerm(strings.TrimPrefix(p.Review, permPrefix))
@@ -135,7 +139,8 @@ type FieldSpec struct {
 	// Restore narrows a value read back from history to what Apply can still
 	// write. Without it, restoring a list that names an item an importer has
 	// since collected upstream fails the whole revert with a 422.
-	Restore func(ctx context.Context, db *gorm.DB, entityID int64, value any) (any, error)
+	Restore        func(ctx context.Context, db *gorm.DB, entityID int64, value any) (any, error)
+	HoldsForReview func(ctx context.Context, db *gorm.DB, entityID int64, value any) (bool, error)
 }
 
 func (f *FieldSpec) validate(ctx context.Context, db *gorm.DB, key string, value any) error {
