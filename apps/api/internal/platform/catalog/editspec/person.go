@@ -48,6 +48,8 @@ func personFieldSpecs() []editing.FieldSpec {
 		Value:    &editing.ValueSpec{Element: &editing.ElementSpec{Type: "text"}},
 		Validate: validatePersonLinks,
 		Apply:    applyPersonLinks,
+
+		HoldsForReview: personLinksClaimIdentity,
 	}
 	return []editing.FieldSpec{
 		personColumns.codedEnum(FieldPersonGender, "gender", "gender", 1, true,

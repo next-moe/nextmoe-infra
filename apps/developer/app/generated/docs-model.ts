@@ -191188,7 +191188,7 @@ export const docsModel: DocsModel = {
                                 {
                                   "name": "would_automerge",
                                   "required": true,
-                                  "doc": "true when a proposal of this field by this bearer would apply immediately rather than queue. Requires entity_id for the owner channel. false for an editor whose daily direct-edit allowance is used up: the edit queues instead.",
+                                  "doc": "true when a proposal of this field by this bearer would apply immediately rather than queue. Requires entity_id for the owner channel. false for an editor whose daily direct-edit allowance is used up: the edit queues instead. A true still queues a links edit that adds a VNDB or Bangumi identity link when the bearer holds no review permission for the field: an identity link takes effect only through a reviewer, who confirms it on approval.",
                                   "type": "boolean"
                                 }
                               ]
@@ -193571,7 +193571,7 @@ export const docsModel: DocsModel = {
                             {
                               "name": "would_automerge",
                               "required": true,
-                              "doc": "true when a proposal of this field by this bearer would apply immediately rather than queue. Requires entity_id for the owner channel. false for an editor whose daily direct-edit allowance is used up: the edit queues instead.",
+                              "doc": "true when a proposal of this field by this bearer would apply immediately rather than queue. Requires entity_id for the owner channel. false for an editor whose daily direct-edit allowance is used up: the edit queues instead. A true still queues a links edit that adds a VNDB or Bangumi identity link when the bearer holds no review permission for the field: an identity link takes effect only through a reviewer, who confirms it on approval.",
                               "type": "boolean"
                             }
                           ]

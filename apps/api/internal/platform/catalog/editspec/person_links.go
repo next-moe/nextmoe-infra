@@ -10,7 +10,6 @@ import (
 	"api/internal/platform/editing"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 var (
@@ -141,15 +140,15 @@ func applyPersonLinks(ctx context.Context, tx *gorm.DB, entityID int64, value an
 			}
 		}
 	}
-	if err := tx.WithContext(ctx).
-		Where("entity_type = ? AND entity_id = ? AND matched_by = ?", catmodel.EntityTypePerson, entityID, curatedMatchedBy).
-		Delete(&catmodel.CatalogExternalRef{}).Error; err != nil {
-		return err
+	return writeCuratedRefs(ctx, tx, catmodel.EntityTypePerson, entityID, rows)
+}
+
+func personLinksClaimIdentity(ctx context.Context, db *gorm.DB, entityID int64, value any) (bool, error) {
+	links, err := parsePersonLinks(value)
+	if err != nil {
+		return false, nil
 	}
-	if len(rows) == 0 {
-		return nil
-	}
-	return tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
+	return claimsNewIdentity(ctx, db, catmodel.EntityTypePerson, entityID, links)
 }
 
 func loadCuratedPersonLinks(ctx context.Context, db *gorm.DB, personID int64) ([]any, error) {

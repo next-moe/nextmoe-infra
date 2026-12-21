@@ -912,6 +912,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/catalog/works/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search catalog works with a boolean filter
+         * @description The works collection with an AND/OR/NOT filter in the body. filter is a tree: every node is an object with exactly one key, either and, or (arrays of nodes), not (one node), or a leaf: tag_id, tag_tree, company_id, series_id, engine_id, platform, olang, released_after, released_before, playtime_min, playtime_max. A range is two sibling leaves under and. The tree is ANDed with every query parameter, which mean what they mean on GET /v2/catalog/works, and with the same nsfw and ban gates, so a filter only narrows what that GET would answer. At most 5 levels and 100 leaves; a node that breaks a rule is 422 VALIDATION_FAILED with a JSON pointer to it. This operation always reads the search index: sort defaults to relevance with q= and to popularity without it. next_cursor carries only the page number, so send the same body with it, or use page=. ids=, refs=, owner_uid= and site= are refused. Anonymous calls are allowed and limited per IP address, as on GET /v2/catalog/works. include= takes titles, refs, intros, covers, companies, ratings, tags, credits, playtimes. view=full is titles, refs, intros, covers, companies, ratings, tags; credits, playtimes come only when include= names them.
+         */
+        post: operations["searchCatalogWorks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/catalog/works/{id}": {
         parameters: {
             query?: never;
@@ -5393,7 +5413,7 @@ export interface components {
             key: string;
             /** @description true when the editing policy accepts no proposal of this field from anyone. */
             locked: boolean;
-            /** @description true when a proposal of this field by this bearer would apply immediately rather than queue. Requires entity_id for the owner channel. false for an editor whose daily direct-edit allowance is used up: the edit queues instead. */
+            /** @description true when a proposal of this field by this bearer would apply immediately rather than queue. Requires entity_id for the owner channel. false for an editor whose daily direct-edit allowance is used up: the edit queues instead. A true still queues a links edit that adds a VNDB or Bangumi identity link when the bearer holds no review permission for the field: an identity link takes effect only through a reviewer, who confirms it on approval. */
             would_automerge: boolean;
         } & {
             [key: string]: unknown;
@@ -9741,7 +9761,7 @@ export interface components {
             rank: number | null;
             /**
              * Format: double
-             * @description Source-native aggregate score.
+             * @description Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's.
              */
             score: number;
             /** @description Open vocabulary sources. Must not be used as a discriminant. */
@@ -12386,6 +12406,65 @@ export interface components {
              * @enum {string}
              */
             title_kind: "official" | "alias" | "abbreviation";
+        } & {
+            [key: string]: unknown;
+        };
+        WorksFilterNode: {
+            /** @description Matches a work every child matches. */
+            and?: components["schemas"]["WorksFilterNode"][];
+            /** @description Catalog company id, exactly: company_rollup has no equivalent here. */
+            company_id?: string;
+            /** @description Catalog engine id. */
+            engine_id?: string;
+            /** @description Matches a work the child does not match. */
+            not?: components["schemas"]["WorksFilterNode"];
+            /**
+             * Format: bcp47
+             * @description Original language, an exact BCP-47 tag such as ja or zh-Hans. Open vocabulary; unknown values match nothing.
+             */
+            olang?: string;
+            /** @description Matches a work at least one child matches. */
+            or?: components["schemas"]["WorksFilterNode"][];
+            /** @description Platform token, as the platform parameter. Open vocabulary; unknown values match nothing. */
+            platform?: string;
+            /**
+             * Format: int64
+             * @description Minutes, inclusive. A work with no recorded playtime never matches.
+             */
+            playtime_max?: number;
+            /**
+             * Format: int64
+             * @description Minutes, inclusive. A work with no recorded playtime never matches.
+             */
+            playtime_min?: number;
+            /**
+             * Format: date
+             * @description YYYY-MM-DD inclusive, on each work's release_date. A work with no release date never matches.
+             */
+            released_after?: string;
+            /**
+             * Format: date
+             * @description YYYY-MM-DD inclusive, on each work's release_date. A work with no release date never matches.
+             */
+            released_before?: string;
+            /** @description Catalog series id. */
+            series_id?: string;
+            /** @description Canonical tag id. Matches a work carrying the tag, from any source and at any spoiler level. */
+            tag_id?: string;
+            /** @description Canonical tag id. As tag_id, and also matches a work carrying any tag below it in the tag hierarchy (Tag.descendant_count counts them). */
+            tag_tree?: string;
+        } & {
+            [key: string]: unknown;
+        };
+        WorksSearchBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/WorksSearchBody.json
+             */
+            readonly $schema?: string;
+            /** @description The boolean filter. Absent matches every work the query parameters match. */
+            filter?: components["schemas"]["WorksFilterNode"];
         } & {
             [key: string]: unknown;
         };
@@ -17397,6 +17476,168 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    searchCatalogWorks: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from a prior next_cursor. Must start with cur_. */
+                cursor?: string;
+                /** @description Page size 1-100, default 20. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped. */
+                limit?: string;
+                /** @description basic (default) or full. Closed vocabulary. */
+                view?: string;
+                /** @description Comma-separated blocks. Unknown token is 400 UNKNOWN_INCLUDE. */
+                include?: string;
+                /** @description Comma-separated top-level keys after view/include. Unknown token is 400 UNKNOWN_FIELD. object and id are always kept. */
+                fields?: string;
+                /** @description Comma-separated ids, max 100. Batch lane: no pagination. */
+                ids?: string;
+                /** @description Comma-separated source:external_id, max 100. Batch lane: no pagination. */
+                refs?: string;
+                /** @description true to include total. Only true or false. */
+                include_total?: string;
+                /** @description Comma-separated facet names. Unknown token is 400 UNKNOWN_FACET. */
+                facets?: string;
+                /** @description Closed per-collection sort key. */
+                sort?: string;
+                /** @description true includes r18. false or absent hides r18. Only true or false. */
+                nsfw?: string;
+                /** @description Work title search. Switches this collection to the search index; sort defaults to relevance. Must not be used as a discriminant. */
+                q?: string;
+                /** @description Closed: all_ages, sensitive, r18. r18 requires nsfw=true. */
+                content_rating?: string;
+                /** @description true or false. Absent = no gate. */
+                claimed?: string;
+                /** @description Comma-separated closed states: none, live, draft. pending, declined and hidden are the per-site moderation queue: they need a key holding claim_events:read and a site= naming the caller's own site, and are otherwise not in the vocabulary. */
+                claim_state?: string;
+                /** @description Comma-separated closed editorial axis: sfw, nsfw. */
+                content_limit?: string;
+                /** @description Claiming site key. Open vocabulary; unknown values match nothing. */
+                site?: string;
+                /** @description The claiming site's own user id of the claim owner. Requires site=. Live registry filter; cannot be combined with q=, page= or search sorts. */
+                owner_uid?: string;
+                /** @description Catalog company id. Live registry filter when q= is absent. */
+                company_id?: string;
+                /** @description true expands company_id one hop down imprint/subsidiary. Only true or false. */
+                company_rollup?: string;
+                /** @description Comma-separated canonical tag ids, AND, max 10. */
+                tag_id?: string;
+                /** @description Comma-separated canonical tag ids, max 100. Drops every work that carries any of them, from any source and at any spoiler level. ANDed with the other filters, tag_id included: a tag named in both leaves nothing. */
+                exclude_tag_id?: string;
+                /** @description Comma-separated canonical tag ids, max 100. As exclude_tag_id, and each id also drops the works carrying any tag below it in the tag hierarchy (Tag.descendant_count counts them). */
+                exclude_tag_tree?: string;
+                /** @description Catalog series id. */
+                series_id?: string;
+                /** @description Catalog engine id. */
+                engine_id?: string;
+                /** @description Open vocabulary platform token. Unknown matches nothing. */
+                platform?: string;
+                /** @description YYYY-MM-DD inclusive, on each work's release_date. */
+                released_after?: string;
+                /** @description YYYY-MM-DD inclusive, on each work's release_date. */
+                released_before?: string;
+                /** @description Comma-separated BCP-47, or all. Open vocabulary; unknown values match nothing. Absent = no language gate. */
+                olang?: string;
+                /** @description lexical (default) ranks q= by title and alias matching. hybrid also matches q= by meaning against each work's titles, tags and intro, so a description such as a half-remembered premise finds the work; it requires q=, ranks at most 100 hits, and cannot be combined with facets= or a sort other than relevance. The list's search_mode reports the mode that actually ranked the page: hybrid falls back to lexical when the semantic side is unavailable. */
+                search_mode?: "lexical" | "hybrid";
+                /** @description 1-based page number. Selects page mode: the response carries total and total_relation and no next_cursor. page times limit may not exceed 10000; the last reachable page is min(ceil(total/limit), floor(10000/limit)). Cannot be combined with cursor, ids or refs. */
+                page?: string;
+            };
+            header?: {
+                /** @description Makes the request safe to retry. The same key with the same body within 24 hours replays the first response with Idempotency-Replayed: true; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED; a retry while the first request is still running is 409 IDEMPOTENCY_REQUEST_IN_PROGRESS. Scoped to the caller and the path. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorksSearchBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListWork"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

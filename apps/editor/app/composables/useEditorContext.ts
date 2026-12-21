@@ -1,5 +1,8 @@
 import type { InjectionKey } from 'vue'
-import type { CatalogColumnProvenance } from '#shared/types/catalog'
+import type {
+  CatalogColumnProvenance,
+  CatalogEditContextRow
+} from '#shared/types/catalog'
 import type {
   EditEntityConfig,
   EditFieldConfig,
@@ -17,6 +20,7 @@ export interface EditorContext {
   config: EditEntityConfig
   entityId: ComputedRef<string>
   upstreamRows: ComputedRef<Record<string, EditUpstreamRow[]>>
+  humanRows?: ComputedRef<Record<string, CatalogEditContextRow[]>>
   rosterIdentity: ComputedRef<Record<string, string>>
   provenance?: ComputedRef<Record<string, CatalogColumnProvenance[]>>
   images: Ref<Record<string, EditorImage>>

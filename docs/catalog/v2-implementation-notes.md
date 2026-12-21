@@ -3160,3 +3160,14 @@ Forum #377: WHITE ALBUM2 (work 628) ranked 82nd by ErogameScape at 84, while Ero
 - **Scope, measured on prod 2026-12-16 (read-only).** 306 works change their EG entry, 165 of them by 5 points or more. 124 works change their Bangumi subject, 78 of them by 0.5 or more. Examples: アトラク=ナクア read a 4-vote entry beside a 1,294-vote one, and 金色ラブリッチェ read a 5-vote subject beside a 3,411-vote one.
 
 Spec 2.94.1: the doc of `Rating.score` only, with no shape change. **No migration.** The next `backfill-work-ratings -apply` (bgm-refresh on Wednesdays, vndb-refresh on Sundays) rewrites the rows. The reindex after it refits the rating model and moves the rankings.
+
+## Identity links take effect through a reviewer (spec 2.94.2, 2026-12-20)
+
+An editor user reported that a VNDB or Bangumi link added in the editor stayed 「待确认身份，由审核者确认」 for good, approved or not. Since wave 154 a human-entered identity link is written as a probable ref so nobody can squat a `vndb_id`, and the only way out was the owner-only registrar queue in the admin console, where those rows sat among thousands of importer candidates. Approving the edit confirmed nothing, and every later save of the links field deleted and re-inserted the curated rows, which turned an already-confirmed link back into a candidate. On prod 12 works were waiting.
+
+- **The reviewer confirms.** A links edit decided by someone holding the field's review permission (a reviewer approving a proposal, or a reviewer's own edit) writes a new VNDB or Bangumi identity link as exact, with `verified_by`/`verified_at` set to that reviewer, when no other entity already holds that exact slot. Otherwise it stays probable for the registrar queue, as before. Entity owners review their own works without a permission, but they do not confirm identity: that would let the squatter back in.
+- **Who waits.** A links edit that adds an identity link the entity does not hold yet now queues whenever its author lacks the review permission, even where the policy would merge it directly (a trusted editor). Edits that keep, remove or add related links still apply at once. The doc of `FieldCapability.would_automerge` says so; there is no shape change.
+- **Saves no longer demote.** The work, label and person links fields now diff their curated rows: a link that stays keeps its row, link kind and verification untouched.
+- The same rule covers person links (VNDB, Bangumi and ErogameScape person pages) and label links.
+
+Spec 2.94.2: one doc string. **No migration.** The 12 pending prod work refs were confirmed by hand on 2026-12-20.

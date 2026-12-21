@@ -145,7 +145,7 @@ export const WORK_EDIT_CONFIG: EditEntityConfig = {
       label: '外链',
       group: 'links',
       control: 'stringList',
-      help: '填写完整网址。VNDB、Bangumi 的作品页会记为待确认的身份链接，其他网站（包括批评空间）记为相关链接。'
+      help: '填写完整网址。VNDB、Bangumi 的作品页是身份链接，经审核者批准后生效（审核者添加的直接生效）；其他网站（包括批评空间）记为相关链接。'
     },
     'catalog.work.covers': {
       label: '封面',
