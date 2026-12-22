@@ -12,8 +12,11 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// VNDB's 由AI生成的资产 says "some or all", so a whole-work declaration has a tag
+// of its own: filed together, half the VNDB rows that DLsite also declares would
+// have read as fully AI-made while the store says partly.
 const (
-	tagAIGenerated  = "由AI生成的资产"
+	tagAIGenerated  = "AI生成作品"
 	tagAIPartlyUsed = "部分AI使用"
 )
 
