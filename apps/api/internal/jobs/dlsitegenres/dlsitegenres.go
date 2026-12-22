@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 
 	"api/internal/infrastructure/database"
@@ -103,9 +104,13 @@ func Run(ctx context.Context, opts Opts) (*Stats, error) {
 		// 67's rows — they must be copied / re-fetched before the first apply).
 		return nil, fmt.Errorf("genre_taxonomy has no %s rows — load wave 67's vocabulary into this mirror first", taxonomyLocale)
 	}
-	cands, err := loadCandidates(ctx, db, reg, opts.Limit, opts.Offset)
+	cands, err := loadCandidates(ctx, db, reg, "r.external_id", opts.Limit, opts.Offset)
 	if err != nil {
 		return nil, fmt.Errorf("load candidates: %w", err)
+	}
+	firsts, err := loadCandidates(ctx, db, reg, firstProductOrder, opts.Limit, opts.Offset)
+	if err != nil {
+		return nil, fmt.Errorf("load first products: %w", err)
 	}
 
 	if opts.Apply {
@@ -127,11 +132,13 @@ func Run(ctx context.Context, opts Opts) (*Stats, error) {
 	nameFreq := map[string]int{}
 
 	worknos := make([]string, 0, len(cands))
-	for _, c := range cands {
+	for _, c := range slices.Concat(cands, firsts) {
 		if !c.Bundle {
 			worknos = append(worknos, c.Workno)
 		}
 	}
+	slices.Sort(worknos)
+	worknos = slices.Compact(worknos)
 	mirror, err := loadMirror(ctx, dlsiteDB, worknos)
 	if err != nil {
 		return nil, fmt.Errorf("load DLsite mirror: %w", err)
@@ -162,24 +169,9 @@ func Run(ctx context.Context, opts Opts) (*Stats, error) {
 				WorkID: c.WorkID, SourceID: reg.dlsiteSource, Name: g.Name,
 			}, opts.Apply)
 		}
-		if row.Options == "" {
-			continue
-		}
-		ai := declaredAITag(row.Options)
-		if err := w.retractAI(ctx, c.WorkID, aiRows[c.WorkID], ai, opts.Apply); err != nil {
-			return nil, err
-		}
-		switch ai {
-		case tagAIGenerated:
-			st.AIGenerated++
-		case tagAIPartlyUsed:
-			st.AIPartlyUsed++
-		default:
-			continue
-		}
-		st.Planned++
-		nameFreq[ai]++
-		w.write(ctx, plannedRow{WorkID: c.WorkID, SourceID: reg.dlsiteSource, Name: ai}, opts.Apply)
+	}
+	if err := w.writeAI(ctx, firsts, mirror, aiRows, opts.Apply); err != nil {
+		return nil, err
 	}
 
 	if err := w.finish(ctx, opts.Apply); err != nil {

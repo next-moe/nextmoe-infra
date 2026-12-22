@@ -17,6 +17,12 @@ const (
 	tagAIPartlyUsed = "部分AI使用"
 )
 
+// DLsite sells phone ports of old games and declares AI use on the ports: on
+// 2026-12-22 the text order put such a port (RJ01691326) ahead of the original
+// (RJ076182) and 18 works would have been marked for it. Only the first product
+// speaks for the work.
+const firstProductOrder = "length(r.external_id), substr(r.external_id, 3)"
+
 // AI use is stated in the product's option codes, not its genres: AIG is
 // AI生成作品, AIP is AI一部利用.
 func declaredAITag(options string) string {
@@ -63,6 +69,29 @@ func loadAIRows(ctx context.Context, db *gorm.DB, sourceID int16) (map[int64][]s
 		out[r.WorkID] = append(out[r.WorkID], r.Name)
 	}
 	return out, nil
+}
+
+func (w *writer) writeAI(ctx context.Context, firsts []candidate, mirror map[string]mirrorRow, existing map[int64][]string, apply bool) error {
+	for _, c := range firsts {
+		options := mirror[c.Workno].Options
+		if c.Bundle || options == "" {
+			continue
+		}
+		name := declaredAITag(options)
+		if err := w.retractAI(ctx, c.WorkID, existing[c.WorkID], name, apply); err != nil {
+			return err
+		}
+		switch name {
+		case tagAIGenerated:
+			w.stats.AIGenerated++
+		case tagAIPartlyUsed:
+			w.stats.AIPartlyUsed++
+		default:
+			continue
+		}
+		w.write(ctx, plannedRow{WorkID: c.WorkID, SourceID: w.source, Name: name}, apply)
+	}
+	return nil
 }
 
 func (w *writer) retractAI(ctx context.Context, workID int64, existing []string, declared string, apply bool) error {

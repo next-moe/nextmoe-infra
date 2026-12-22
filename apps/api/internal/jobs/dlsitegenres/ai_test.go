@@ -112,6 +112,36 @@ func TestAIDeclarationFollowsTheStore(t *testing.T) {
 	assert.EqualValues(t, 1, tagCount(t, "WHERE work_id = ? AND name = ?", partly, tagAIGenerated))
 }
 
+func TestAPortsAIDeclarationIsNotTheOriginals(t *testing.T) {
+	clean(t)
+	ctx := context.Background()
+	reg, err := resolveRegistry(ctx, testDB)
+	require.NoError(t, err)
+	mkTaxonomy(t, 226, "zh_CN", "女教师")
+
+	mk := func(name string, options map[string]string) int64 {
+		id := mkWork(t, reg.galgameMedium, name, nil)
+		for workno, o := range options {
+			mkReleaseAnchor(t, id, workno, reg.dlsiteSource, model.LinkKindExact)
+			if o != "missing" {
+				mkMirrorWork(t, workno, "")
+				setOptions(t, workno, o)
+			}
+		}
+		return id
+	}
+	ported := mk("ported", map[string]string{"RJ076182": "SND#JPN", "RJ01691326": "AIP#SBK"})
+	unknown := mk("unknown", map[string]string{"VJ003817": "missing", "RJ01465571": "AIP#SBK"})
+	original := mk("original", map[string]string{"RJ434056": "AIP#JPN", "RJ01018804": "JPN"})
+
+	st, err := Run(ctx, runOpts(true))
+	require.NoError(t, err)
+	assert.Equal(t, 1, st.AIPartlyUsed)
+	assert.EqualValues(t, 0, tagCount(t, "WHERE work_id = ?", ported))
+	assert.EqualValues(t, 0, tagCount(t, "WHERE work_id = ?", unknown), "an original the mirror lacks is not spoken for by its port")
+	assert.EqualValues(t, 1, tagCount(t, "WHERE work_id = ? AND name = ?", original, tagAIPartlyUsed))
+}
+
 func setOptions(t *testing.T, workno, options string) {
 	t.Helper()
 	require.NoError(t, testDB.Exec(
