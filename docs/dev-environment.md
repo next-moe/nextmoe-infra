@@ -310,8 +310,8 @@ local script only downloads + restores (and deletes the download afterwards).
 
 | Group | Databases | How |
 | --- | --- | --- |
-| `core` (default) | kun_galgame_infra, kungalgame, kungalgame_patch, kun_community, kun_catalog, kun_images, kun_artifacts | download desensitised `*.dump`, `terminate → drop → create → pg_restore -j4` |
-| `sources` | dlsite, erogamescape | raw `pg_dump -Fc | pg_restore` stream — **zero PII, zero desensitisation**, no artifact |
+| `core` (default) | kun_galgame_infra, kungalgame, kungalgame_patch, kun_community, kun_catalog, kun_images, kun_artifacts | download desensitised `*.dump`, `terminate → drop → create → pg_restore -j4 → ANALYZE` |
+| `sources` | dlsite, erogamescape | raw `pg_dump -Fc | pg_restore` stream, then `ANALYZE` — **zero PII, zero desensitisation**, no artifact |
 | — | **kun_trust** | *not in any group.* Local trust = `go run ./cmd/migrate trust` (re-seed). |
 | — | **letmoe (any `*letmoe*`)** | **hard-refused** by the script — letmoe runs its own seed system. |
 
