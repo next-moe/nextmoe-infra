@@ -15,6 +15,7 @@ import (
 type registry struct {
 	galgameMedium int16
 	dlsiteSource  int16
+	curatedSource int16
 }
 
 func resolveRegistry(ctx context.Context, db *gorm.DB) (registry, error) {
@@ -25,9 +26,12 @@ func resolveRegistry(ctx context.Context, db *gorm.DB) (registry, error) {
 	if err := db.WithContext(ctx).Raw(`SELECT id FROM catalog_source WHERE key = 'dlsite'`).Scan(&r.dlsiteSource).Error; err != nil {
 		return r, fmt.Errorf("resolve dlsite source: %w", err)
 	}
-	if r.galgameMedium == 0 || r.dlsiteSource == 0 {
-		return r, fmt.Errorf("registry not seeded (galgame medium=%d, dlsite source=%d)",
-			r.galgameMedium, r.dlsiteSource)
+	if err := db.WithContext(ctx).Raw(`SELECT id FROM catalog_source WHERE key = 'curated'`).Scan(&r.curatedSource).Error; err != nil {
+		return r, fmt.Errorf("resolve curated source: %w", err)
+	}
+	if r.galgameMedium == 0 || r.dlsiteSource == 0 || r.curatedSource == 0 {
+		return r, fmt.Errorf("registry not seeded (galgame medium=%d, dlsite source=%d, curated source=%d)",
+			r.galgameMedium, r.dlsiteSource, r.curatedSource)
 	}
 	return r, nil
 }
@@ -75,22 +79,24 @@ func loadTaxonomy(ctx context.Context, dlsiteDB *gorm.DB) (map[int]string, error
 	return out, nil
 }
 
-func loadMirrorGenres(ctx context.Context, dlsiteDB *gorm.DB, worknos []string) (map[string][]byte, error) {
-	out := make(map[string][]byte, len(worknos))
-	type row struct {
-		Workno string `gorm:"column:workno"`
-		Genres []byte `gorm:"column:genres"`
-	}
+type mirrorRow struct {
+	Workno  string `gorm:"column:workno"`
+	Genres  []byte `gorm:"column:genres"`
+	Options string `gorm:"column:options"`
+}
+
+func loadMirror(ctx context.Context, dlsiteDB *gorm.DB, worknos []string) (map[string]mirrorRow, error) {
+	out := make(map[string]mirrorRow, len(worknos))
 	for start := 0; start < len(worknos); start += 1000 {
 		end := min(start+1000, len(worknos))
-		var batch []row
+		var batch []mirrorRow
 		if err := dlsiteDB.WithContext(ctx).Table("works").
-			Select(`workno, product_json->'genres' AS genres`).
+			Select(`workno, product_json->'genres' AS genres, product_json->>'options' AS options`).
 			Where("workno IN ?", worknos[start:end]).Scan(&batch).Error; err != nil {
 			return nil, err
 		}
 		for _, r := range batch {
-			out[r.Workno] = r.Genres
+			out[r.Workno] = r
 		}
 	}
 	return out, nil
