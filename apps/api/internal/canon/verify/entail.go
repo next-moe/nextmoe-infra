@@ -34,6 +34,10 @@ var (
 	}
 )
 
+// Shogakukan's page JSON writes a synopsis's line breaks as 「<br />」. Only a
+// synopsis carrying the tags passed, so ten works showed them to readers.
+var lineBreakRe = regexp.MustCompile(`<br\s*/?>`)
+
 // Entails reports whether ex supports value for p. A shape with no textual
 // form on a page (a language tag, a structural reference) is not checked here.
 func Entails(p registry.Property, value any, ex Excerpt) bool {
@@ -50,7 +54,7 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 		if romanRe.MatchString(v) {
 			return romanAlone(text, v)
 		}
-		if strings.Contains(squash(text), v) {
+		if strings.Contains(squash(text), v) || strings.Contains(squash(lineBreakRe.ReplaceAllString(text, " ")), v) {
 			return true
 		}
 		return p.Shape == registry.ShapeTitle && slices.ContainsFunc(ex.Lines, func(l string) bool { return spansVolumeMark(l, v) })

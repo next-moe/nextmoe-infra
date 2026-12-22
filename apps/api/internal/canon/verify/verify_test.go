@@ -111,6 +111,20 @@ func TestEntailment(t *testing.T) {
 	}
 }
 
+func TestASynopsisMayDropThePagesLineBreakTags(t *testing.T) {
+	text := registry.Property{Shape: registry.ShapeText}
+	ex := Excerpt{Lines: []string{`"promo_long": "群像喜劇、第２弾登場！<br /><br />異世界の姫サラと女騎士リヴィア<BR>が転移して早一ヶ月。",`}}
+	for value, want := range map[string]bool{
+		"群像喜劇、第２弾登場！\n\n異世界の姫サラと女騎士リヴィア\nが転移して早一ヶ月。": true,
+		"群像喜劇、第２弾登場！<br /><br />異世界の姫サラ":             true,
+		"群像喜劇、第２弾登場！\n異世界の姫リヴィア":                     false,
+	} {
+		if got := Entails(text, value, ex); got != want {
+			t.Errorf("%q: %v", value, got)
+		}
+	}
+}
+
 func TestAPageCountReadsTheBookRecordKeyNotTheEbookOne(t *testing.T) {
 	shogakukan := Excerpt{URL: "https://www.shogakukan.co.jp/books/09451725", Lines: []string{
 		`"kansu_hyouji": "２"`,
