@@ -340,6 +340,7 @@ mutated.
 | private chat + DM content (`chat_message`, `message`, `user_message`, edit history) | `[dev-scrubbed] …` synthetic text |
 | `kun_community` **held** posts (`status=1`) body + `community_flag.note` | `[dev-scrubbed] …` synthetic text |
 | `kungalgame_patch.admin_log.content` (its `delete` entries embed the deleted account, email and password hash included) | `[dev-scrubbed] …` synthetic text |
+| `creator_applications` and `editor_applications`: what applicants and reviewers wrote | `[dev-scrubbed] …` synthetic text |
 | purge archives (`kungalgame.user_purge_archive`, `kun_community.community_purge_archive`) | emptied |
 | public content (topics, replies, comments, resources, catalog, wiki, images) | **preserved verbatim** |
 
