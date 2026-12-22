@@ -111,6 +111,52 @@ func TestEntailment(t *testing.T) {
 	}
 }
 
+func TestAPriceLineGivesEachAmountItsBasis(t *testing.T) {
+	both := []string{"定価： 1,012 円 （本体 920 円＋税）"}
+	book := []string{`"hontai": 740`, `"hontai_now": 700`, `"teika": 814`}
+	for _, c := range []struct {
+		lines         []string
+		amount, basis string
+		want          bool
+	}{
+		{both, "1012", "tax_included", true},
+		{both, "920", "tax_excluded", true},
+		{both, "1012", "tax_excluded", false},
+		{both, "920", "tax_included", false},
+		{[]string{"価格：2,970円（本体2,700円＋税）"}, "2970", "tax_included", true},
+		{book, "740", "tax_excluded", true},
+		{book, "814", "tax_included", true},
+		{book, "814", "tax_excluded", false},
+		{[]string{"957円（税込）"}, "957", "tax_included", true},
+	} {
+		if got := BasisFits(c.amount, c.basis, c.lines); got != c.want {
+			t.Errorf("%s %s on %q: %v", c.amount, c.basis, c.lines, got)
+		}
+		ex := Excerpt{Lines: c.lines}
+		if c.want && (!Entails(prop(registry.ShapeMoney, ""), c.amount, ex) || !Entails(prop(registry.ShapeVocab, "price_basis"), c.basis, ex) ||
+			!Entails(prop(registry.ShapeCurrency, ""), "JPY", ex)) {
+			t.Errorf("%s %s should be entailed by %q", c.amount, c.basis, c.lines)
+		}
+	}
+	if Entails(prop(registry.ShapeMoney, ""), "700", Excerpt{Lines: book}) {
+		t.Error("hontai_now is not the printed price")
+	}
+}
+
+func TestAPartMarkMayFollowTheClosingDash(t *testing.T) {
+	ex := Excerpt{Lines: []string{"８６―エイティシックス―Ep.2 ―ラン・スルー・ザ・バトルフロント―〈上〉"}}
+	for v, want := range map[string]bool{
+		"ラン・スルー・ザ・バトルフロント〈上〉": true,
+		"ラン・スルー・ザ・バトルフロント〈下〉": false,
+		"エイティシックス〈上〉":         false,
+		"ラン・スルー・ザ・バトルフロント上":   false,
+	} {
+		if got := Entails(registry.Property{Shape: registry.ShapeText}, v, ex); got != want {
+			t.Errorf("%q: %v", v, got)
+		}
+	}
+}
+
 func TestASynopsisMayDropThePagesLineBreakTags(t *testing.T) {
 	text := registry.Property{Shape: registry.ShapeText}
 	ex := Excerpt{Lines: []string{`"promo_long": "群像喜劇、第２弾登場！<br /><br />異世界の姫サラと女騎士リヴィア<BR>が転移して早一ヶ月。",`}}

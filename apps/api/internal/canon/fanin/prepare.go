@@ -92,6 +92,12 @@ func (f *Fanin) prepare(ctx context.Context, r *run, row contract.OutboxRow) (*i
 				return nil, rf, nil
 			}
 		}
+		if ne.Entity == "book_release" {
+			if rf := r.basisFits(ch); rf != nil {
+				rf.detail = ne.Ref + ".price_basis: " + rf.detail
+				return nil, rf, nil
+			}
+		}
 		if ne.Entity == "person_alias" {
 			ch.Authority = r.authority(ch.Values["name"])
 		}
@@ -188,6 +194,22 @@ func together(ch commit.Change) *refusal {
 		}
 	}
 	return refuse("VALUE_NOT_ENTAILED", "the name and the role are not cited side by side")
+}
+
+// basisFits wants the lines cited for a price's basis to give it to this amount.
+func (r *run) basisFits(ch commit.Change) *refusal {
+	basis, ok := ch.Values["price_basis"]
+	amount, priced := ch.Values["price_amount"]
+	if !ok || !priced {
+		return nil
+	}
+	n := strings.Trim(string(amount.Raw), `"`)
+	for _, e := range basis.Evidence {
+		if e.Snapshot == "" || verify.BasisFits(n, str(basis), r.snaps[e.Snapshot].Lines[e.LineFrom-1:e.LineTo]) {
+			return nil
+		}
+	}
+	return refuse("VALUE_NOT_ENTAILED", "the cited lines do not give %s as %s", n, str(basis))
 }
 
 func parentPath(p string) string {

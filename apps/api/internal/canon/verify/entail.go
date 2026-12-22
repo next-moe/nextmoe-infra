@@ -23,11 +23,11 @@ type Excerpt struct {
 
 var (
 	dateRe     = regexp.MustCompile(`([0-9]{4})\s*[年/.\-]\s*([0-9]{1,2})(?:\s*[月/.\-]\s*([0-9]{1,2})\s*日?)?`)
-	priceMarks = []string{"円", "定価", "税込", "税抜", "本体", "価格", "¥", "￥", "元", "nt$", "售價", "定價", "价格"}
+	priceMarks = []string{"円", "定価", "税込", "税抜", "本体", "価格", "¥", "￥", "元", "nt$", "售價", "定價", "价格", `"teika":`, `"hontai":`}
 	unitMarks  = []string{"ページ", "頁", "页", "p.", "pp", `"page":`}
 	volMarks   = []string{"巻", "卷", "集", "第", "vol"}
 	currencies = map[string][]string{
-		"JPY": {"円", "¥", "￥"},
+		"JPY": {"円", "¥", "￥", `"teika":`, `"hontai":`},
 		"TWD": {"nt$", "新台幣", "元"},
 		"CNY": {"元", "人民币", "¥", "￥"},
 		"USD": {"$", "usd"},
@@ -55,6 +55,9 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 			return romanAlone(text, v)
 		}
 		if strings.Contains(squash(text), v) || strings.Contains(squash(lineBreakRe.ReplaceAllString(text, " ")), v) {
+			return true
+		}
+		if closedBeforePartMark(squash(text), v) {
 			return true
 		}
 		return p.Shape == registry.ShapeTitle && slices.ContainsFunc(ex.Lines, func(l string) bool { return spansVolumeMark(l, v) })
@@ -96,6 +99,9 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 			// title, a standard edition); the source's grade vouches for it.
 			return true
 		}
+		if p.Vocab == "price_basis" && slices.Contains(basesIn(ex.Lines), fmt.Sprint(value)) {
+			return true
+		}
 		for _, k := range t.EntailedBy {
 			if v.WholeWords && standsAlone(text, fold(k)) || !v.WholeWords && strings.Contains(text, fold(k)) {
 				return true
@@ -120,6 +126,63 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 		return true
 	}
 	return false
+}
+
+var partMarkRe = regexp.MustCompile(`^(.+)([〈《(\[【<][上中下前後]編?[〉》)\]】>])$`)
+
+// closedBeforePartMark finds a subtitle whose 〈上〉 the page prints after the
+// closing dash. 「Ep.2 ―ラン・スルー・ザ・バトルフロント―〈上〉」 was filed without its
+// 〈上〉, which left Ep.2 and Ep.3 with one subtitle.
+func closedBeforePartMark(text, v string) bool {
+	m := partMarkRe.FindStringSubmatch(v)
+	if m == nil {
+		return false
+	}
+	return regexp.MustCompile(regexp.QuoteMeta(m[1]) + `[―—–\-~〜]` + regexp.QuoteMeta(m[2])).MatchString(text)
+}
+
+var (
+	bothPricesRe = regexp.MustCompile(`([0-9][0-9,]*)\s*円\s*\(\s*本体(?:価格)?\s*([0-9][0-9,]*)\s*円`)
+	bookPriceRe  = regexp.MustCompile(`^\s*"(teika|hontai)":\s*([0-9]+)`)
+)
+
+type statedPrice struct{ amount, basis string }
+
+// statedPrices reads the prices whose basis the page itself settles.
+// 「定価： 880 円 （本体 800 円＋税）」 carries 「本体」, so 880 passed as
+// tax_excluded and was refused as tax_included.
+func statedPrices(lines []string) []statedPrice {
+	var out []statedPrice
+	for _, l := range lines {
+		f := fold(l)
+		for _, m := range bothPricesRe.FindAllStringSubmatch(f, -1) {
+			out = append(out, statedPrice{strings.ReplaceAll(m[1], ",", ""), "tax_included"},
+				statedPrice{strings.ReplaceAll(m[2], ",", ""), "tax_excluded"})
+		}
+		if m := bookPriceRe.FindStringSubmatch(f); m != nil {
+			basis := "tax_included"
+			if m[1] == "hontai" {
+				basis = "tax_excluded"
+			}
+			out = append(out, statedPrice{m[2], basis})
+		}
+	}
+	return out
+}
+
+func basesIn(lines []string) []string {
+	var out []string
+	for _, s := range statedPrices(lines) {
+		out = append(out, s.basis)
+	}
+	return out
+}
+
+// BasisFits reports whether basis is what lines say of amount. Lines that name
+// a basis without tying it to an amount (「税込」 alone) do not contradict it.
+func BasisFits(amount, basis string, lines []string) bool {
+	stated := statedPrices(lines)
+	return len(stated) == 0 || slices.Contains(stated, statedPrice{strings.TrimSuffix(strings.TrimSuffix(amount, ".00"), ".0"), basis})
 }
 
 // Names reports whether ex carries one of a referenced entity's names. A
