@@ -35,6 +35,18 @@ func TestOrdinalFitsLabel(t *testing.T) {
 		{4, "短編集04", false},
 		{1, "1 (旧校舎のディアボロス)", false},
 		{3.1, "3(下)", true},
+		{17, "十七", true},
+		{2, "弐", true},
+		{20, "二十", true},
+		{3, "一二", false},
+		{1, "１／６", true},
+		{6, "１／６", false},
+		{8, "８回目", true},
+		{4, "4時間目", true},
+		{3, "第３章", true},
+		{1, "第一部", true},
+		{1, "1st", true},
+		{1, "1stシーズン", false},
 	}
 	for _, c := range cases {
 		if got := OrdinalFitsLabel(c.ordinal, c.label, ""); got != c.want {

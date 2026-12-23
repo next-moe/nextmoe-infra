@@ -225,6 +225,9 @@ func TestARoleWordStandsAlone(t *testing.T) {
 		{"カバーイラスト 安田 現象", "illustrator", true},
 		{"口絵・本文イラスト にゅむ", "illustrator", true},
 		{"メカニックデザイン：Ｉ-IV", "illustrator", false},
+		{"本文挿絵 谷口淳一郎", "illustrator", true},
+		{"著作 猿渡 かざみ", "author", true},
+		{"小説 綾坂キョウ", "author", true},
 	} {
 		if got := Entails(role, c.term, Excerpt{Lines: []string{c.line}}); got != c.want {
 			t.Errorf("%q as %s: %v", c.line, c.term, got)

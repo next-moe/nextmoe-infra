@@ -12,6 +12,9 @@ import (
 var (
 	labelVolumeRe  = regexp.MustCompile(`(?i)^(?:第|vol(?:ume)?\.?|ep(?:isode)?\.?|level\.?|lv\.?|act\.?|book\.?|part\.?|stage\.?|#)?\s*`)
 	labelNumberRe  = regexp.MustCompile(`^0*([0-9]+(?:\.[0-9]+)?)`)
+	labelKanjiRe   = regexp.MustCompile(`^[一二三四五六七八九十壱壹弐貳参參肆伍陸漆捌玖拾]+`)
+	labelOfRe      = regexp.MustCompile(`^/[0-9]+$`)
+	labelCounterRe = regexp.MustCompile(`^(?:回目|時間目|本目|冊目|章|部|st|nd|rd|th)`)
 	labelRomanRe   = regexp.MustCompile(`^(?:[IVXLC]+|[ivxlc]+)`)
 	subtitleMarkRe = regexp.MustCompile(`(?:[〈《(\[【<]\s*[上中下前後]編?\s*[〉》)\]】>]|(?:^|\s)(?:[上中下]巻|[前後]編))\s*$`)
 )
@@ -49,9 +52,19 @@ func OrdinalFitsLabel(ordinal float64, label, subtitle string, words ...string) 
 			return false
 		}
 		n, rest = float64(v), l[len(m):]
+	} else if m := labelKanjiRe.FindString(l); m != "" {
+		v, ok := kanji(m)
+		if !ok {
+			return false
+		}
+		n, rest = float64(v), l[len(m):]
 	} else {
 		return false
 	}
+	if labelOfRe.MatchString(rest) {
+		return ordinal == n
+	}
+	rest = rest[len(labelCounterRe.FindString(rest)):]
 	if strings.Trim(rest, labelTail) != "" {
 		return false
 	}
@@ -111,6 +124,27 @@ func labelWord(label string) (string, bool) {
 		return "", false
 	}
 	return strings.TrimSpace(l[:i]), true
+}
+
+func kanji(s string) (int, bool) {
+	digit := map[rune]int{'一': 1, '壱': 1, '壹': 1, '二': 2, '弐': 2, '貳': 2, '三': 3, '参': 3, '參': 3, '四': 4, '肆': 4,
+		'五': 5, '伍': 5, '六': 6, '陸': 6, '七': 7, '漆': 7, '八': 8, '捌': 8, '九': 9, '玖': 9}
+	total, unit, tens := 0, 0, false
+	for _, r := range s {
+		if r == '十' || r == '拾' {
+			if tens {
+				return 0, false
+			}
+			tens = true
+			total, unit = max(unit, 1)*10, 0
+			continue
+		}
+		if unit != 0 {
+			return 0, false
+		}
+		unit = digit[r]
+	}
+	return total + unit, true
 }
 
 func roman(s string) (int, bool) {

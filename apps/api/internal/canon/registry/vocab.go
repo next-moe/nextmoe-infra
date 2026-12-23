@@ -52,8 +52,8 @@ var Vocabularies = []Vocabulary{
 	{Name: "portion", Terms: []Term{{Key: "full"}, {Key: "partial"}}},
 	{Name: "org_kind", Terms: []Term{{Key: "company"}, {Key: "brand"}, {Key: "label"}, {Key: "magazine"}, {Key: "platform"}, {Key: "circle"}, {Key: "translation_group"}}},
 	{Name: "book_role", WholeWords: true, Terms: []Term{
-		{Key: "author", EntailedBy: []string{"著", "著者", "作", "作者", "作家", "文"}},
-		{Key: "illustrator", EntailedBy: []string{"イラスト", "イラストレーター", "カバーイラスト", "表紙イラスト", "口絵イラスト", "本文イラスト", "挿絵", "絵", "画", "插畫", "插画", "繪者"}},
+		{Key: "author", EntailedBy: []string{"著", "著者", "作", "作者", "作家", "文", "著作", "小説"}},
+		{Key: "illustrator", EntailedBy: []string{"イラスト", "イラストレーター", "カバーイラスト", "表紙イラスト", "口絵イラスト", "本文イラスト", "本文挿絵", "挿絵", "絵", "画", "插畫", "插画", "繪者"}},
 		{Key: "original_work", EntailedBy: []string{"原作"}},
 		{Key: "character_design", EntailedBy: []string{"キャラクター原案", "キャラクターデザイン", "角色原案"}},
 		{Key: "translator", EntailedBy: []string{"翻訳", "訳", "譯者", "译者"}},
