@@ -185,13 +185,17 @@ TRUNCATE catalog_merge_archive;
 -- Editor phase 2 (2026-10-21): merge movements snapshot user rows as JSON like
 -- the archive, and discussions and deletion / split requests name their users
 -- in columns (proposed_by, author, watcher) the user-id guard's pattern misses.
+-- Later: followed folders, folder tags, browsing history, the activity outbox,
+-- and the log of refused machine translations.
 -- to_regclass lets the prune run on snapshots taken before these existed.
 DO $$
 DECLARE
     present text;
 BEGIN
     SELECT string_agg(format('public.%I', t), ', ') INTO present
-    FROM unnest(ARRAY['catalog_merge_movement', 'edit_discussion_post', 'edit_discussion_watcher', 'catalog_deletion_request', 'catalog_split_request']) AS t
+    FROM unnest(ARRAY['catalog_merge_movement', 'edit_discussion_post', 'edit_discussion_watcher', 'catalog_deletion_request', 'catalog_split_request',
+        'catalog_user_folder_follow', 'catalog_user_folder_tag', 'catalog_user_work_view', 'catalog_user_history_control', 'catalog_activity_item',
+        'catalog_intro_mt_rejection', 'catalog_walkthrough_draft_log']) AS t
     WHERE to_regclass('public.' || t) IS NOT NULL;
     IF present IS NOT NULL THEN
         EXECUTE 'TRUNCATE TABLE ' || present;
@@ -241,6 +245,7 @@ DELETE FROM catalog_work_popularity WHERE work_id NOT IN (SELECT id FROM keep_wo
 DELETE FROM catalog_work_rating     WHERE work_id NOT IN (SELECT id FROM keep_work);
 DELETE FROM catalog_work_screenshot WHERE work_id NOT IN (SELECT id FROM keep_work);
 DELETE FROM catalog_series_member   WHERE work_id NOT IN (SELECT id FROM keep_work);
+DELETE FROM catalog_work_media_order WHERE work_id NOT IN (SELECT id FROM keep_work);
 
 -- Work<->work relations survive only when both endpoints are kept.
 DELETE FROM catalog_work_relation
@@ -310,6 +315,15 @@ DELETE FROM catalog_label       WHERE id       NOT IN (SELECT id FROM keep_label
 -- 8. Works (parents of everything above)
 -- =============================================================================
 DELETE FROM catalog_work WHERE id NOT IN (SELECT id FROM keep_work);
+
+-- Verdicts on texts, keyed by their hash. Without its verdict an intro on an sfw
+-- work is withheld, so a seed lacking these shows works without intros.
+DELETE FROM catalog_work_intro_safety s
+WHERE NOT EXISTS (SELECT 1 FROM catalog_work_intro i WHERE md5(i.intro) = s.intro_hash);
+DELETE FROM catalog_character_intro_safety s
+WHERE NOT EXISTS (SELECT 1 FROM catalog_character_intro i WHERE md5(i.intro) = s.intro_hash);
+DELETE FROM catalog_work_title_safety s
+WHERE NOT EXISTS (SELECT 1 FROM catalog_release r WHERE md5(btrim(r.title)) = s.title_hash);
 
 -- Helper indexes served their purpose; drop them so the seed schema matches
 -- the source schema exactly.
@@ -383,6 +397,15 @@ COMMIT;
 -- =============================================================================
 -- 11. Acceptance guards
 -- =============================================================================
+
+-- A hidden link says which person is behind a pen name they keep apart. None
+-- existed on 2026-12-22; the first one needs a rule here before it can ship.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM catalog_credit_name WHERE link_visibility <> 0) THEN
+        RAISE EXCEPTION 'prune failed: catalog_credit_name holds hidden person links';
+    END IF;
+END $$;
 
 -- No table may exceed 100,000 rows.
 DO $$

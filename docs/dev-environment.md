@@ -340,6 +340,7 @@ mutated.
 | private chat + DM content (`chat_message`, `message`, `user_message`, edit history) | `[dev-scrubbed] …` synthetic text |
 | `kun_community` **held** posts (`status=1`) body + `community_flag.note` | `[dev-scrubbed] …` synthetic text |
 | `kungalgame_patch.admin_log.content` (its `delete` entries embed the deleted account, email and password hash included) | `[dev-scrubbed] …` synthetic text |
+| `creator_applications` and `editor_applications`: what applicants and reviewers wrote | `[dev-scrubbed] …` synthetic text |
 | purge archives (`kungalgame.user_purge_archive`, `kun_community.community_purge_archive`) | emptied |
 | public content (topics, replies, comments, resources, catalog, wiki, images) | **preserved verbatim** |
 
@@ -398,7 +399,10 @@ Every seeded account logs in with password `kungal-dev` (same dev-credential
 contract as the snapshot). The seed is sampled from the local snapshot
 databases: six of them are scrubbed at source, but `kun_catalog` is a raw
 production copy, so its prune empties every per-user table and fails the build
-if any other table holding a user id still has rows. Every prune also ships
+if any other table holding a user id still has rows. In every database the build
+stops when a table missing from `prune/shipped-tables.txt` holds rows, or a
+login / activity / IP column holds values, so a new table is reviewed before it
+is ever published. Every prune also ships
 private tables empty (chats, DMs, notifications, drafts, folders, moderation
 queues, purge archives, tokens, keys, federated identities, the points ledger,
 shop orders) and re-applies the snapshot's email / IP / client-secret contract
@@ -411,6 +415,8 @@ samples the local snapshot DBs (`prune/<db>.sql` per DB, keep-sets + FK-enforced
 deletes) and `publish-seed.sh` replaces the release assets in place. Check a
 build before publishing it with
 `DEVSEED_DIR=~/.cache/kungal-dev-seed/latest DEVSEED_SUFFIX=_seedcheck ./scripts/restore-dev-seed.sh --yes`.
+`DEVDB_SUFFIX=_x` on the build reads databases restored under that suffix instead
+of the ones in daily use.
 A weekly systemd user timer (`scripts/dev-seed/systemd/`) keeps the release
 fresh — freshness tracks whatever the last `refresh-dev-db` pulled.
 
