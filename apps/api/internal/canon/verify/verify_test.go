@@ -171,6 +171,21 @@ func TestASynopsisMayDropThePagesLineBreakTags(t *testing.T) {
 	}
 }
 
+func TestASynopsisMayDropTheJSONEscapeBeforeAQuote(t *testing.T) {
+	text := registry.Property{Shape: registry.ShapeText}
+	ex := Excerpt{Lines: []string{`"promo": "嫉妬で嘘をあぶりだす、<br />学園青春\"探偵\"物語。",`}}
+	for value, want := range map[string]bool{
+		"嫉妬で嘘をあぶりだす、\n学園青春\"探偵\"物語。": true,
+		"学園青春\"探偵\"物語。":              true,
+		`学園青春\"探偵\"物語。`:              true,
+		"学園青春探偵物語。":                  false,
+	} {
+		if got := Entails(text, value, ex); got != want {
+			t.Errorf("%q: %v", value, got)
+		}
+	}
+}
+
 func TestAPageCountReadsTheBookRecordKeyNotTheEbookOne(t *testing.T) {
 	shogakukan := Excerpt{URL: "https://www.shogakukan.co.jp/books/09451725", Lines: []string{
 		`"kansu_hyouji": "２"`,

@@ -34,9 +34,14 @@ var (
 	}
 )
 
-// Shogakukan's page JSON writes a synopsis's line breaks as 「<br />」. Only a
-// synopsis carrying the tags passed, so ten works showed them to readers.
+// Shogakukan's page JSON writes a synopsis's line breaks as 「<br />」 and its
+// quotes as 「\"」. Only a synopsis carrying them passed, so ten works showed the
+// tags to readers and two were about to show the backslashes.
 var lineBreakRe = regexp.MustCompile(`<br\s*/?>`)
+
+func readable(text string) string {
+	return strings.ReplaceAll(lineBreakRe.ReplaceAllString(text, " "), `\"`, `"`)
+}
 
 // Entails reports whether ex supports value for p. A shape with no textual
 // form on a page (a language tag, a structural reference) is not checked here.
@@ -54,7 +59,7 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 		if romanRe.MatchString(v) {
 			return romanAlone(text, v)
 		}
-		if strings.Contains(squash(text), v) || strings.Contains(squash(lineBreakRe.ReplaceAllString(text, " ")), v) {
+		if strings.Contains(squash(text), v) || strings.Contains(squash(readable(text)), v) {
 			return true
 		}
 		if closedBeforePartMark(squash(text), v) {
