@@ -134,6 +134,18 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 			want:   true,
 		},
 		{
+			name:   "series and number inside the closing dashes",
+			titles: []string{"デルタとガンマの理学部ノート"},
+			lines:  []string{"「夏空に、未知をさがして。 -デルタとガンマの理学部ノート４-」逆井卓馬 [電撃文庫] - KADOKAWA"},
+			want:   true,
+		},
+		{
+			name:   "rejects part of the name inside the dashes",
+			titles: []string{"理学部ノート"},
+			lines:  []string{"夏空に、未知をさがして。 -デルタとガンマの理学部ノート４-"},
+			want:   false,
+		},
+		{
 			name:   "rejects unrelated book",
 			titles: []string{"魔法科高校の劣等生"},
 			lines:  []string{"ソードアート・オンライン28 ユナイタル・リングVII"},
