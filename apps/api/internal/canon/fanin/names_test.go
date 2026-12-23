@@ -146,6 +146,36 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 			want:   false,
 		},
 		{
+			name:   "title closed by a bar and the label",
+			titles: []string{"キングダム映画ノベライズ"},
+			lines:  []string{"キングダム映画ノベライズ | ダッシュエックス文庫"},
+			want:   true,
+		},
+		{
+			name:   "rejects part of a title closed by a bar",
+			titles: []string{"キングダム"},
+			lines:  []string{"キングダム映画ノベライズ | ダッシュエックス文庫"},
+			want:   false,
+		},
+		{
+			name:   "series in its own page field",
+			titles: []string{"人生"},
+			lines:  []string{`"series_name": "人生",`},
+			want:   true,
+		},
+		{
+			name:   "rejects part of the series field",
+			titles: []string{"修学旅行"},
+			lines:  []string{`"series_name": "異世界修学旅行"`},
+			want:   false,
+		},
+		{
+			name:   "Roman numeral inside the closing dashes",
+			titles: []string{"人狼×討伐のメソッド"},
+			lines:  []string{"星繋ぐ巫女のフォークロア ‐人狼×討伐のメソッドII‐"},
+			want:   true,
+		},
+		{
 			name:   "rejects unrelated book",
 			titles: []string{"魔法科高校の劣等生"},
 			lines:  []string{"ソードアート・オンライン28 ユナイタル・リングVII"},

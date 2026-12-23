@@ -78,8 +78,11 @@ var (
 	embeddedVolRe     = regexp.MustCompile(`第?[0-9]+(?:\.[0-9]+)?[巻卷集]?(?:[〈《\(（\[【]?[上中下前後]編?[〉》\)）\]】]?)?`)
 	// 「夏空に、未知をさがして。 -デルタとガンマの理学部ノート４-」 prints the
 	// series and its number inside the dashes, after each volume's own name.
-	wrappedRunRe = regexp.MustCompile(`[-‐―—–~〜～]\s*([^-‐―—–~〜～]+?)\s*第?[0-9]+(?:\.[0-9]+)?[巻卷]?\s*[-‐―—–~〜～]`)
-	bareVolRe    = regexp.MustCompile(`第?[0-9]+(?:\.[0-9]+)?[巻卷集]?`)
+	wrappedRunRe = regexp.MustCompile(`[-‐―—–~〜～]\s*([^-‐―—–~〜～]+?)\s*(?:第?[0-9]+(?:\.[0-9]+)?[巻卷]?|[IVX]{1,6})\s*[-‐―—–~〜～]`)
+	// Shogakukan's page JSON names the series in a field of its own, and its
+	// title line runs 「人生 えくすとら」 straight on with no number to stop at.
+	seriesFieldRe = regexp.MustCompile(`^"series_name"\s*:\s*"([^"]+)"`)
+	bareVolRe     = regexp.MustCompile(`第?[0-9]+(?:\.[0-9]+)?[巻卷集]?`)
 )
 
 // titled compares title keys, not strings: an edition's page prints the
@@ -134,6 +137,13 @@ func lineTitled(l string, want []string) bool {
 		return true
 	}
 	cleaned := strings.TrimSpace(norm.NFKC.String(l))
+	if m := seriesFieldRe.FindStringSubmatch(cleaned); m != nil && slices.Contains(want, identity.TitleKey(m[1])) {
+		return true
+	}
+	// 「キングダム映画ノベライズ | ダッシュエックス文庫」 closes the title with a bar.
+	if head, _, ok := strings.Cut(cleaned, "|"); ok && slices.Contains(want, identity.TitleKey(head)) {
+		return true
+	}
 	for _, m := range wrappedRunRe.FindAllStringSubmatch(cleaned, -1) {
 		if slices.Contains(want, identity.TitleKey(m[1])) {
 			return true
