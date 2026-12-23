@@ -698,9 +698,25 @@ services:
       # provisioned (inbound callbacks 401 = fail-closed). Base URL defaults to
       # http://trust:9283 (dokploy-network service name).
       # in the config store: KUN_TRUST_CLIENT_ID, KUN_TRUST_CLIENT_SECRET, KUN_TRUST_CALLBACK_SECRET
-    # Internal only — product backends (letmoe/...) reach it at
-    # http://community:9282 over dokploy-network.
+    # In-cluster consumers (forum/patch/letmoe backends) reach it at
+    # http://community:9282 over dokploy-network. A site whose backend runs on
+    # another server uses the public path routed below.
     expose: ["9282"]
+    labels:
+      # Same shape and same rules as the artifact S2S face above: labels replace
+      # Dokploy's, credentials ride on every request, so there is no http twin.
+      #
+      # ONLY PathPrefix(`/api/v1/community`) is routed. /trust/callback, /healthz
+      # and /openapi.json are deliberately absent. Everything routed here sits
+      # behind S2SAuth: Basic client_id:secret of a client bound to a site
+      # (community_site or catalog_site), which only SQL can set.
+      traefik.enable: "true"
+      traefik.docker.network: dokploy-network
+      traefik.http.routers.infra-community-s2s.rule: Host(`api.nextmoe.dev`) && PathPrefix(`/api/v1/community`)
+      traefik.http.routers.infra-community-s2s.entrypoints: websecure
+      traefik.http.routers.infra-community-s2s.tls.certresolver: letsencrypt
+      traefik.http.routers.infra-community-s2s.service: infra-community-s2s
+      traefik.http.services.infra-community-s2s.loadbalancer.server.port: "9282"
     depends_on:
       postgres: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }           # reads oauth_clients from kun_galgame_infra

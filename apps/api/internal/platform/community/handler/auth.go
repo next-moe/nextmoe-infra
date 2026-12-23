@@ -23,11 +23,16 @@ type ctxKey string
 
 const ctxKeyClient ctxKey = "community:oauth_client"
 
+const unboundClient = "client is not bound to a site; it cannot act on the community"
+
 func S2SAuth(clients *siteRepo.OAuthClientRepository) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		client, err := authenticateBasic(c, clients)
 		if err != nil {
 			return response.Unauthorized(c, errors.ErrAuthUnauthorized)
+		}
+		if client.CommunityTenant() == "" {
+			return response.ForbiddenMsg(c, errors.ErrForbidden, unboundClient)
 		}
 		c.Locals(localClient, client)
 		return c.Next()
@@ -74,8 +79,7 @@ func clientFromCtx(ctx context.Context) *siteModel.OAuthClient {
 func siteBinding(ctx context.Context) (string, *houseError) {
 	client := clientFromCtx(ctx)
 	if client == nil || client.CommunityTenant() == "" {
-		return "", apiErrMsg(http.StatusForbidden, errors.ErrForbidden,
-			"client is not bound to a site; it cannot act on the community")
+		return "", apiErrMsg(http.StatusForbidden, errors.ErrForbidden, unboundClient)
 	}
 	return client.CommunityTenant(), nil
 }
