@@ -55,6 +55,22 @@ func TitleKey(text string) string {
 	}, norm.NFKC.String(text))
 }
 
+// SameTitle joined 「RIGHT×LIGHT」 with 「ＲＩＧＨＴ∞ＬＩＧＨＴ」 and 「GJ部」 with its
+// sequel 「ＧＪ部◎」 on TitleKey alone: symbols tell series apart, dashes and
+// brackets do not.
+func SameTitle(a, b string) bool {
+	return TitleKey(a) == TitleKey(b) && marks(a) == marks(b)
+}
+
+func marks(text string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '!' || r == '?' || unicode.IsSymbol(r) && !strings.ContainsRune("~<>|=^`", r) {
+			return r
+		}
+		return -1
+	}, norm.NFKC.String(text))
+}
+
 // NameKey drops only case, width and whitespace: 「・」 can be part of a name.
 func NameKey(name string) string {
 	return strings.ToLower(strings.Join(strings.Fields(norm.NFKC.String(name)), ""))

@@ -109,4 +109,8 @@ func TestTheSameTitleAuthorAndLabelIsTheSameWork(t *testing.T) {
 	if a := run(); a.Result != "todo" {
 		t.Errorf("a title that only resembles it is a question: %+v", a)
 	}
+	offer(pool, labelName, volume{"f", title + "◎", canontest.ISBN(), author, "", label})
+	if a := run(); a.Result != "todo" {
+		t.Errorf("a symbol tells two series apart: %+v", a)
+	}
 }

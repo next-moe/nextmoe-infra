@@ -116,7 +116,7 @@ func SameWork(ctx context.Context, client *ent.Client, cs commit.Changeset, q Qu
 			titles.Close()
 			return 0, err
 		}
-		exact = exact || identity.TitleKey(t) == identity.TitleKey(q.Name)
+		exact = exact || identity.SameTitle(t, q.Name)
 	}
 	titles.Close()
 	if err := titles.Err(); err != nil || !exact {
