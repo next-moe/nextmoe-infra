@@ -226,6 +226,7 @@ func TestARoleWordStandsAlone(t *testing.T) {
 		{"口絵・本文イラスト にゅむ", "illustrator", true},
 		{"メカニックデザイン：Ｉ-IV", "illustrator", false},
 		{"本文挿絵 谷口淳一郎", "illustrator", true},
+		{"挿画 月並 甲介", "illustrator", true},
 		{"著作 猿渡 かざみ", "author", true},
 		{"小説 綾坂キョウ", "author", true},
 	} {

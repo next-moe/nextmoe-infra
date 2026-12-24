@@ -17,7 +17,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
-const Version = "0.6.7"
+const Version = "0.6.8"
 
 // internalTables are canon's own bookkeeping; ingest never writes them.
 var internalTables = map[string]bool{
