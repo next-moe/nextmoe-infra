@@ -9866,7 +9866,7 @@ components:
           minimum: 400
           type: integer
         suspects:
-          description: "Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation."
+          description: "Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation. The one work that already holds the submitted ref or id when a claim answers ALREADY_EXISTS."
           items:
             $ref: "#/components/schemas/Suspect"
           type: array

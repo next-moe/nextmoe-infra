@@ -68,6 +68,7 @@ type SubmitWorkResult struct {
 
 type ClaimExistsError struct {
 	WorkID        int64
+	DisplayName   string
 	Site          string
 	ProductWorkID int64
 	CurrentState  string
@@ -116,6 +117,7 @@ func findClaimByAnchor(tx *gorm.DB, site string, anchors []editspec.SubmissionAn
 	}
 	var row struct {
 		ID            int64
+		DisplayName   string
 		Site          *string
 		ProductWorkID *int64
 		ClaimState    *int16
@@ -123,7 +125,7 @@ func findClaimByAnchor(tx *gorm.DB, site string, anchors []editspec.SubmissionAn
 		ExternalID    string
 	}
 	err := tx.Raw(`
-		SELECT w.id, w.site, w.product_work_id, w.claim_state,
+		SELECT w.id, w.display_name, w.site, w.product_work_id, w.claim_state,
 		       s.key AS source_key, r.external_id
 		FROM catalog_work w
 		JOIN catalog_external_ref r ON r.entity_id = w.id AND r.entity_type = ?
@@ -141,7 +143,8 @@ func findClaimByAnchor(tx *gorm.DB, site string, anchors []editspec.SubmissionAn
 		return nil, "", nil
 	}
 	return &model.CatalogWork{
-		ID: row.ID, Site: row.Site, ProductWorkID: row.ProductWorkID, ClaimState: row.ClaimState,
+		ID: row.ID, DisplayName: row.DisplayName,
+		Site: row.Site, ProductWorkID: row.ProductWorkID, ClaimState: row.ClaimState,
 	}, row.SourceKey + ":" + row.ExternalID, nil
 }
 
@@ -172,7 +175,8 @@ func (s *ClaimLifecycleService) SubmitWork(ctx context.Context, p SubmitWorkPara
 			}
 			if existing != nil {
 				return &ClaimExistsError{
-					WorkID: existing.ID, Site: p.Site, ProductWorkID: p.ProductWorkID,
+					WorkID: existing.ID, DisplayName: existing.DisplayName,
+					Site: p.Site, ProductWorkID: p.ProductWorkID,
 					CurrentState: model.ClaimStateKey(existing.Site, existing.ProductWorkID, existing.ClaimState),
 					MatchedBy:    ClaimMatchClaim,
 				}
@@ -188,7 +192,8 @@ func (s *ClaimLifecycleService) SubmitWork(ctx context.Context, p SubmitWorkPara
 					productID = *existing.ProductWorkID
 				}
 				return &ClaimExistsError{
-					WorkID: existing.ID, Site: p.Site, ProductWorkID: productID,
+					WorkID: existing.ID, DisplayName: existing.DisplayName,
+					Site: p.Site, ProductWorkID: productID,
 					CurrentState: model.ClaimStateKey(existing.Site, existing.ProductWorkID, existing.ClaimState),
 					MatchedBy:    ClaimMatchAnchor, Anchor: anchor,
 				}

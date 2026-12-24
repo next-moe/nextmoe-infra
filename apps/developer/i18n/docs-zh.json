@@ -1185,7 +1185,7 @@
   "With mode=restore: restore the state recorded before the entity's first edit instead of the state after revision_id, which then only names the entity. 422 when no such state was recorded.": "配合 mode=restore：恢复实体第一次编辑前记录下的状态，而不是 revision_id 之后的状态，此时 revision_id 只用来指明实体。没有记录这种状态时返回 422。",
   "With mode=undo: overwrite fields a later revision also changed instead of answering 409 REVERT_CONFLICT.": "配合 mode=undo：覆盖之后的修订也改动过的字段，而不是返回 409 REVERT_CONFLICT。",
   "restore (default) brings every field back to its value after revision_id. undo puts back, for only the fields revision_id changed, the values they held just before it.": "restore（默认）把所有字段恢复到 revision_id 之后的值。undo 只把 revision_id 改动过的字段恢复为它们在该修订之前的值。",
-  "Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation.": "code 为 DUPLICATE_SUSPECTS 时，与提交名称同名的在用条目：认领铸造时为作品，新建时为所请求的家族。",
+  "Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation. The one work that already holds the submitted ref or id when a claim answers ALREADY_EXISTS.": "code 为 DUPLICATE_SUSPECTS 时，与提交名称同名的在用条目：认领铸造时为作品，新建时为所请求的家族。认领返回 ALREADY_EXISTS 时，是已经持有所提交 ref 或 id 的那一部作品。",
   "The matching entry's display name. Must not be used as a discriminant.": "匹配条目的显示名。不得用作判别条件。",
   "Catalog id of the matching entry.": "匹配条目的 catalog id。",
   "The creation parameters the proposal was filed with (e.g. work_id for a release). Empty object when the family takes none.": "提案提交时携带的创建参数（如发行的 work_id）。该家族不接受参数时为空对象。",

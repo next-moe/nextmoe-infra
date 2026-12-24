@@ -322,7 +322,7 @@ func (c *Catalog) CreateClaim(ctx context.Context, workID, siteWorkID, displayNa
 			if c.Public == nil {
 				continue
 			}
-			id, lerr := c.Public.LookupEntityID(ctx, r.Source, r.ExternalID, catmodel.EntityTypeWork)
+			id, lerr := c.Public.LookupWorkByRef(ctx, r.Source, r.ExternalID)
 			if lerr != nil {
 				return repr.ClaimRecord{}, lerr
 			}
@@ -333,9 +333,15 @@ func (c *Catalog) CreateClaim(ctx context.Context, workID, siteWorkID, displayNa
 				// rides the same rule: it mints a release row, and a claim would
 				// silently drop the date.
 				if len(fields) > 0 || released.Given() {
-					return repr.ClaimRecord{}, problem.New(problem.CodeAlreadyExists, "", "",
+					p := problem.New(problem.CodeAlreadyExists, "", "",
 						r.Source+":"+r.ExternalID+" already belongs to work "+repr.ID(id)+
 							"; claim it without field_values or released, or propose an edit against it.")
+					name, nerr := c.Public.WorkDisplayName(ctx, id)
+					if nerr != nil {
+						return repr.ClaimRecord{}, nerr
+					}
+					p.Suspects = []problem.Suspect{{ID: repr.ID(id), DisplayName: name}}
+					return repr.ClaimRecord{}, p
 				}
 				return c.actClaim(ctx, uid, site, id, siteWorkID)
 			}
@@ -636,7 +642,9 @@ func claimWriteErr(err error) error {
 	}
 	var exists *catsvc.ClaimExistsError
 	if errors.As(err, &exists) {
-		return problem.New(problem.CodeAlreadyExists, "", "", exists.Error())
+		p := problem.New(problem.CodeAlreadyExists, "", "", exists.Error())
+		p.Suspects = []problem.Suspect{{ID: repr.ID(exists.WorkID), DisplayName: exists.DisplayName}}
+		return p
 	}
 	var dupes *catsvc.WorkDupeSuspectsError
 	if errors.As(err, &dupes) {

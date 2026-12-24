@@ -619,7 +619,7 @@ The lanes:
 | Body | Result |
 |---|---|
 | `work_id` + `field_values` | **422** `VALIDATION_FAILED`, pointer `/field_values` |
-| `refs` that resolve to a work, **with** `field_values` | **409** `ALREADY_EXISTS`, naming the anchor and that work's id |
+| `refs` that resolve to a work, **with** `field_values` | **409** `ALREADY_EXISTS`, naming the anchor and that work's id; `suspects[]` carries the work |
 | `refs` that resolve to a work, no `field_values` | claims it — unchanged |
 | `refs` with no match, `field_values` | mints; the ref-derived URLs are unioned into `catalog.work.links` |
 | `site_work_id` + `field_values` | mints anchored to the site's own id |
@@ -632,6 +632,10 @@ Decisions behind that table:
   for a work they believe is new, so claiming the match would answer 201 while
   dropping the whole map on the floor. The last-resort problem now reads
   "work_id, refs, site_work_id, or field_values is required."
+- **A ref is looked up on releases too.** DLsite, Getchu, Steam and VNDB `r` ids
+  hang on releases, so `refs` (here and on `GET /v2/catalog/works?refs=`) and an
+  id typed into `GET /v2/catalog/works?q=` resolve to the release's work when no
+  work carries the id itself.
 - **The ref anchors survive a caller who also sends links.** The URLs derived
   from `refs` are unioned into `catalog.work.links` rather than replacing or
   being replaced by the caller's list, deduped on the exact URL string. They are

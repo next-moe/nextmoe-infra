@@ -1,18 +1,23 @@
 <script setup lang="ts">
-import type { CatalogObjectSchema } from '#shared/types/catalog'
+import type {
+  CatalogObjectSchema,
+  CatalogWorkList
+} from '#shared/types/catalog'
 import { EDIT_CONFIGS } from '~/constants/editEntities'
 import {
   duplicateSuspects,
-  parseRefs,
+  existingWorks,
   parseReleaseDate,
   type DuplicateSuspect
 } from '~/utils/creation'
 import { newIdempotencyKey, problemMessage } from '~/utils/review/problem'
+import { parseWorkRefs, workRefKey } from '~/utils/workRefs'
 
 const OLANG = 'catalog.work.olang'
 const TITLES = 'catalog.work.titles'
 
 const api = useEditorApi()
+const preferences = useEditorPreferences()
 
 const { data: schema, pending: schemaPending } = useLazyAsyncData(
   'create-work-schema',
@@ -37,8 +42,9 @@ const releasedText = ref('')
 const submitting = ref(false)
 const suspects = ref<DuplicateSuspect[]>([])
 const duplicateOpen = ref(false)
+const alreadyExists = ref(false)
 
-const refs = computed(() => parseRefs(refsText.value))
+const refs = computed(() => parseWorkRefs(refsText.value))
 const released = computed(() =>
   releasedText.value.trim() ? parseReleaseDate(releasedText.value) : null
 )
@@ -52,8 +58,28 @@ const canSubmit = computed(
   () =>
     displayName.value.trim() !== '' &&
     !releasedInvalid.value &&
-    !titleNeedsLang.value
+    !titleNeedsLang.value &&
+    !refs.value.unknown.length
 )
+
+const worksOfRefs = async (): Promise<DuplicateSuspect[]> => {
+  if (!refs.value.refs.length) {
+    return []
+  }
+  const list = await api<CatalogWorkList>('/v2/catalog/works', {
+    query: { refs: refs.value.refs.map(workRefKey).join(','), nsfw: true }
+  }).catch(() => null)
+  return (list?.items ?? []).map((work) => ({
+    id: work.id,
+    display_name: preferences.nameOf(work) || work.display_name
+  }))
+}
+
+const showSuspects = (found: DuplicateSuspect[], exact: boolean) => {
+  suspects.value = found
+  alreadyExists.value = exact
+  duplicateOpen.value = true
+}
 
 let idempotencyKey: string | null = null
 
@@ -77,6 +103,11 @@ const submit = async (confirmDuplicates = false) => {
     ]
   }
   try {
+    const known = await worksOfRefs()
+    if (known.length) {
+      showSuspects(known, true)
+      return
+    }
     const claim = await api<{ id: string; state: string }>('/v2/me/claims', {
       method: 'POST',
       headers: { 'Idempotency-Key': idempotencyKey },
@@ -85,7 +116,7 @@ const submit = async (confirmDuplicates = false) => {
         ...(Object.keys(fieldValues).length
           ? { field_values: fieldValues }
           : {}),
-        ...(refs.value.length ? { refs: refs.value } : {}),
+        ...(refs.value.refs.length ? { refs: refs.value.refs } : {}),
         ...(released.value ? { released: released.value } : {}),
         ...(confirmDuplicates ? { confirm_duplicates: true } : {})
       }
@@ -101,10 +132,10 @@ const submit = async (confirmDuplicates = false) => {
     await navigateTo(`/works/${claim.id}/edit`)
   } catch (error) {
     idempotencyKey = null
-    const found = duplicateSuspects(error)
+    const existing = existingWorks(error)
+    const found = existing ?? duplicateSuspects(error)
     if (found) {
-      suspects.value = found
-      duplicateOpen.value = true
+      showSuspects(found, Boolean(existing))
       return
     }
     useKunMessage(problemMessage(error, '创建失败'), 'error')
@@ -163,11 +194,20 @@ const submit = async (confirmDuplicates = false) => {
         <KunInput
           v-model="refsText"
           aria-label="资料站链接"
-          placeholder="例如 vndb:v17  bangumi:12345"
+          placeholder="粘贴作品页网址，或填 RJ162718、v17"
+          :is-invalid="refs.unknown.length > 0"
         />
-        <p class="text-default-400 text-xs">
-          可选，空格分隔。资料站 ID
-          已经对应到某部作品时，会直接认领那部作品而不是新建。
+        <p
+          v-if="refs.unknown.length"
+          class="text-danger-500 text-xs wrap-anywhere"
+        >
+          无法识别「{{ refs.unknown.join('、') }}」。这里只填
+          VNDB、Bangumi、DLsite、Steam
+          的作品页网址或编号，其他链接请在创建后的编辑页补充。
+        </p>
+        <p v-else class="text-default-400 text-xs">
+          可选，多个用空格分隔，支持 VNDB、Bangumi、DLsite 和
+          Steam。作品已经收录时会告诉你是哪一部，不会重复创建。
         </p>
       </div>
 
@@ -198,6 +238,7 @@ const submit = async (confirmDuplicates = false) => {
       v-model="duplicateOpen"
       :suspects="suspects"
       path="/works"
+      :exact="alreadyExists"
       :submitting="submitting"
       @confirm="submit(true)"
     />
