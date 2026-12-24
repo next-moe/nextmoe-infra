@@ -115,6 +115,23 @@ func TestNormalizeVNDBID(t *testing.T) {
 	}
 }
 
+func TestNormalizeDLsiteID(t *testing.T) {
+	for in, want := range map[string]string{
+		"RJ162718":    "RJ162718",
+		" rj162718 ":  "RJ162718",
+		"RJ01234567":  "RJ01234567",
+		"VJ015443":    "VJ015443",
+		"RJ":          "",
+		"RJ1627":      "",
+		"RJ162718 DL": "",
+		"162718":      "",
+	} {
+		if got := normalizeDLsiteID(in); got != want {
+			t.Fatalf("normalizeDLsiteID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 var worksSearchTestPrefix = dbtest.SearchIndexPrefix("svc")
 
 func sweepWorksSearchIndexes() {
@@ -424,6 +441,32 @@ func TestWorksSearchVNDBShortCircuit(t *testing.T) {
 	}
 	if miss.Total != 0 || len(miss.Items) != 0 || miss.Page != 1 {
 		t.Fatalf("v999999 = %+v, want an empty page-1 envelope", miss)
+	}
+}
+
+func TestWorksSearchDLsiteShortCircuit(t *testing.T) {
+	c := seedSearchCorpus(t)
+	var dlsite int16
+	if err := testDB.Raw(`SELECT id FROM catalog_source WHERE key = 'dlsite'`).Scan(&dlsite).Error; err != nil || dlsite == 0 {
+		t.Fatalf("dlsite source = %d, %v", dlsite, err)
+	}
+	rel := model.CatalogRelease{WorkID: c.r18, Kind: model.ReleaseKindDefault, Extra: []byte(`{}`), FieldProvenance: []byte(`{}`)}
+	if err := testDB.Create(&rel).Error; err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if err := testDB.Create(&model.CatalogExternalRef{
+		SourceID: dlsite, ExternalID: "RJ162718", EntityType: model.EntityTypeRelease,
+		EntityID: rel.ID, LinkKind: model.LinkKindExact, MatchedBy: "test",
+	}).Error; err != nil {
+		t.Fatalf("anchor dlsite number: %v", err)
+	}
+	for _, q := range []string{"RJ162718", " rj162718 "} {
+		if got := searchIDs(t, c.svc, WorksSearchFilter{Q: q, NSFW: true, OLang: PublicOLang{All: true}}); len(got) != 1 || got[0] != c.r18 {
+			t.Fatalf("%q = %v, want [%d]", q, got, c.r18)
+		}
+	}
+	if got := searchIDs(t, c.svc, WorksSearchFilter{Q: "RJ999999", NSFW: true, OLang: PublicOLang{All: true}}); len(got) != 0 {
+		t.Fatalf("RJ999999 = %v, want nothing", got)
 	}
 }
 

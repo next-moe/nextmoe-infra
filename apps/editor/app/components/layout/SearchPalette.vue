@@ -2,6 +2,7 @@
 import type { KunCommandGroup, KunCommandItem } from '@kungal/ui-vue'
 import type { CatalogSearchList } from '#shared/types/catalog'
 import { SEARCH_FAMILIES } from '~/constants/search'
+import { isWorkNumber } from '~/utils/workRefs'
 
 const api = useEditorApi()
 const preferences = useEditorPreferences()
@@ -18,7 +19,10 @@ const runSearch = async (q: string) => {
   loading.value = true
   const results = await Promise.all(
     SEARCH_FAMILIES.map(async (family) => {
-      if (family.searchVia === 'list') {
+      if (
+        family.searchVia === 'list' ||
+        (family.object === 'work' && isWorkNumber(q))
+      ) {
         const list = await api<{
           items?: { id: string; display_name?: string; title?: string }[]
         }>(`/v2/catalog/${family.collection}`, {

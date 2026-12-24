@@ -9337,7 +9337,7 @@ export interface components {
              * @description HTTP status. Matches the response status line.
              */
             status: number;
-            /** @description Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation. */
+            /** @description Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation. The one work that already holds the submitted ref or id when a claim answers ALREADY_EXISTS. */
             suspects?: components["schemas"]["Suspect"][];
             /** @description Stable English phrase for this type. Does not vary per request. */
             title: string;
