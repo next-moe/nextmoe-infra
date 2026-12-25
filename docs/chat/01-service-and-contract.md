@@ -459,6 +459,9 @@ ask the server for the rest.
   administrators' connections get
   `{"type": "group_join_requests", "conversation_id", "count"}`; the one let in
   gets `group_joined`. A refusal is not told.
+- While very many people join one group at once, joining can answer `429` with
+  `Retry-After` after a few seconds of waiting: messages go first. Try again
+  then; the same link or button works.
 - The service message says how someone came: `members_added` (added by the
   sender), `joined_by_link` (by a link, also when an administrator let them in),
   or `member_joined` (since 1.3.1: from the directory, or by accepting an

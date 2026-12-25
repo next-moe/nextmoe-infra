@@ -111,6 +111,9 @@ type Service struct {
 	bg        sync.WaitGroup
 
 	announcing [64]sync.Mutex
+	writers    gates
+	joiners    gates
+	groupWait  time.Duration
 }
 
 type Options struct {
@@ -130,6 +133,9 @@ func New(db *gorm.DB, o Options) *Service {
 	if s.now == nil {
 		s.now = time.Now
 	}
+	s.groupWait = groupQueueWait
+	s.writers.open(writersPerGroup)
+	s.joiners.open(1)
 	return s
 }
 
