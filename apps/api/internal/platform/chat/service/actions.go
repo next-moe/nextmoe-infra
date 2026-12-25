@@ -73,12 +73,9 @@ func quoteEditUpdates(conversationID int64, members []model.ChatMember, seqs []i
 	return ups
 }
 
-func eraseTx(tx *gorm.DB, conversationID int64, members []model.ChatMember, targets []model.ChatMessage, now time.Time) ([]model.ChatUpdate, error) {
-	if len(targets) == 0 {
-		return nil, nil
-	}
+func eraseRows(tx *gorm.DB, conversationID int64, targets []model.ChatMessage, now time.Time) (seqs, stripped []int64, err error) {
 	ids := make([]int64, len(targets))
-	seqs := make([]int64, len(targets))
+	seqs = make([]int64, len(targets))
 	for i, t := range targets {
 		ids[i], seqs[i] = t.ID, t.Seq
 	}
@@ -86,12 +83,20 @@ func eraseTx(tx *gorm.DB, conversationID int64, members []model.ChatMember, targ
 		UPDATE chat_message SET deleted_at = ?, text = '', entities = NULL, media = NULL,
 		       reply_quote = NULL, context = NULL, pinned_at = NULL
 		 WHERE id IN ?`, now, ids).Error; err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := tx.Where("message_id IN ?", ids).Delete(&model.ChatReaction{}).Error; err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	stripped, err := stripQuotesTx(tx, conversationID, seqs)
+	stripped, err = stripQuotesTx(tx, conversationID, seqs)
+	return seqs, stripped, err
+}
+
+func eraseTx(tx *gorm.DB, conversationID int64, members []model.ChatMember, targets []model.ChatMessage, now time.Time) ([]model.ChatUpdate, error) {
+	if len(targets) == 0 {
+		return nil, nil
+	}
+	seqs, stripped, err := eraseRows(tx, conversationID, targets, now)
 	if err != nil {
 		return nil, err
 	}
@@ -123,6 +128,14 @@ func checkSeqs(seqs []int64) error {
 func (s *Service) DeleteMessages(ctx context.Context, a Actor, conversationID int64, seqs []int64, forEveryone bool) ([]int64, error) {
 	if err := checkSeqs(seqs); err != nil {
 		return nil, err
+	}
+	if kind, err := s.conversationKind(ctx, conversationID); err != nil {
+		return nil, err
+	} else if kind == model.KindGroup {
+		if !forEveryone {
+			return nil, &InvalidError{Field: "for_everyone", Reason: "a group message can only be deleted for everyone"}
+		}
+		return s.deleteGroupMessages(ctx, a, conversationID, seqs)
 	}
 	var (
 		done    []int64
@@ -178,6 +191,24 @@ func (s *Service) DeleteMessages(ctx context.Context, a Actor, conversationID in
 	return done, nil
 }
 
+func setReaction(tx *gorm.DB, messageID, uid int64, reaction *string, now time.Time) (changed bool, err error) {
+	var current []string
+	if err := tx.Model(&model.ChatReaction{}).Where("message_id = ? AND user_id = ?", messageID, uid).
+		Pluck("reaction", &current).Error; err != nil {
+		return false, err
+	}
+	if reaction == nil && len(current) == 0 || reaction != nil && len(current) == 1 && current[0] == *reaction {
+		return false, nil
+	}
+	if err := tx.Where("message_id = ? AND user_id = ?", messageID, uid).Delete(&model.ChatReaction{}).Error; err != nil {
+		return false, err
+	}
+	if reaction == nil {
+		return true, nil
+	}
+	return true, tx.Create(&model.ChatReaction{MessageID: messageID, UserID: uid, Reaction: *reaction, CreatedAt: now}).Error
+}
+
 func (s *Service) React(ctx context.Context, a Actor, messageID int64, reaction *string) ([]dto.ReactionCount, error) {
 	if reaction != nil && !knownReaction(*reaction) {
 		return nil, &InvalidError{Field: "reaction", Reason: "not in the reaction vocabulary"}
@@ -185,6 +216,11 @@ func (s *Service) React(ctx context.Context, a Actor, messageID int64, reaction 
 	conversationID, err := s.conversationOfMessage(ctx, messageID)
 	if err != nil {
 		return nil, err
+	}
+	if kind, err := s.conversationKind(ctx, conversationID); err != nil {
+		return nil, err
+	} else if kind == model.KindGroup {
+		return s.reactInGroup(ctx, a, conversationID, messageID, reaction)
 	}
 	var (
 		msg     model.ChatMessage
@@ -210,24 +246,9 @@ func (s *Service) React(ctx context.Context, a Actor, messageID int64, reaction 
 		if msg.Kind != model.MessageKindMessage {
 			return &InvalidError{Field: "message", Reason: "service messages take no reactions"}
 		}
-		var current []string
-		if err := tx.Model(&model.ChatReaction{}).Where("message_id = ? AND user_id = ?", msg.ID, a.UserID).
-			Pluck("reaction", &current).Error; err != nil {
-			return err
-		}
-		if reaction == nil && len(current) == 0 || reaction != nil && len(current) == 1 && current[0] == *reaction {
-			changed = false
-			return nil
-		}
-		changed = true
 		now := s.now()
-		if err := tx.Where("message_id = ? AND user_id = ?", msg.ID, a.UserID).Delete(&model.ChatReaction{}).Error; err != nil {
+		if changed, err = setReaction(tx, msg.ID, a.UserID, reaction, now); err != nil || !changed {
 			return err
-		}
-		if reaction != nil {
-			if err := tx.Create(&model.ChatReaction{MessageID: msg.ID, UserID: a.UserID, Reaction: *reaction, CreatedAt: now}).Error; err != nil {
-				return err
-			}
 		}
 		ups := make([]pendingUpdate, 0, len(members))
 		for _, m := range members {
@@ -242,24 +263,29 @@ func (s *Service) React(ctx context.Context, a Actor, messageID int64, reaction 
 	if changed {
 		s.publishReactionUpdates(ctx, updates, msg.ID)
 	}
-	reactions, err := loadReactions(s.db.WithContext(ctx), a.UserID, []int64{msg.ID})
+	return s.reactionsOf(ctx, a.UserID, msg.ID)
+}
+
+func (s *Service) reactionsOf(ctx context.Context, viewer, messageID int64) ([]dto.ReactionCount, error) {
+	reactions, err := loadReactions(s.db.WithContext(ctx), viewer, []int64{messageID})
 	if err != nil {
 		return nil, err
 	}
-	out := reactions[msg.ID]
+	out := reactions[messageID]
 	if out == nil {
 		out = []dto.ReactionCount{}
 	}
 	return out, nil
 }
 
-// Muted until unmuted is a real far-future timestamp, never Postgres'
-
-// infinity, which time.Time and pgx cannot carry.
-
 func (s *Service) SetPinned(ctx context.Context, a Actor, conversationID, seq int64, pinned bool) error {
 	if err := s.allow(ctx, "pin:"+itoa(a.UserID), pinsPerMinute, time.Minute); err != nil {
 		return err
+	}
+	if kind, err := s.conversationKind(ctx, conversationID); err != nil {
+		return err
+	} else if kind == model.KindGroup {
+		return s.pinInGroup(ctx, a, conversationID, seq, pinned)
 	}
 	var (
 		updates    []model.ChatUpdate
@@ -270,9 +296,6 @@ func (s *Service) SetPinned(ctx context.Context, a Actor, conversationID, seq in
 		conv, members, me, err := lockAsMember(tx, conversationID, a.UserID)
 		if err != nil {
 			return err
-		}
-		if conv.Kind == model.KindGroup && me.Role == model.RoleMember {
-			return ErrNotPermitted
 		}
 		if conv.Kind == model.KindDirect {
 			peer, err := s.directPeer(ctx, conv, members, me)
@@ -332,6 +355,11 @@ func (s *Service) SetPinned(ctx context.Context, a Actor, conversationID, seq in
 }
 
 func (s *Service) Typing(ctx context.Context, a Actor, conversationID int64) error {
+	if kind, err := s.conversationKind(ctx, conversationID); err != nil {
+		return err
+	} else if kind == model.KindGroup {
+		return s.typingInGroup(ctx, a, conversationID)
+	}
 	var members []model.ChatMember
 	if err := s.db.WithContext(ctx).Where("conversation_id = ? AND left_at IS NULL", conversationID).Find(&members).Error; err != nil {
 		return err
@@ -340,7 +368,7 @@ func (s *Service) Typing(ctx context.Context, a Actor, conversationID int64) err
 	if me == nil {
 		return ErrNotFound
 	}
-	if err := s.allow(ctx, "typing:"+itoa(a.UserID)+":"+itoa(conversationID), 1, typingWindow); err != nil {
+	if s.allow(ctx, typingKey(a.UserID, conversationID), 1, typingWindow) != nil {
 		return nil
 	}
 	if me.AcceptedAt == nil || s.pub == nil {
@@ -355,7 +383,7 @@ func (s *Service) Typing(ctx context.Context, a Actor, conversationID int64) err
 			return nil
 		}
 	}
-	event := map[string]any{"type": "typing", "conversation_id": dto.ID(conversationID), "user_id": dto.ID(a.UserID)}
+	event := typingEvent(a.UserID, conversationID)
 	var out []Delivery
 	for _, m := range members {
 		if m.UserID != a.UserID && m.AcceptedAt != nil {
@@ -364,4 +392,12 @@ func (s *Service) Typing(ctx context.Context, a Actor, conversationID int64) err
 	}
 	s.pub.Publish(ctx, out)
 	return nil
+}
+
+func typingKey(uid, conversationID int64) string {
+	return "typing:" + itoa(uid) + ":" + itoa(conversationID)
+}
+
+func typingEvent(uid, conversationID int64) map[string]any {
+	return map[string]any{"type": "typing", "conversation_id": dto.ID(conversationID), "user_id": dto.ID(uid)}
 }

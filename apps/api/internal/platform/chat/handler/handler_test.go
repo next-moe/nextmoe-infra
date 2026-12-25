@@ -38,6 +38,7 @@ func TestMain(m *testing.M) {
 		dbtest.SkipMainf("chat/handler", "cannot connect to test database: %v", err)
 	}
 	sqlDB, _ := db.DB()
+	sqlDB.SetMaxOpenConns(10)
 	conn, err := sqlDB.Conn(context.Background())
 	if err == nil {
 		_, _ = conn.ExecContext(context.Background(), "SELECT pg_advisory_lock($1)", suiteLockKey)
@@ -81,6 +82,16 @@ func (everyoneFollows) BlockedEitherWay(context.Context, int64, int64) (bool, er
 }
 func (everyoneFollows) Follows(context.Context, int64, int64) (bool, error) { return true, nil }
 func (everyoneFollows) TrustLevel(context.Context, int64) (int16, error)    { return 1, nil }
+func (everyoneFollows) BlockersOf(context.Context, int64, []int64) (map[int64]bool, error) {
+	return nil, nil
+}
+func (everyoneFollows) FollowersOf(_ context.Context, _ int64, among []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	for _, id := range among {
+		out[id] = true
+	}
+	return out, nil
+}
 
 // Tokens are "<scope>:<uid>", e.g. "write:1".
 func identify(_ context.Context, raw string) (Identity, error) {
@@ -294,7 +305,7 @@ func TestProblemOfRateLimitCarriesRetryAfter(t *testing.T) {
 func TestRealtimeTokenClaims(t *testing.T) {
 	iss := realtime.NewTokenIssuer("secret", time.Minute)
 	now := time.Unix(1_800_000_000, 0)
-	raw, exp, err := iss.Issue(42, now)
+	raw, exp, err := iss.Issue(42, nil, now)
 	if err != nil {
 		t.Fatal(err)
 	}

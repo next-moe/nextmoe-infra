@@ -12,11 +12,17 @@ import (
 )
 
 type ReadResult struct {
-	LastReadSeq int64
-	UnreadCount int32
+	LastReadSeq        int64
+	UnreadCount        int32
+	UnreadMentionCount int32
 }
 
 func (s *Service) Read(ctx context.Context, a Actor, conversationID, maxSeq int64) (*ReadResult, error) {
+	if kind, err := s.conversationKind(ctx, conversationID); err != nil {
+		return nil, err
+	} else if kind == model.KindGroup {
+		return s.readGroup(ctx, a, conversationID, maxSeq)
+	}
 	var (
 		res     ReadResult
 		updates []model.ChatUpdate
@@ -75,6 +81,11 @@ func (s *Service) Read(ctx context.Context, a Actor, conversationID, maxSeq int6
 }
 
 func (s *Service) Accept(ctx context.Context, a Actor, conversationID int64) error {
+	if kind, err := s.conversationKind(ctx, conversationID); err != nil {
+		return err
+	} else if kind == model.KindGroup {
+		return s.acceptGroupInvite(ctx, a, conversationID)
+	}
 	var updates []model.ChatUpdate
 	err := s.withRetry(ctx, func(tx *gorm.DB) error {
 		conv, members, me, err := lockAsMember(tx, conversationID, a.UserID)
@@ -113,6 +124,8 @@ type DialogPatch struct {
 	Archived     *bool
 	Pinned       *bool
 	MarkedUnread *bool
+
+	NotificationLevel *string
 }
 
 var MutedForever = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
@@ -123,7 +136,7 @@ func (s *Service) UpdateDialog(ctx context.Context, a Actor, conversationID int6
 		updates []model.ChatUpdate
 	)
 	err := s.withRetry(ctx, func(tx *gorm.DB) error {
-		conv, _, me, err := lockAsMember(tx, conversationID, a.UserID)
+		conv, me, err := lockOwnDialog(tx, conversationID, a.UserID)
 		if err != nil {
 			return err
 		}
@@ -194,7 +207,30 @@ func (s *Service) UpdateDialog(ctx context.Context, a Actor, conversationID int6
 			me.MarkedUnread = *p.MarkedUnread
 			data["marked_unread"] = *p.MarkedUnread
 		}
-		state = dialogView(*me)
+		if p.NotificationLevel != nil {
+			if conv.Kind != model.KindGroup {
+				return &InvalidError{Field: "notification_level", Reason: "only a group has one"}
+			}
+			if *p.NotificationLevel != model.NotifyAll && *p.NotificationLevel != model.NotifyMentions {
+				return &InvalidError{Field: "notification_level", Reason: "must be all or mentions"}
+			}
+			set["notification_level"] = *p.NotificationLevel
+			me.NotificationLevel = p.NotificationLevel
+			data["notification_level"] = *p.NotificationLevel
+		}
+		if conv.Kind == model.KindGroup {
+			var group model.ChatGroup
+			if err := tx.Where("conversation_id = ?", conv.ID).Take(&group).Error; err != nil {
+				return err
+			}
+			counts, err := groupCounts(tx, a.UserID, []int64{conv.ID})
+			if err != nil {
+				return err
+			}
+			state = groupDialogView(*me, *conv, group, counts[conv.ID], now)
+		} else {
+			state = dialogView(*me)
+		}
 		if len(set) == 0 {
 			return nil
 		}
@@ -225,7 +261,7 @@ func (s *Service) SaveDraft(ctx context.Context, a Actor, conversationID int64, 
 		updates []model.ChatUpdate
 	)
 	err = s.withRetry(ctx, func(tx *gorm.DB) error {
-		conv, _, _, err := lockAsMember(tx, conversationID, a.UserID)
+		conv, _, err := lockOwnDialog(tx, conversationID, a.UserID)
 		if err != nil {
 			return err
 		}
@@ -252,13 +288,23 @@ func (s *Service) SaveDraft(ctx context.Context, a Actor, conversationID int64, 
 }
 
 func (s *Service) ClearHistory(ctx context.Context, a Actor, conversationID int64, remove bool) error {
+	if remove {
+		if kind, err := s.conversationKind(ctx, conversationID); err != nil {
+			return err
+		} else if kind == model.KindGroup {
+			return s.declineGroupInvite(ctx, a, conversationID)
+		}
+	}
 	var updates []model.ChatUpdate
 	err := s.withRetry(ctx, func(tx *gorm.DB) error {
-		conv, _, _, err := lockAsMember(tx, conversationID, a.UserID)
+		conv, _, err := lockOwnDialog(tx, conversationID, a.UserID)
 		if err != nil {
 			return err
 		}
 		now := s.now()
+		if err := tx.Where("user_id = ? AND conversation_id = ?", a.UserID, conv.ID).Delete(&model.ChatUnreadMention{}).Error; err != nil {
+			return err
+		}
 		set := map[string]any{
 			"cleared_through_seq": conv.LastSeq, "last_read_seq": conv.LastSeq,
 			"unread_count": 0, "marked_unread": false, "updated_at": now,

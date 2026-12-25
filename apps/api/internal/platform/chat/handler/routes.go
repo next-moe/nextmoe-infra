@@ -40,7 +40,7 @@ func (h *Handler) register(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "editChatMessage", Method: http.MethodPatch, Path: "/v2/chat/messages/{id}", Tags: tag, Errors: writeErrs,
 		Summary: "Edit the caller's own message within 48 hours of sending"}, h.edit)
 	huma.Register(api, huma.Operation{OperationID: "deleteChatMessages", Method: http.MethodPost, Path: "/v2/chat/conversations/{id}/messages/delete", Tags: tag, Errors: writeErrs,
-		Summary: "Delete the caller's own messages for everyone, or hide any messages from the caller alone"}, h.deleteMessages)
+		Summary: "Delete messages for everyone (the caller's own; in a group, anyone's for an administrator), or hide any from the caller alone (direct only)"}, h.deleteMessages)
 	huma.Register(api, huma.Operation{OperationID: "setChatReaction", Method: http.MethodPut, Path: "/v2/chat/messages/{id}/reaction", Tags: tag, Errors: writeErrs,
 		Summary: "Set the caller's reaction to a message, replacing any earlier one; null removes it"}, h.react)
 	huma.Register(api, huma.Operation{OperationID: "readChatConversation", Method: http.MethodPost, Path: "/v2/chat/conversations/{id}/read", Tags: tag, Errors: writeErrs,
@@ -75,7 +75,9 @@ func (h *Handler) register(api huma.API) {
 		Summary: "The reaction vocabulary (the forum's, which is Telegram's default set)"}, h.reactions)
 	huma.Register(api, huma.Operation{OperationID: "createChatRealtimeToken", Method: http.MethodPost, Path: "/v2/chat/realtime-token", Tags: tag, Errors: writeErrs,
 		Summary:     "A short-lived token for the realtime connection",
-		Description: "Connect a Centrifugo client to url with this token; it subscribes to the caller's own channel. Fetch a new one from here when the client asks for a refresh."}, h.realtimeToken)
+		Description: "Connect a Centrifugo client to url with this token; it subscribes to the caller's own channel, and with groups to the channels of their groups. Fetch a new one from here whenever the client asks for one, reconnecting included."}, h.realtimeToken)
+
+	h.registerGroups(api)
 }
 
 func parseID(ctx context.Context, name, raw string) (int64, error) {
@@ -102,13 +104,20 @@ type MessagePath struct {
 	ID string `path:"id" pattern:"^[0-9]+$" maxLength:"20" doc:"Message id."`
 }
 
+// Groups is how a client says it handles groups. The clients of 1.2.0 do not
+// send it, and are shown none.
+type Groups struct {
+	Groups bool `query:"groups" doc:"include groups; without it groups are left out everywhere, for clients that predate them"`
+}
+
 type stateOutput struct{ Body dto.State }
 
-func (h *Handler) state(ctx context.Context, _ *struct{}) (*stateOutput, error) {
+func (h *Handler) state(ctx context.Context, in *Groups) (*stateOutput, error) {
 	a, err := actorFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
+	a.Groups = in.Groups
 	st, err := h.opt.Chat.State(ctx, a)
 	if err != nil {
 		return nil, fail(ctx, "state", err)
@@ -117,6 +126,7 @@ func (h *Handler) state(ctx context.Context, _ *struct{}) (*stateOutput, error) 
 }
 
 type updatesInput struct {
+	Groups
 	After int64 `query:"after" minimum:"0" doc:"the last update_seq the client has applied; 0 for none"`
 	Limit int   `query:"limit" minimum:"0" maximum:"100" doc:"page size, default 50"`
 }
@@ -139,6 +149,7 @@ func (h *Handler) updates(ctx context.Context, in *updatesInput) (*updatesOutput
 	if err != nil {
 		return nil, err
 	}
+	a.Groups = in.Groups.Groups
 	page, err := h.opt.Chat.Updates(ctx, a, in.After, in.Limit)
 	if err != nil {
 		return nil, fail(ctx, "updates", err)
@@ -150,6 +161,7 @@ func (h *Handler) updates(ctx context.Context, in *updatesInput) (*updatesOutput
 }
 
 type conversationsInput struct {
+	Groups
 	Folder string `query:"folder" enum:"inbox,archive,requests" doc:"default inbox"`
 	Cursor string `query:"cursor" maxLength:"512" doc:"next_cursor from the previous page"`
 	Limit  int    `query:"limit" minimum:"0" maximum:"100" doc:"page size, default 50"`
@@ -169,6 +181,7 @@ func (h *Handler) conversations(ctx context.Context, in *conversationsInput) (*c
 	if err != nil {
 		return nil, err
 	}
+	a.Groups = in.Groups.Groups
 	page, err := h.opt.Chat.ListConversations(ctx, a, in.Folder, in.Cursor, in.Limit)
 	if err != nil {
 		return nil, fail(ctx, "list conversations", err)
@@ -210,11 +223,17 @@ func (h *Handler) openDirect(ctx context.Context, in *openDirectInput) (*convers
 	return &conversationOutput{Body: ConversationBody{ConversationDetail: res.Conversation, Users: res.Users}}, nil
 }
 
-func (h *Handler) conversation(ctx context.Context, in *IDPath) (*conversationOutput, error) {
+type conversationInput struct {
+	IDPath
+	Groups
+}
+
+func (h *Handler) conversation(ctx context.Context, in *conversationInput) (*conversationOutput, error) {
 	a, err := actorFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
+	a.Groups = in.Groups.Groups
 	id, err := parseID(ctx, "id", in.ID)
 	if err != nil {
 		return nil, err

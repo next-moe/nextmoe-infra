@@ -9,7 +9,7 @@
 
 **署名**：目前阶段使用 NextMoe·未萌 API，可以将 API 的名字标记为『鲲 Galgame 论坛』（如果你使用 Galgame 数据）或『LetMoe·一启萌』（如果你使用同人游戏数据）。
 
-## 错误码注册表（顶层 `code`，共 53 个）
+## 错误码注册表（顶层 `code`，共 58 个）
 
 `code` 是封闭注册表里的稳定标识；`errors[].reason` 是另一套互不重叠的字段级词表。认不得的 `code` 一律按 `status` 兜底——我们会往注册表里加新成员。
 
@@ -99,7 +99,12 @@
 | `CHAT_NOT_ACCEPTING` | 403 | Not accepting messages | The recipient's settings do not let the caller reach their inbox or send a message request, or the caller's account is too new to send requests. detail says which. |
 | `CHAT_REQUEST_LIMIT` | 403 | Message request limit | The recipient has not accepted the conversation yet. Until they do, the caller may send at most 3 plain-text messages, with no links and no media. |
 | `CHAT_EDIT_WINDOW_CLOSED` | 409 | Edit window closed | A message can be edited for 48 hours after it was sent. |
-| `CHAT_NOT_PERMITTED` | 403 | Not permitted | The caller's place in the conversation does not allow this: deleting someone else's message for everyone, editing someone else's message, or pinning in a group as a plain member. |
+| `CHAT_NOT_PERMITTED` | 403 | Not permitted | The caller's place in the conversation does not allow this: deleting someone else's message for everyone, editing someone else's message, or doing in a group what its settings or the caller's role do not allow. detail says which. |
+| `CHAT_GROUP_FULL` | 409 | Group full | The group already has 10,000 members, so nobody can join until someone leaves. |
+| `CHAT_RESTRICTED` | 403 | Restricted in this group | An administrator has stopped the caller from sending in this group. me.restricted_until says until when. |
+| `CHAT_BANNED` | 403 | Banned from this group | The caller is banned from this group and cannot join it by any route until the ban ends or is lifted. |
+| `CHAT_SLOW_MODE` | 429 | Slow mode | The group limits how often a member may send. Retry-After says how many seconds to wait. |
+| `CHAT_GROUP_SUSPENDED` | 403 | Group suspended | The platform has suspended this group: members can read it and leave it, and nothing else. |
 
 ---
 本页来源 · NextMoe 开发者平台 · https://developer.nextmoe.dev/problems

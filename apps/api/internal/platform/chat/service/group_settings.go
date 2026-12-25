@@ -1,0 +1,365 @@
+package service
+
+import (
+	"context"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	"api/internal/platform/chat/content"
+	"api/internal/platform/chat/dto"
+	"api/internal/platform/chat/model"
+
+	"gorm.io/gorm"
+)
+
+const dissolveBatch = 500
+
+type GroupInput struct {
+	Title                *string
+	About                *string
+	PhotoImageHash       *string
+	Visibility           *string
+	JoinRequiresApproval *bool
+	HistoryVisible       *bool
+	NewMemberLimits      *bool
+	SlowModeSeconds      *int32
+
+	CanSend, CanSendMedia, CanSendLinks, CanReact, CanInvite, CanPin, CanEditInfo *bool
+}
+
+func (in GroupInput) infoOnly() bool {
+	in.Title, in.About, in.PhotoImageHash = nil, nil, nil
+	return in == GroupInput{}
+}
+
+func cleanTitle(raw string) (string, error) {
+	t := strings.Join(strings.Fields(raw), " ")
+	if n := content.UTF16Len(t); n < 1 || n > 128 {
+		return "", &InvalidError{Field: "title", Reason: "must be 1-128 characters"}
+	}
+	return t, nil
+}
+
+func (s *Service) checkGroupPhoto(ctx context.Context, hash *string) error {
+	if hash == nil || *hash == "" {
+		return nil
+	}
+	_, err := s.buildMedia(ctx, &MediaInput{Type: MediaPhoto, ImageHash: *hash})
+	if ie, ok := err.(*InvalidError); ok {
+		ie.Field = "photo_image_hash"
+	}
+	return err
+}
+
+// apply checks and stores the changed settings, and returns what to tell the
+// members: the changed fields of the conversation, and its group part whole.
+func (g *groupTx) apply(s *Service, in GroupInput) (map[string]any, error) {
+	conv, told := map[string]any{}, map[string]any{}
+	if in.Title != nil {
+		t, err := cleanTitle(*in.Title)
+		if err != nil {
+			return nil, err
+		}
+		if g.conv.Title == nil || *g.conv.Title != t {
+			g.conv.Title = &t
+			conv["title"], told["title"] = t, t
+		}
+	}
+	if in.About != nil {
+		about := strings.TrimSpace(*in.About)
+		if content.UTF16Len(about) > 255 {
+			return nil, &InvalidError{Field: "about", Reason: "at most 255 characters"}
+		}
+		g.conv.About = nil
+		if about != "" {
+			g.conv.About = &about
+		}
+		conv["about"], told["about"] = g.conv.About, g.conv.About
+	}
+	if in.PhotoImageHash != nil {
+		g.conv.PhotoImageHash = nil
+		if *in.PhotoImageHash != "" {
+			g.conv.PhotoImageHash = in.PhotoImageHash
+		}
+		conv["photo_image_hash"], told["photo_image_hash"] = g.conv.PhotoImageHash, g.conv.PhotoImageHash
+		told["photo_url"] = s.photoURL(*g.conv)
+	}
+	before := *g.group
+	if in.Visibility != nil {
+		if *in.Visibility != model.VisibilityPrivate && *in.Visibility != model.VisibilityPublic {
+			return nil, &InvalidError{Field: "visibility", Reason: "must be private or public"}
+		}
+		g.group.Visibility = *in.Visibility
+	}
+	if in.SlowModeSeconds != nil {
+		if !slices.Contains(slowModeSteps, *in.SlowModeSeconds) {
+			return nil, &InvalidError{Field: "slow_mode_seconds", Reason: "must be 0, 5, 10, 30, 60, 300, 900 or 3600"}
+		}
+		g.group.SlowModeSeconds = *in.SlowModeSeconds
+	}
+	for _, f := range []struct {
+		to   *bool
+		from *bool
+	}{
+		{&g.group.JoinRequiresApproval, in.JoinRequiresApproval}, {&g.group.HistoryVisibleToNewMembers, in.HistoryVisible},
+		{&g.group.NewMemberLimits, in.NewMemberLimits}, {&g.group.MembersCanSend, in.CanSend},
+		{&g.group.MembersCanSendMedia, in.CanSendMedia}, {&g.group.MembersCanSendLinks, in.CanSendLinks},
+		{&g.group.MembersCanReact, in.CanReact}, {&g.group.MembersCanInvite, in.CanInvite},
+		{&g.group.MembersCanPin, in.CanPin}, {&g.group.MembersCanEditInfo, in.CanEditInfo},
+	} {
+		if f.from != nil {
+			*f.to = *f.from
+		}
+	}
+	if len(conv) > 0 {
+		if err := g.tx.Model(&model.ChatConversation{}).Where("id = ?", g.conv.ID).Updates(conv).Error; err != nil {
+			return nil, err
+		}
+	}
+	if *g.group != before {
+		g.group.UpdatedAt = g.now
+		if err := g.tx.Omit("Conversation").Save(g.group).Error; err != nil {
+			return nil, err
+		}
+		told["group"] = true
+	}
+	return told, nil
+}
+
+func (g *groupTx) emitSettings(told map[string]any) {
+	if told["group"] != nil {
+		told["group"] = g.nextView()
+	}
+	g.emit(model.UpdateConversation, told)
+}
+
+func (s *Service) CreateGroup(ctx context.Context, a Actor, in GroupInput, memberIDs []int64) (*ConversationResult, []InviteResult, error) {
+	if !a.MayCreateGroups {
+		return nil, nil, notPermitted("the caller may not create groups")
+	}
+	if in.Title == nil {
+		return nil, nil, &InvalidError{Field: "title", Reason: "must be 1-128 characters"}
+	}
+	ids, err := checkUserIDs(memberIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	ids = slices.DeleteFunc(ids, func(id int64) bool { return id == a.UserID })
+	if err := s.checkGroupPhoto(ctx, in.PhotoImageHash); err != nil {
+		return nil, nil, err
+	}
+	status, err := s.sortInvitees(ctx, a.UserID, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	var (
+		g        *groupTx
+		personal []model.ChatUpdate
+		invited  []InviteResult
+	)
+	err = s.withRetry(ctx, func(tx *gorm.DB) error {
+		now := s.now()
+		// Two creations at once would each count the groups before the other's.
+		if err := lockChatUser(tx, a.UserID, now); err != nil {
+			return err
+		}
+		var owned int64
+		if err := tx.Model(&model.ChatMember{}).Where("user_id = ? AND role = ? AND left_at IS NULL", a.UserID, model.RoleOwner).Count(&owned).Error; err != nil {
+			return err
+		}
+		if owned >= maxOwnedGroups {
+			return notPermitted("a person can own at most 20 groups")
+		}
+		conv := &model.ChatConversation{Kind: model.KindGroup, CreatorID: a.UserID, OriginSite: a.Site,
+			LastUpdateSeq: new(int64), MaxVisibleFromSeq: new(int64), CreatedAt: now, UpdatedAt: now}
+		*conv.MaxVisibleFromSeq = 1
+		if err := tx.Create(conv).Error; err != nil {
+			return err
+		}
+		g = &groupTx{tx: tx, now: now, conv: conv, group: &model.ChatGroup{
+			ConversationID: conv.ID, Visibility: model.VisibilityPrivate, HistoryVisibleToNewMembers: true, NewMemberLimits: true,
+			MembersCanSend: true, MembersCanSendMedia: true, MembersCanSendLinks: true, MembersCanReact: true, UpdatedAt: now,
+		}}
+		if err := tx.Omit("Conversation").Create(g.group).Error; err != nil {
+			return err
+		}
+		if _, err := g.apply(s, in); err != nil {
+			return err
+		}
+		if err := g.seat(a.UserID, model.RoleOwner, true); err != nil {
+			return err
+		}
+		conv.MemberCount = 1
+		if g.me, err = g.member(a.UserID); err != nil {
+			return err
+		}
+		g.subscribe = append(g.subscribe, a.UserID)
+		g.notify(a.UserID, model.UpdateGroupJoined, map[string]any{"accepted": true, "by_user_id": dto.ID(a.UserID)})
+		if err := g.postAction(a.UserID, a.Site, storedAction{Type: "group_created", Title: conv.Title}); err != nil {
+			return err
+		}
+		if invited, err = g.bring(s, ctx, a, ids, status); err != nil {
+			return err
+		}
+		personal, err = g.flush()
+		return err
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	s.announce(ctx, g, personal)
+	a.Groups = true
+	res, err := s.Conversation(ctx, a, g.conv.ID)
+	return res, invited, err
+}
+
+func (s *Service) UpdateGroup(ctx context.Context, a Actor, conversationID int64, in GroupInput) (*ConversationResult, error) {
+	if in == (GroupInput{}) {
+		return nil, &InvalidError{Field: "body", Reason: "changes nothing"}
+	}
+	if err := s.checkGroupPhoto(ctx, in.PhotoImageHash); err != nil {
+		return nil, err
+	}
+	_, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
+		if err := g.writable(); err != nil {
+			return err
+		}
+		if !isAdmin(g.me) && !(g.group.MembersCanEditInfo && in.infoOnly()) {
+			return notPermitted("only the group's owner and administrators can do this")
+		}
+		if in.Visibility != nil && *in.Visibility != g.group.Visibility && g.me.Role != model.RoleOwner {
+			return notPermitted("only the owner can make a group public or private")
+		}
+		told, err := g.apply(s, in)
+		if err != nil || len(told) == 0 {
+			return err
+		}
+		fields := make([]string, 0, len(told))
+		for k := range told {
+			fields = append(fields, k)
+		}
+		slices.Sort(fields)
+		if err := g.log(model.AdminGroupChanged, nil, map[string]any{"fields": fields}); err != nil {
+			return err
+		}
+		if t, ok := told["title"].(string); ok {
+			if err := g.postAction(a.UserID, a.Site, storedAction{Type: "title_changed", Title: &t}); err != nil {
+				return err
+			}
+		}
+		if _, ok := told["photo_image_hash"]; ok {
+			if err := g.postAction(a.UserID, a.Site, storedAction{Type: "photo_changed"}); err != nil {
+				return err
+			}
+		}
+		g.emitSettings(told)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.Groups = true
+	return s.Conversation(ctx, a, conversationID)
+}
+
+func (s *Service) DissolveGroup(ctx context.Context, a Actor, conversationID int64) error {
+	_, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
+		if g.me.Role != model.RoleOwner {
+			return notPermitted("only the group's owner can do this")
+		}
+		g.emit(model.UpdateConversation, map[string]any{"deleted": true})
+		return g.tx.Model(&model.ChatConversation{}).Where("id = ?", g.conv.ID).Update("deleted_at", g.now).Error
+	})
+	if err != nil {
+		return err
+	}
+	s.background(func(ctx context.Context) error { return s.finishDissolving(ctx, conversationID) })
+	return nil
+}
+
+func (s *Service) background(fn func(ctx context.Context) error) {
+	s.bg.Add(1)
+	go func() {
+		defer s.bg.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer cancel()
+		if err := fn(ctx); err != nil {
+			slog.Error("chat background work", "err", err)
+		}
+	}()
+}
+
+// FinishDissolved picks up groups whose members were not all told before the
+// process stopped.
+func (s *Service) FinishDissolved(ctx context.Context) error {
+	var ids []int64
+	if err := s.db.WithContext(ctx).Raw(`
+		SELECT DISTINCT c.id FROM chat_conversation c JOIN chat_member m ON m.conversation_id = c.id AND m.left_at IS NULL
+		 WHERE c.kind = 'group' AND c.deleted_at IS NOT NULL`).Scan(&ids).Error; err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := s.finishDissolving(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) finishDissolving(ctx context.Context, conversationID int64) error {
+	for {
+		var (
+			gone     []int64
+			personal []model.ChatUpdate
+		)
+		err := s.withRetry(ctx, func(tx *gorm.DB) error {
+			now := s.now()
+			gone = nil
+			if err := tx.Raw(`
+				UPDATE chat_member SET left_at = ?, draft = NULL, pinned_rank = NULL, updated_at = ?
+				 WHERE conversation_id = ? AND user_id IN (
+				       SELECT user_id FROM chat_member WHERE conversation_id = ? AND left_at IS NULL ORDER BY user_id LIMIT ?)
+				RETURNING user_id`, now, now, conversationID, conversationID, dissolveBatch).Scan(&gone).Error; err != nil {
+				return err
+			}
+			ups := make([]pendingUpdate, len(gone))
+			for i, id := range gone {
+				ups[i] = pendingUpdate{userID: id, kind: model.UpdateGroupLeft, conversationID: conversationID, data: map[string]any{"reason": ReasonDissolved}}
+			}
+			var err error
+			personal, err = appendUpdates(tx, now, ups)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		if len(gone) == 0 {
+			return s.db.WithContext(ctx).Where("conversation_id = ?", conversationID).Delete(&model.ChatUnreadMention{}).Error
+		}
+		if s.pub != nil {
+			s.publishUpdates(ctx, personal, nil)
+			s.pub.Unsubscribe(ctx, conversationID, gone)
+		}
+	}
+}
+
+func (s *Service) SuspendGroup(ctx context.Context, conversationID int64, suspended bool) error {
+	_, err := s.inGroup(ctx, conversationID, 0, func(g *groupTx) error {
+		if (g.group.SuspendedAt != nil) == suspended {
+			return nil
+		}
+		g.group.SuspendedAt = nil
+		if suspended {
+			g.group.SuspendedAt = &g.now
+		}
+		g.group.UpdatedAt = g.now
+		if err := g.tx.Omit("Conversation").Save(g.group).Error; err != nil {
+			return err
+		}
+		g.emitSettings(map[string]any{"group": true})
+		return nil
+	})
+	return err
+}

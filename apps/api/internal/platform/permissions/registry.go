@@ -5,6 +5,7 @@ import (
 	artifactPerm "api/internal/platform/artifact/perm"
 	"api/internal/platform/authz"
 	catalogPerm "api/internal/platform/catalog/perm"
+	chatPerm "api/internal/platform/chat/perm"
 	devapiPerm "api/internal/platform/devapi/perm"
 	newsPerm "api/internal/platform/news/perm"
 	settingsPerm "api/internal/platform/settings/perm"
@@ -184,6 +185,16 @@ var live = NewRegistry(
 		Keys: []Key{
 			{trustPerm.QueueAccess, "Reach the T&S review inbox (list / claim / decide, registries, dead letters).", "进入 T&S 审核收件箱(队列/登记表/死信)"},
 			{trustPerm.TermManage, "Create and deprecate Tier0 word-list terms.", "增改/退役 Tier0 词表词条"},
+		},
+	},
+	Domain{
+		Name:    "chat",
+		TitleZH: "聊天",
+		Bundles: chatPerm.Bundles,
+		Holder:  chatPerm.Resolver,
+		Keys: []Key{
+			{chatPerm.GroupCreate, "Create chat groups, public or private, up to 20 owned at a time.", "创建群聊(公开或私密),每人名下最多 20 个"},
+			{chatPerm.GroupModerate, "Suspend or restore any chat group: nobody can send in a suspended one and it leaves the public directory. Does not let the holder read its messages.", "停用或恢复任意群聊:停用后群内无法发言,并从公开目录移除;不能借此查看群消息"},
 		},
 	},
 	Domain{

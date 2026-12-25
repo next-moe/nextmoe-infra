@@ -65,6 +65,29 @@ func (r *Relationships) Follows(ctx context.Context, follower, followee int64) (
 	return follows, err
 }
 
+func (r *Relationships) BlockersOf(ctx context.Context, uid int64, among []int64) (map[int64]bool, error) {
+	return r.among(ctx, `SELECT blocker_id FROM community_user_block WHERE blocked_id = ? AND blocker_id IN ?`, uid, among)
+}
+
+func (r *Relationships) FollowersOf(ctx context.Context, uid int64, among []int64) (map[int64]bool, error) {
+	return r.among(ctx, `SELECT follower_id FROM community_user_follow WHERE followee_id = ? AND follower_id IN ?`, uid, among)
+}
+
+func (r *Relationships) among(ctx context.Context, query string, uid int64, among []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if len(among) == 0 {
+		return out, nil
+	}
+	var ids []int64
+	if err := r.db.WithContext(ctx).Raw(query, uid, among).Scan(&ids).Error; err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
 func (r *Relationships) TrustLevel(ctx context.Context, uid int64) (int16, error) {
 	var levels []int16
 	if err := r.db.WithContext(ctx).Raw(`SELECT level FROM community_trust WHERE user_id = ?`, uid).

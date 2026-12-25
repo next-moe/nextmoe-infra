@@ -11,7 +11,7 @@
 
 ## Not permitted
 
-The caller's place in the conversation does not allow this: deleting someone else's message for everyone, editing someone else's message, or pinning in a group as a plain member.
+The caller's place in the conversation does not allow this: deleting someone else's message for everyone, editing someone else's message, or doing in a group what its settings or the caller's role do not allow. detail says which.
 
 - `code`：`CHAT_NOT_PERMITTED`
 - HTTP：403

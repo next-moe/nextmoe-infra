@@ -475,7 +475,52 @@ export const problems = [
     "kebab": "chat-not-permitted",
     "status": 403,
     "title": "Not permitted",
-    "description": "The caller's place in the conversation does not allow this: deleting someone else's message for everyone, editing someone else's message, or pinning in a group as a plain member.",
+    "description": "The caller's place in the conversation does not allow this: deleting someone else's message for everyone, editing someone else's message, or doing in a group what its settings or the caller's role do not allow. detail says which.",
     "type": "https://developer.nextmoe.dev/problems/chat/chat-not-permitted"
+  },
+  {
+    "code": "CHAT_GROUP_FULL",
+    "domain": "chat",
+    "kebab": "chat-group-full",
+    "status": 409,
+    "title": "Group full",
+    "description": "The group already has 10,000 members, so nobody can join until someone leaves.",
+    "type": "https://developer.nextmoe.dev/problems/chat/chat-group-full"
+  },
+  {
+    "code": "CHAT_RESTRICTED",
+    "domain": "chat",
+    "kebab": "chat-restricted",
+    "status": 403,
+    "title": "Restricted in this group",
+    "description": "An administrator has stopped the caller from sending in this group. me.restricted_until says until when.",
+    "type": "https://developer.nextmoe.dev/problems/chat/chat-restricted"
+  },
+  {
+    "code": "CHAT_BANNED",
+    "domain": "chat",
+    "kebab": "chat-banned",
+    "status": 403,
+    "title": "Banned from this group",
+    "description": "The caller is banned from this group and cannot join it by any route until the ban ends or is lifted.",
+    "type": "https://developer.nextmoe.dev/problems/chat/chat-banned"
+  },
+  {
+    "code": "CHAT_SLOW_MODE",
+    "domain": "chat",
+    "kebab": "chat-slow-mode",
+    "status": 429,
+    "title": "Slow mode",
+    "description": "The group limits how often a member may send. Retry-After says how many seconds to wait.",
+    "type": "https://developer.nextmoe.dev/problems/chat/chat-slow-mode"
+  },
+  {
+    "code": "CHAT_GROUP_SUSPENDED",
+    "domain": "chat",
+    "kebab": "chat-group-suspended",
+    "status": 403,
+    "title": "Group suspended",
+    "description": "The platform has suspended this group: members can read it and leave it, and nothing else.",
+    "type": "https://developer.nextmoe.dev/problems/chat/chat-group-suspended"
   }
 ] as const

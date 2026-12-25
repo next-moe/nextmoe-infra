@@ -222,6 +222,13 @@ func (s *Service) Send(ctx context.Context, a Actor, conversationID int64, in Se
 	if err := s.allow(ctx, "send:"+itoa(a.UserID), messagesPerMinute, time.Minute); err != nil {
 		return nil, err
 	}
+	kind, err := s.conversationKind(ctx, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	if kind == model.KindGroup {
+		return s.sendGroup(ctx, a, conversationID, outgoing{in: in, text: text, entities: entities, media: media, card: card})
+	}
 
 	var (
 		msg        *model.ChatMessage
@@ -240,37 +247,9 @@ func (s *Service) Send(ctx context.Context, a Actor, conversationID int64, in Se
 		if err := checkMentions(entities, members); err != nil {
 			return err
 		}
-		row := &model.ChatMessage{
-			SenderID: a.UserID, Kind: model.MessageKindMessage, Text: text,
-			MediaGroupID: in.MediaGroupID, ReplyToSeq: in.ReplyToSeq,
-			ClientMessageID: in.ClientMessageID, OriginSite: a.Site, Silent: in.Silent,
-		}
-		if entities != nil {
-			row.Entities = jsonOf(entities)
-		}
-		if media != nil {
-			row.Media = jsonOf(media)
-		}
-		if card != nil {
-			row.Context = jsonOf(card)
-		}
-		if in.ReplyToSeq != nil {
-			var target model.ChatMessage
-			err := tx.Where("conversation_id = ? AND seq = ? AND deleted_at IS NULL AND seq >= ?", conv.ID, *in.ReplyToSeq, me.VisibleFromSeq).
-				Take(&target).Error
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return &InvalidError{Field: "reply_to_seq", Reason: "no such message"}
-			}
-			if err != nil {
-				return err
-			}
-			if in.ReplyQuote != nil {
-				ents, err := content.QuoteAt(target.Text, decodeEntities(target.Entities), in.ReplyQuote.Text, in.ReplyQuote.Offset)
-				if err != nil {
-					return contentErr(err)
-				}
-				row.ReplyQuote = jsonOf(storedQuote{Text: in.ReplyQuote.Text, Entities: ents, Offset: in.ReplyQuote.Offset})
-			}
+		row := outgoing{in: in, text: text, entities: entities, media: media, card: card}.row(a)
+		if _, err := attachReply(tx, conv.ID, me.VisibleFromSeq, in, row); err != nil {
+			return err
 		}
 		msg, updates, err = s.appendMessage(tx, conv, members, row, extra)
 		if err != nil {
@@ -283,16 +262,7 @@ func (s *Service) Send(ctx context.Context, a Actor, conversationID int64, in Se
 		return nil
 	})
 	if errors.Is(err, errDuplicateClientID) {
-		m, ferr := s.existingByClientID(s.db.WithContext(ctx), a.UserID, in.ClientMessageID)
-		switch {
-		case ferr != nil:
-			return nil, ferr
-		case m == nil:
-			return nil, fmt.Errorf("chat: client_message_id %s collided but no message holds it", *in.ClientMessageID)
-		case m.ConversationID != conversationID:
-			return nil, &InvalidError{Field: "client_message_id", Reason: "already used in another conversation"}
-		}
-		return s.messageResult(ctx, a.UserID, *m)
+		return s.firstAttempt(ctx, a, conversationID, *in.ClientMessageID)
 	}
 	if err != nil {
 		return nil, err
@@ -302,6 +272,68 @@ func (s *Service) Send(ctx context.Context, a Actor, conversationID int64, in Se
 }
 
 var errDuplicateClientID = errors.New("chat: duplicate client_message_id")
+
+func (s *Service) firstAttempt(ctx context.Context, a Actor, conversationID int64, clientID string) (*MessageResult, error) {
+	m, err := s.existingByClientID(s.db.WithContext(ctx), a.UserID, &clientID)
+	switch {
+	case err != nil:
+		return nil, err
+	case m == nil:
+		return nil, fmt.Errorf("chat: client_message_id %s collided but no message holds it", clientID)
+	case m.ConversationID != conversationID:
+		return nil, &InvalidError{Field: "client_message_id", Reason: "already used in another conversation"}
+	}
+	return s.messageResult(ctx, a.UserID, *m)
+}
+
+type outgoing struct {
+	in       SendInput
+	text     string
+	entities []content.Entity
+	media    *dto.Media
+	card     *dto.ContextCard
+}
+
+func (o outgoing) row(a Actor) *model.ChatMessage {
+	row := &model.ChatMessage{
+		SenderID: a.UserID, Kind: model.MessageKindMessage, Text: o.text,
+		MediaGroupID: o.in.MediaGroupID, ReplyToSeq: o.in.ReplyToSeq,
+		ClientMessageID: o.in.ClientMessageID, OriginSite: a.Site, Silent: o.in.Silent,
+	}
+	if o.entities != nil {
+		row.Entities = jsonOf(o.entities)
+	}
+	if o.media != nil {
+		row.Media = jsonOf(o.media)
+	}
+	if o.card != nil {
+		row.Context = jsonOf(o.card)
+	}
+	return row
+}
+
+func attachReply(tx *gorm.DB, conversationID, visibleFrom int64, in SendInput, row *model.ChatMessage) (*model.ChatMessage, error) {
+	if in.ReplyToSeq == nil {
+		return nil, nil
+	}
+	var target model.ChatMessage
+	err := tx.Where("conversation_id = ? AND seq = ? AND deleted_at IS NULL AND seq >= ?", conversationID, *in.ReplyToSeq, visibleFrom).
+		Take(&target).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, &InvalidError{Field: "reply_to_seq", Reason: "no such message"}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if in.ReplyQuote != nil {
+		ents, err := content.QuoteAt(target.Text, decodeEntities(target.Entities), in.ReplyQuote.Text, in.ReplyQuote.Offset)
+		if err != nil {
+			return nil, contentErr(err)
+		}
+		row.ReplyQuote = jsonOf(storedQuote{Text: in.ReplyQuote.Text, Entities: ents, Offset: in.ReplyQuote.Offset})
+	}
+	return &target, nil
+}
 
 func isUniqueViolation(err error) bool {
 	type sqlState interface{ SQLState() string }
@@ -431,6 +463,11 @@ func (s *Service) Edit(ctx context.Context, a Actor, messageID int64, text strin
 	if err != nil {
 		return nil, err
 	}
+	if kind, err := s.conversationKind(ctx, conversationID); err != nil {
+		return nil, err
+	} else if kind == model.KindGroup {
+		return s.editGroup(ctx, a, conversationID, messageID, text, entities)
+	}
 	var (
 		msg        model.ChatMessage
 		updates    []model.ChatUpdate
@@ -441,25 +478,9 @@ func (s *Service) Edit(ctx context.Context, a Actor, messageID int64, text strin
 		if err != nil {
 			return err
 		}
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND deleted_at IS NULL", messageID).Take(&msg).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrNotFound
-			}
-			return err
-		}
-		if msg.SenderID != a.UserID || msg.Kind != model.MessageKindMessage {
-			return ErrNotPermitted
-		}
 		now := s.now()
-		if now.Sub(msg.CreatedAt) > editWindow {
-			return ErrEditWindow
-		}
-		if m := decodeJSON[dto.Media](msg.Media); m != nil && m.Type == MediaSticker {
-			return &InvalidError{Field: "text", Reason: "a sticker message cannot be edited"}
-		}
-		if text == "" && len(msg.Media) == 0 {
-			return &InvalidError{Field: "text", Reason: "a message needs text or media"}
+		if msg, err = editable(tx, messageID, a.UserID, text, now); err != nil {
+			return err
 		}
 		if conv.Kind == model.KindDirect {
 			peer, err := s.directPeer(ctx, conv, members, me)
@@ -473,14 +494,7 @@ func (s *Service) Edit(ctx context.Context, a Actor, messageID int64, text strin
 		if err := checkMentions(entities, members); err != nil {
 			return err
 		}
-		msg.Text = text
-		msg.Entities = nil
-		if entities != nil {
-			msg.Entities = jsonOf(entities)
-		}
-		msg.EditedAt = &now
-		if err := tx.Model(&model.ChatMessage{}).Where("id = ?", msg.ID).
-			Updates(map[string]any{"text": msg.Text, "entities": msg.Entities, "edited_at": now}).Error; err != nil {
+		if err := applyEdit(tx, &msg, text, entities, now); err != nil {
 			return err
 		}
 		ups := make([]pendingUpdate, 0, len(members))
@@ -496,6 +510,41 @@ func (s *Service) Edit(ctx context.Context, a Actor, messageID int64, text strin
 	}
 	s.publishMessageUpdates(ctx, updates, msg, recipients)
 	return s.messageResult(ctx, a.UserID, msg)
+}
+
+func editable(tx *gorm.DB, messageID, uid int64, text string, now time.Time) (model.ChatMessage, error) {
+	var msg model.ChatMessage
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ? AND deleted_at IS NULL", messageID).Take(&msg).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return msg, ErrNotFound
+		}
+		return msg, err
+	}
+	if msg.SenderID != uid || msg.Kind != model.MessageKindMessage {
+		return msg, ErrNotPermitted
+	}
+	if now.Sub(msg.CreatedAt) > editWindow {
+		return msg, ErrEditWindow
+	}
+	if m := decodeJSON[dto.Media](msg.Media); m != nil && m.Type == MediaSticker {
+		return msg, &InvalidError{Field: "text", Reason: "a sticker message cannot be edited"}
+	}
+	if text == "" && len(msg.Media) == 0 {
+		return msg, &InvalidError{Field: "text", Reason: "a message needs text or media"}
+	}
+	return msg, nil
+}
+
+func applyEdit(tx *gorm.DB, msg *model.ChatMessage, text string, entities []content.Entity, now time.Time) error {
+	msg.Text = text
+	msg.Entities = nil
+	if entities != nil {
+		msg.Entities = jsonOf(entities)
+	}
+	msg.EditedAt = &now
+	return tx.Model(&model.ChatMessage{}).Where("id = ?", msg.ID).
+		Updates(map[string]any{"text": msg.Text, "entities": msg.Entities, "edited_at": now}).Error
 }
 
 func (s *Service) conversationOfMessage(ctx context.Context, messageID int64) (int64, error) {
