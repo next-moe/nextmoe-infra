@@ -91,7 +91,7 @@ type ContextCard struct {
 }
 
 type ServiceAction struct {
-	Type    string   `json:"type" enum:"group_created,members_added,member_left,member_removed,title_changed,photo_changed,message_pinned,joined_by_link"`
+	Type    string   `json:"type" enum:"group_created,members_added,member_left,member_removed,title_changed,photo_changed,message_pinned,joined_by_link,member_joined" doc:"member_joined: from the public directory or by accepting an invitation"`
 	UserIDs []string `json:"user_ids,omitempty"`
 	UserID  *string  `json:"user_id,omitempty"`
 	Title   *string  `json:"title,omitempty"`

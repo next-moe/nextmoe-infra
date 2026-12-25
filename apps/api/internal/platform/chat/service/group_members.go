@@ -78,6 +78,19 @@ func (g *groupTx) bannedAmong(uids []int64) ([]int64, error) {
 	return out, err
 }
 
+const (
+	joinedAdded  = "members_added"
+	joinedByLink = "joined_by_link"
+	joinedItself = "member_joined"
+)
+
+func joinedVia(link *int64) string {
+	if link != nil {
+		return joinedByLink
+	}
+	return joinedItself
+}
+
 type entry struct {
 	by     int64
 	site   string
@@ -120,11 +133,11 @@ func (g *groupTx) admit(s *Service, ctx context.Context, uid int64, e entry) err
 		return nil
 	}
 	action := storedAction{Type: e.action}
-	if e.action == "members_added" {
+	if e.action == joinedAdded {
 		action.UserIDs = []int64{uid}
 	}
 	actor := e.by
-	if e.action == "joined_by_link" {
+	if e.action != joinedAdded {
 		actor = uid
 	}
 	if err := g.postAction(actor, e.site, action); err != nil {
@@ -294,7 +307,7 @@ func (g *groupTx) bring(s *Service, ctx context.Context, a Actor, ids []int64, s
 		case in[id] != nil:
 			st = InviteInvited
 		case st == InviteAdded:
-			switch err := g.admit(s, ctx, id, entry{by: a.UserID, site: a.Site, action: "members_added"}); {
+			switch err := g.admit(s, ctx, id, entry{by: a.UserID, site: a.Site, action: joinedAdded}); {
 			case err == nil:
 			case isNotPermitted(err):
 				st = InviteRefused
@@ -361,7 +374,7 @@ func (s *Service) acceptGroupInvite(ctx context.Context, a Actor, conversationID
 		if m.AcceptedAt != nil {
 			return nil
 		}
-		return g.admit(s, ctx, a.UserID, entry{by: a.UserID, site: a.Site, action: "joined_by_link"})
+		return g.admit(s, ctx, a.UserID, entry{by: a.UserID, site: a.Site, action: joinedItself})
 	})
 	if err == nil {
 		s.rosters.changed(g)

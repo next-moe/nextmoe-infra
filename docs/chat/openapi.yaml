@@ -2609,6 +2609,7 @@ components:
         title:
           type: string
         type:
+          description: "member_joined: from the public directory or by accepting an invitation"
           enum:
             - group_created
             - members_added
@@ -2618,6 +2619,7 @@ components:
             - photo_changed
             - message_pinned
             - joined_by_link
+            - member_joined
           type: string
         user_id:
           type: string
@@ -2980,7 +2982,7 @@ components:
 info:
   description: "Direct messages and groups shared by every NextMoe site and app. First-party clients only: a user access token with chat:read (reads) or chat:write (everything; also grants reads)."
   title: NextMoe Chat API
-  version: 1.3.0
+  version: 1.3.1
 openapi: 3.1.0
 paths:
   /v2/chat/conversations:

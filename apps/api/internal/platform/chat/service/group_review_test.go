@@ -316,3 +316,55 @@ func TestAPushIsCutForWhoeverJoinedMeanwhile(t *testing.T) {
 		t.Fatalf("user 3 is subscribed by now and gets: %+v", ups)
 	}
 }
+
+func TestTheServiceMessageSaysHowSomeoneCame(t *testing.T) {
+	r := newRig(t, 1, 2, 3, 4, 5, 6)
+	ctx := context.Background()
+	id := r.group(t, GroupInput{Visibility: ptr(model.VisibilityPublic)})
+	came := func() (action string, actor int64) {
+		t.Helper()
+		var m model.ChatMessage
+		if err := testDB.Where("conversation_id = ? AND kind = 'service'", id).Order("seq DESC").Take(&m).Error; err != nil {
+			t.Fatal(err)
+		}
+		return decodeJSON[storedAction](m.ServiceAction).Type, m.SenderID
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(uid int64, want string, by int64) {
+		t.Helper()
+		if got, actor := came(); got != want || actor != by {
+			t.Errorf("user %d: %s by %d, want %s by %d", uid, got, actor, want, by)
+		}
+	}
+
+	_, err := r.svc.JoinPublicGroup(ctx, actor(2), id)
+	must(err)
+	check(2, "member_joined", 2)
+
+	_, err = r.svc.AddMembers(ctx, actor(1), id, []int64{3})
+	must(err)
+	must(r.svc.Accept(ctx, actor(3), id))
+	check(3, "member_joined", 3)
+
+	link, err := r.svc.CreateInviteLink(ctx, actor(1), id, LinkInput{RequiresApproval: true})
+	must(err)
+	_, _, err = r.svc.JoinByInvite(ctx, actor(4), link.Code)
+	must(err)
+	must(r.svc.DecideJoinRequest(ctx, actor(1), id, 4, true))
+	check(4, "joined_by_link", 4)
+
+	_, err = r.svc.UpdateGroup(ctx, actor(1), id, GroupInput{JoinRequiresApproval: ptr(true)})
+	must(err)
+	_, err = r.svc.JoinPublicGroup(ctx, actor(5), id)
+	must(err)
+	must(r.svc.DecideJoinRequest(ctx, actor(1), id, 5, true))
+	check(5, "member_joined", 5)
+
+	r.join(t, id, 6)
+	check(6, "members_added", 1)
+}
