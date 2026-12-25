@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"api/internal/platform/chat/realtime"
 	"api/internal/platform/chat/service"
 	"api/internal/testsupport/dbtest"
+	"api/pkg/oidctoken"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
@@ -194,6 +196,16 @@ func TestAuthentication(t *testing.T) {
 	status, _, _ := call(t, app, http.MethodGet, SpecPath, "", "")
 	if status == http.StatusUnauthorized {
 		t.Fatal("the spec needs no token")
+	}
+}
+
+func TestAnUnreachableKeyServerIsNotABadToken(t *testing.T) {
+	app := fiber.New()
+	Setup(app, Options{Identify: func(context.Context, string) (Identity, error) {
+		return Identity{}, fmt.Errorf("parse: %w", oidctoken.ErrKeyUnavailable)
+	}})
+	if status, out, _ := call(t, app, http.MethodGet, "/v2/chat/state", "read:1", ""); status != 503 || out["code"] != "SERVICE_UNAVAILABLE" {
+		t.Fatalf("%d %v: moyu signs its user out on 401", status, out)
 	}
 }
 

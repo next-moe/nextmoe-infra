@@ -15,6 +15,7 @@ import (
 	"api/internal/platform/chat/realtime"
 	"api/internal/platform/chat/service"
 	"api/internal/platform/devapi"
+	"api/pkg/oidctoken"
 	"api/pkg/routepath"
 	"api/pkg/wireshape"
 
@@ -146,6 +147,11 @@ func authenticate(opt Options) fiber.Handler {
 			return fail(problem.CodeServiceUnavailable, "chat authentication is not configured.")
 		}
 		ident, err := opt.Identify(c.Context(), token)
+		if errors.Is(err, oidctoken.ErrKeyUnavailable) {
+			// Not the token's fault. Answered with 401 while oauth restarted, moyu
+			// told everyone with an open tab that their sign-in had expired.
+			return fail(problem.CodeServiceUnavailable, "tokens cannot be verified right now.")
+		}
 		if err != nil {
 			return fail(problem.CodeInvalidCredential, "Authorization Bearer token is invalid.")
 		}
