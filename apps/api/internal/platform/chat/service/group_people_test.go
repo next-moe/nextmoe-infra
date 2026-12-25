@@ -798,3 +798,20 @@ func TestSendersAndJoinersAtOnceKeepTheStreamWhole(t *testing.T) {
 		t.Fatalf("updates %d of %d, messages %d of %d, members %d of %d", n, *c.LastUpdateSeq-start, seqs, c.LastSeq, members, c.MemberCount)
 	}
 }
+
+func TestAGroupPassesToItsLongestServingAdministrator(t *testing.T) {
+	r := newRig(t, 1, 2)
+	id := r.group(t, GroupInput{})
+	crowd(t, id, 60)
+	testDB.Exec(`UPDATE chat_member SET joined_at = now() - interval '9 days' WHERE conversation_id = ? AND user_id = 1010`, id)
+	testDB.Exec(`UPDATE chat_member SET role = 'admin', joined_at = now() - interval '5 days' WHERE conversation_id = ? AND user_id = 1040`, id)
+	testDB.Exec(`UPDATE chat_member SET role = 'admin', joined_at = now() - interval '7 days' WHERE conversation_id = ? AND user_id = 1050`, id)
+	if err := r.svc.PurgeAccount(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	var owners []int64
+	testDB.Raw(`SELECT user_id FROM chat_member WHERE conversation_id = ? AND role = 'owner' AND left_at IS NULL`, id).Scan(&owners)
+	if !slices.Equal(owners, []int64{1050}) {
+		t.Fatalf("owner now %v", owners)
+	}
+}
