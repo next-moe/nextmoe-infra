@@ -95,3 +95,25 @@ func TestSearchReadsWidthScriptAndNames(t *testing.T) {
 		t.Errorf("symbols alone found %d persons", len(persons.Items))
 	}
 }
+
+func TestACreditedCompanyComesWithItsName(t *testing.T) {
+	client, _ := canontest.Client(t)
+	h, _ := New(client)
+	name := fmt.Sprintf("スタジオ%d", rand.Int64())
+	res, err := commit.New(client).Apply(context.Background(), commit.Changeset{Actor: commit.Actor{Kind: commit.ActorSystem, Key: "t"}, Changes: []commit.Change{
+		{Ref: "w", Entity: "work", Values: map[string]commit.Value{"medium": v("novel")}},
+		{Entity: "work_title", Values: map[string]commit.Value{"work_id": v("ref:w"), "text": v(name + "の小説"), "lang": v("ja"), "kind": v("official")}},
+		{Ref: "o", Entity: "org", Values: map[string]commit.Value{"kind": v("company")}},
+		{Entity: "org_name", Values: map[string]commit.Value{"org_id": v("ref:o"), "text": v(name), "lang": v("ja")}},
+		{Entity: "org_name", Values: map[string]commit.Value{"org_id": v("ref:o"), "text": v(name + "株式会社"), "lang": v("ja")}},
+		{Entity: "credit", Values: map[string]commit.Value{"work_id": v("ref:w"), "org_id": v("ref:o"), "role": v("original_work")}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w Work
+	get(t, h, "/v3/catalog/works/"+id(res.IDs["w"]), &w)
+	if len(w.Credits) != 1 || w.Credits[0].Alias != nil || w.Credits[0].Org == nil || w.Credits[0].Org.Name != name || w.Credits[0].Org.ID != id(res.IDs["o"]) {
+		t.Errorf("credits %+v", w.Credits)
+	}
+}

@@ -38,7 +38,13 @@ type Credit struct {
 	PartID    *string   `json:"part_id"`
 	ReleaseID *string   `json:"release_id"`
 	Alias     *AliasRef `json:"alias"`
-	OrgID     *string   `json:"org_id"`
+	OrgID     *string   `json:"org_id" doc:"Set, and alias null, when an organization is credited instead of a person."`
+	Org       *OrgRef   `json:"org"`
+}
+
+type OrgRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type BookWork struct {
@@ -130,6 +136,12 @@ func shapeCredit(c *ent.Credit) Credit {
 	out := Credit{ID: id(c.ID), Role: c.Role, WorkID: idp(c.WorkID), PartID: idp(c.PartID), ReleaseID: idp(c.ReleaseID), OrgID: idp(c.OrgID)}
 	if a := c.Edges.Alias; a != nil {
 		out.Alias = &AliasRef{ID: id(a.ID), Name: a.Name, Latin: a.Latin, PersonID: id(a.PersonID)}
+	}
+	if o := c.Edges.Org; o != nil {
+		out.Org = &OrgRef{ID: id(o.ID)}
+		if len(o.Edges.Names) > 0 {
+			out.Org.Name = o.Edges.Names[0].Text
+		}
 	}
 	return out
 }

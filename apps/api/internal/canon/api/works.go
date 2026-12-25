@@ -7,6 +7,7 @@ import (
 
 	"api/internal/canon/ent"
 	"api/internal/canon/ent/credit"
+	"api/internal/canon/ent/orgname"
 	"api/internal/canon/ent/release"
 	"api/internal/canon/ent/releasecontent"
 	enttakedown "api/internal/canon/ent/takedown"
@@ -94,7 +95,11 @@ func (a *API) works(h huma.API) {
 
 func (a *API) workQuery() *ent.WorkQuery {
 	return a.client.Work.Query().WithTitles().WithBook().WithParts().
-		WithCredits(func(q *ent.CreditQuery) { q.WithAlias().Order(ent.Asc(credit.FieldPosition), ent.Asc(credit.FieldID)) })
+		WithCredits(func(q *ent.CreditQuery) {
+			q.WithAlias().WithOrg(func(o *ent.OrgQuery) {
+				o.WithNames(func(n *ent.OrgNameQuery) { n.Order(ent.Asc(orgname.FieldPosition), ent.Asc(orgname.FieldID)) })
+			}).Order(ent.Asc(credit.FieldPosition), ent.Asc(credit.FieldID))
+		})
 }
 
 func workIDs(ws []*ent.Work) []int64 {

@@ -186,7 +186,12 @@ components:
             - type: "null"
         id:
           type: string
+        org:
+          anyOf:
+            - $ref: "#/components/schemas/OrgRef"
+            - type: "null"
         org_id:
+          description: Set, and alias null, when an organization is credited instead of a person.
           type:
             - string
             - "null"
@@ -219,6 +224,7 @@ components:
         - release_id
         - alias
         - org_id
+        - org
       type: object
     DimensionSummary:
       additionalProperties: false
@@ -612,6 +618,17 @@ components:
       required:
         - text
         - lang
+      type: object
+    OrgRef:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
       type: object
     Part:
       additionalProperties: false
