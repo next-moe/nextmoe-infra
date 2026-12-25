@@ -1,0 +1,86 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema:
+      - migrations
+      - store/schema.sql
+    queries: store/queries
+    gen:
+      go:
+        package: store
+        out: store
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+        query_parameter_limit: 3
+        initialisms: [id, url, uid]
+        rename:
+          canon_book_release: BookRelease
+          canon_book_work: BookWork
+          canon_commit_key: CommitKey
+          canon_credit: Credit
+          canon_evidence_record: EvidenceRecord
+          canon_evidence_snapshot: EvidenceSnapshot
+          canon_fanin_cursor: FaninCursor
+          canon_hold: Hold
+          canon_hosted_image: HostedImage
+          canon_identity_key: IdentityKey
+          canon_library_part_progress: LibraryPartProgress
+          canon_library_tombstone: LibraryTombstone
+          canon_merge_record: MergeRecord
+          canon_org: Org
+          canon_org_name: OrgName
+          canon_patrol: Patrol
+          canon_person: Person
+          canon_person_alias: PersonAlias
+          canon_program_state: ProgramState
+          canon_redirect: Redirect
+          canon_release: Release
+          canon_release_content: ReleaseContent
+          canon_revision: Revision
+          canon_takedown: Takedown
+          canon_title_verdict: TitleVerdict
+          canon_todo: Todo
+          canon_work: Work
+          canon_work_part: WorkPart
+          canon_work_title: WorkTitle
+          canon_xref_link: XrefLink
+        overrides:
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type: {import: time, type: Time, pointer: true}
+          - db_type: pg_catalog.numeric
+            go_type: string
+          - db_type: pg_catalog.numeric
+            nullable: true
+            go_type: {type: string, pointer: true}
+          - column: canon.work_part.ordinal
+            go_type: {type: float64, pointer: true}
+          - db_type: jsonb
+            go_type: encoding/json.RawMessage
+          - db_type: jsonb
+            nullable: true
+            go_type: encoding/json.RawMessage
+          - column: canon.todo.id
+            go_type: int
+          - column: canon.takedown.id
+            go_type: int
+          - column: canon.hold.takedown_id
+            go_type: {type: int, pointer: true}
+          - column: canon.merge_record.id
+            go_type: int
+          - column: canon.redirect.merge_id
+            go_type: int
+          - column: canon.hosted_image.width
+            go_type: int
+          - column: canon.hosted_image.height
+            go_type: int
+          - column: canon.book_release.pages
+            go_type: {type: int, pointer: true}
+          - column: canon.*.version
+            go_type: int
+          - column: canon.*.position
+            go_type: int

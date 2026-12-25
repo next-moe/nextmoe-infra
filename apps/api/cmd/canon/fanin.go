@@ -10,27 +10,28 @@ import (
 	"syscall"
 	"time"
 
-	"api/internal/canon/ent"
 	"api/internal/canon/fanin"
 	"api/internal/canon/safety"
 	"api/pkg/config"
 	"api/pkg/llmask"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func judgeTitles(ctx context.Context, client *ent.Client, limit int) error {
+func judgeTitles(ctx context.Context, db *pgxpool.Pool, limit int) error {
 	key := config.Env("KUN_LLM_GATEWAY_KEY", "")
 	if key == "" {
 		return nil
 	}
 	llm := llmask.New(config.Env("KUN_LLM_GATEWAY_URL", "http://127.0.0.1:9284/v1"), key, config.Env("KUN_CANON_TITLE_SAFETY_SCENE", "catalog.text-safety.title"))
-	st, err := safety.Run(ctx, client, llm, limit)
+	st, err := safety.Run(ctx, db, llm, limit)
 	if st.Judged+st.Written+st.Failed > 0 {
 		slog.Info("title safety", "judged", st.Judged, "written", st.Written, "failed", st.Failed)
 	}
 	return err
 }
 
-func runFanin(client *ent.Client, args []string) error {
+func runFanin(db *pgxpool.Pool, args []string) error {
 	fs := flag.NewFlagSet("fanin", flag.ExitOnError)
 	once := fs.Bool("once", false, "drain the pool once and exit")
 	every := fs.Duration("every", time.Minute, "poll interval when not -once")
@@ -48,7 +49,7 @@ func runFanin(client *ent.Client, args []string) error {
 	if !pooled {
 		slog.Warn("fanin: no pool is configured (KUN_CANON_POOL_URL, KUN_CANON_POOL_TOKEN)")
 	}
-	f := fanin.New(config.Env("KUN_CANON_POOL_NAME", "ingest"), fanin.NewHTTPPool(base, token), client)
+	f := fanin.New(config.Env("KUN_CANON_POOL_NAME", "ingest"), fanin.NewHTTPPool(base, token), db)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	for {
@@ -64,7 +65,7 @@ func runFanin(client *ent.Client, args []string) error {
 		}
 		// Judged after each drain; a gateway that is down leaves new works
 		// unjudged, which is not safe, and never stops the fanin.
-		if err := judgeTitles(ctx, client, 400); err != nil {
+		if err := judgeTitles(ctx, db, 400); err != nil {
 			slog.Warn("title safety", "error", err)
 		}
 		if *once {

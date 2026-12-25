@@ -5,25 +5,28 @@ package api
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"api/internal/canon/commit"
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/revision"
 	"api/internal/canon/merge"
+	"api/internal/canon/store"
 	"api/internal/canon/takedown"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const maxBatch = 100
 
 type API struct {
-	client   *ent.Client
+	db       *pgxpool.Pool
+	st       *store.Queries
 	verifier Verifier
 	commit   *commit.Service
 	imageCDN string
@@ -34,10 +37,10 @@ type Options struct {
 	ImageCDN string
 }
 
-func New(client *ent.Client, opts ...Options) (http.Handler, huma.API) {
+func New(db *pgxpool.Pool, opts ...Options) (http.Handler, huma.API) {
 	mux := http.NewServeMux()
 	h := humago.New(mux, huma.DefaultConfig("NextMoe Catalog v3", "0.1.0"))
-	a := &API{client: client, commit: commit.New(client)}
+	a := &API{db: db, st: store.New(db), commit: commit.New(db)}
 	for _, o := range opts {
 		a.verifier, a.imageCDN = o.Verifier, o.ImageCDN
 	}
@@ -57,12 +60,10 @@ func New(client *ent.Client, opts ...Options) (http.Handler, huma.API) {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		rows, err := client.QueryContext(ctx, `SELECT 1`)
-		if err != nil {
+		if _, err := db.Exec(ctx, `SELECT 1`); err != nil {
 			http.Error(w, "database unreachable", http.StatusServiceUnavailable)
 			return
 		}
-		rows.Close()
 		w.Write([]byte("ok"))
 	})
 	return withETag(mux), h
@@ -74,13 +75,13 @@ type IDInput struct {
 
 // gone answers 404 for a missing id and 410 for a whole-entity takedown.
 func (a *API) gone(ctx context.Context, entity string, n int64, err error) error {
-	if ent.IsNotFound(err) {
-		if to, ok, rerr := merge.Resolve(ctx, a.client, entity, n); rerr != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
+		if to, ok, rerr := merge.Resolve(ctx, a.db, entity, n); rerr != nil {
 			return rerr
 		} else if ok {
 			return merged(entity, to)
 		}
-		removed, rerr := a.client.Revision.Query().Where(revision.Entity(entity), revision.EntityID(n), revision.Action("remove")).Exist(ctx)
+		removed, rerr := a.st.WasRemoved(ctx, entity, n)
 		if rerr != nil {
 			return rerr
 		}
@@ -92,7 +93,7 @@ func (a *API) gone(ctx context.Context, entity string, n int64, err error) error
 	if err != nil {
 		return err
 	}
-	td, err := takedown.Gone(ctx, a.client, entity, n)
+	td, err := takedown.Gone(ctx, a.db, entity, n)
 	if err != nil {
 		return err
 	}
@@ -107,20 +108,14 @@ func (a *API) goneSet(ctx context.Context, entity string, ids []int64) (map[int6
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := a.client.QueryContext(ctx, `SELECT entity_id FROM canon.takedown WHERE entity = $1 AND scope = 'entity'
-		AND restored_at IS NULL AND entity_id = ANY($2)`, entity, ids)
+	taken, err := a.st.TakenDown(ctx, entity, ids)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var n int64
-		if err := rows.Scan(&n); err != nil {
-			return nil, err
-		}
+	for _, n := range taken {
 		out[n] = true
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func parseIDs(s string) ([]int64, error) {

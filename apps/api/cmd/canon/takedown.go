@@ -5,11 +5,12 @@ import (
 	"flag"
 	"fmt"
 
-	"api/internal/canon/ent"
 	"api/internal/canon/takedown"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func runTakedown(ctx context.Context, client *ent.Client, args []string) error {
+func runTakedown(ctx context.Context, db *pgxpool.Pool, args []string) error {
 	fs := flag.NewFlagSet("takedown", flag.ExitOnError)
 	var n takedown.Notice
 	fs.StringVar(&n.NoticeID, "notice", "", "trust inbox notice id")
@@ -23,7 +24,7 @@ func runTakedown(ctx context.Context, client *ent.Client, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	td, err := takedown.Take(ctx, client, n)
+	td, err := takedown.Take(ctx, db, n)
 	if err != nil {
 		return err
 	}
@@ -31,7 +32,7 @@ func runTakedown(ctx context.Context, client *ent.Client, args []string) error {
 	return nil
 }
 
-func runRestore(ctx context.Context, client *ent.Client, args []string) error {
+func runRestore(ctx context.Context, db *pgxpool.Pool, args []string) error {
 	fs := flag.NewFlagSet("restore", flag.ExitOnError)
 	id := fs.Int("takedown", 0, "takedown id")
 	by := fs.String("by", "", "who restores it")
@@ -42,5 +43,5 @@ func runRestore(ctx context.Context, client *ent.Client, args []string) error {
 	if *id == 0 || *by == "" || *note == "" {
 		return fmt.Errorf("restore needs -takedown, -by and -note")
 	}
-	return takedown.Restore(ctx, client, *id, *by, *note)
+	return takedown.Restore(ctx, db, *id, *by, *note)
 }

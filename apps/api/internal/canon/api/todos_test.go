@@ -15,10 +15,9 @@ import (
 	"api/internal/canon/canontest"
 	"api/internal/canon/commit"
 	"api/internal/canon/contract"
-	"api/internal/canon/ent/credit"
-	"api/internal/canon/ent/todo"
 	"api/internal/canon/fanin"
 	"api/internal/canon/review"
+	"api/internal/canon/store"
 	"api/pkg/utils"
 )
 
@@ -75,10 +74,11 @@ func TestReviewAcceptCitesTheSamePerson(t *testing.T) {
 	if _, err := fanin.New(poolName, pool, client).RunOnce(ctx, 10); err != nil {
 		t.Fatal(err)
 	}
-	td, err := client.Todo.Query().Where(todo.SourceHasPrefix("pool:" + poolName + ":")).Only(ctx)
-	if err != nil {
-		t.Fatalf("%v, answers %+v", err, pool.Answers)
+	tds := canontest.Rows[store.Todo](t, client, `SELECT * FROM canon.todo WHERE starts_with(source, $1)`, "pool:"+poolName+":")
+	if len(tds) != 1 {
+		t.Fatalf("%d todos, answers %+v", len(tds), pool.Answers)
 	}
+	td := tds[0]
 	h, _ := New(client, Options{Verifier: fakeVerifier{"mod": {"moderator"}, "user": {"editor"}}})
 
 	if c := call(t, h, http.MethodGet, "/v3/catalog/todos", "", "", nil); c != http.StatusUnauthorized {
@@ -113,15 +113,15 @@ func TestReviewAcceptCitesTheSamePerson(t *testing.T) {
 	if c := call(t, h, http.MethodPost, path, "mod", body, &out); c != http.StatusOK || out.State != "done" {
 		t.Fatalf("accept: %d %+v", c, out)
 	}
-	n, _ := client.Credit.Query().Where(credit.WorkID(work), credit.AliasID(alias)).Count(ctx)
+	n := canontest.Count(t, client, `credit WHERE work_id = $1 AND alias_id = $2`, work, alias)
 	if n != 1 || out.IDs["alias.x"] != strconv.FormatInt(alias, 10) || out.IDs["person.x"] != strconv.FormatInt(res.IDs["p"], 10) {
 		t.Errorf("credit on the cited alias: %d, ids %v", n, out.IDs)
 	}
 	if c := call(t, h, http.MethodPost, path, "mod", body, nil); c != http.StatusConflict {
 		t.Errorf("accepting twice: %d", c)
 	}
-	got, _ := client.Todo.Get(ctx, td.ID)
-	if got.ResolvedBy != "user:u-mod" || got.Resolution["result"] != "written" {
+	got, _ := store.New(client).TodoByID(ctx, td.ID)
+	if store.Text(got.ResolvedBy) != "user:u-mod" || canontest.JSON[map[string]any](t, got.Resolution)["result"] != "written" {
 		t.Errorf("todo after accept: %+v", got)
 	}
 }

@@ -2,12 +2,11 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"testing"
 
+	"api/internal/canon/canontest"
 	"api/internal/canon/commit"
-	canonent "api/internal/canon/ent"
 	"api/internal/canon/takedown"
 	catalogmigrate "api/internal/platform/catalog/migrate"
 	"api/internal/platform/catalog/model"
@@ -15,8 +14,6 @@ import (
 	"api/internal/platform/catalog/service"
 	"api/internal/testsupport/dbtest"
 
-	"entgo.io/ent/dialect"
-	entsql "entgo.io/ent/dialect/sql"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -47,12 +44,7 @@ func TestCanonWorksAreInTheUserLists(t *testing.T) {
 	if err := catalogmigrate.Run(gdb); err != nil {
 		t.Fatalf("catalog migrate after canon: %v", err)
 	}
-	cdb, err := sql.Open("pgx", dsn+" search_path=canon")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cdb.Close()
-	client := canonent.NewClient(canonent.Driver(entsql.OpenDB(dialect.Postgres, cdb)))
+	client := canontest.Open(t, dsn)
 	raw := func(v any) commit.Value { b, _ := json.Marshal(v); return commit.Value{Raw: b} }
 	res, err := commit.New(client).Apply(ctx, commit.Changeset{Actor: commit.Actor{Kind: commit.ActorSystem, Key: "t"}, Changes: []commit.Change{
 		{Ref: "w", Entity: "work", Values: map[string]commit.Value{"medium": raw("novel"), "content_rating": raw("r15")}},

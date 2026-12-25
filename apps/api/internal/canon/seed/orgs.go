@@ -12,9 +12,10 @@ import (
 	"slices"
 
 	"api/internal/canon/commit"
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/orgname"
 	"api/internal/canon/identity"
+	"api/internal/canon/store"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 //go:embed orgs.json
@@ -38,12 +39,12 @@ func List() ([]Org, error) {
 
 // Orgs writes the seed once; run again it adds what the file gained. In a
 // database without the legacy catalog the organizations get ids of their own.
-func Orgs(ctx context.Context, client *ent.Client) (map[string]int64, error) {
+func Orgs(ctx context.Context, pool *pgxpool.Pool) (map[string]int64, error) {
 	list, err := List()
 	if err != nil {
 		return nil, err
 	}
-	svc := commit.New(client)
+	svc := commit.New(pool)
 	ids := map[string]int64{}
 	for _, o := range list {
 		values := map[string]commit.Value{"kind": raw(o.Kind)}
@@ -56,7 +57,7 @@ func Orgs(ctx context.Context, client *ent.Client) (map[string]int64, error) {
 		}
 		adopt := o.LegacyID
 		if adopt != 0 {
-			if why, err := identity.Adoptable(ctx, client, "org", "", adopt); err != nil {
+			if why, err := identity.Adoptable(ctx, pool, "org", "", adopt); err != nil {
 				return ids, err
 			} else if why != "" {
 				slog.Warn("seed: the organization gets an id of its own", "key", o.Key, "why", why)
@@ -73,7 +74,7 @@ func Orgs(ctx context.Context, client *ent.Client) (map[string]int64, error) {
 			return ids, fmt.Errorf("%s: %w", o.Key, err)
 		}
 		ids[o.Key] = res.IDs["org"]
-		if err := addNames(ctx, client, svc, o, res.IDs["org"]); err != nil {
+		if err := addNames(ctx, pool, svc, o, res.IDs["org"]); err != nil {
 			return ids, fmt.Errorf("%s: %w", o.Key, err)
 		}
 	}
@@ -82,8 +83,8 @@ func Orgs(ctx context.Context, client *ent.Client) (map[string]int64, error) {
 
 // addNames writes the names the file gained after the organization was
 // seeded: the seed changeset's key replays the first write and nothing more.
-func addNames(ctx context.Context, client *ent.Client, svc *commit.Service, o Org, id int64) error {
-	have, err := client.OrgName.Query().Where(orgname.OrgID(id)).Select(orgname.FieldText).Strings(ctx)
+func addNames(ctx context.Context, pool *pgxpool.Pool, svc *commit.Service, o Org, id int64) error {
+	have, err := store.New(pool).OrgNameTexts(ctx, id)
 	if err != nil {
 		return err
 	}

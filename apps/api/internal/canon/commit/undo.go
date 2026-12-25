@@ -9,14 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/commitkey"
-	"api/internal/canon/ent/revision"
-	enttodo "api/internal/canon/ent/todo"
 	"api/internal/canon/identity"
+	"api/internal/canon/model"
 	"api/internal/canon/registry"
+	"api/internal/canon/store"
 	"api/internal/canon/verify"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -42,26 +41,31 @@ func (s *Service) Undo(ctx context.Context, batch string, by Actor, note string)
 	if batch == "" {
 		return ErrNothingToUndo
 	}
-	tx, err := s.client.Tx(ctx)
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	revs, err := tx.Revision.Query().Where(revision.Batch(batch), revision.ActionIn("create", "update", actionRemove), revision.Undoes(0)).Order(ent.Desc(revision.FieldID)).All(ctx)
+	defer tx.Rollback(ctx)
+	st := store.New(tx)
+	revs, err := st.RevisionsToUndo(ctx, batch)
 	if err != nil {
 		return err
 	}
 	if len(revs) == 0 {
 		return ErrNothingToUndo
 	}
-	if done, err := undone(ctx, tx, revs[0].ID); err != nil {
+	if done, err := st.IsUndone(ctx, revs[0].ID); err != nil {
 		return err
 	} else if done {
 		return ErrNothingToUndo
 	}
-	u := undoer{s: s, tx: tx, by: by, note: note, batch: batch}
+	u := undoer{s: s, tx: tx, st: st, by: by, note: note, batch: batch}
 	var conflicts Conflicts
-	for _, r := range revs {
+	for _, row := range revs {
+		r := written{Revision: row}
+		if r.changes, err = store.Decode[map[string]any](row.Changes); err != nil {
+			return err
+		}
 		var err error
 		switch r.Action {
 		case "create":
@@ -86,7 +90,7 @@ func (s *Service) Undo(ctx context.Context, batch string, by Actor, note string)
 	if err := u.unsettle(ctx); err != nil {
 		return err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
 	if by.Kind == ActorHuman && revs[0].ActorKind == string(ActorAgent) {
@@ -99,28 +103,27 @@ func (s *Service) Undo(ctx context.Context, batch string, by Actor, note string)
 // own. The operator is correcting a bad run, not asserting values, so nothing
 // is locked and a corrected run may write again.
 func (s *Service) Rollback(ctx context.Context, actorKey string, since time.Time, by, note string) (undoneBatches []string, conflicts map[string]error, err error) {
-	revs, err := s.client.Revision.Query().Where(revision.ActorKey(actorKey), revision.CreatedAtGTE(since), revision.BatchNEQ(""),
-		revision.ActionIn("create", "update")).Order(ent.Desc(revision.FieldID)).All(ctx)
+	batches, err := store.New(s.pool).BatchesSince(ctx, actorKey, since)
 	if err != nil {
 		return nil, nil, err
 	}
 	conflicts = map[string]error{}
 	seen := map[string]bool{}
-	for _, r := range revs {
-		if seen[r.Batch] {
+	for _, batch := range batches {
+		if seen[batch] {
 			continue
 		}
-		seen[r.Batch] = true
-		switch err := s.Undo(ctx, r.Batch, Actor{Kind: ActorSystem, Key: by}, note); {
+		seen[batch] = true
+		switch err := s.Undo(ctx, batch, Actor{Kind: ActorSystem, Key: by}, note); {
 		case err == nil:
-			undoneBatches = append(undoneBatches, r.Batch)
+			undoneBatches = append(undoneBatches, batch)
 		case errors.Is(err, ErrNothingToUndo):
 		default:
 			var c Conflicts
 			if !errors.As(err, &c) {
 				return undoneBatches, conflicts, err
 			}
-			conflicts[r.Batch] = c
+			conflicts[batch] = c
 		}
 	}
 	return undoneBatches, conflicts, nil
@@ -128,12 +131,18 @@ func (s *Service) Rollback(ctx context.Context, actorKey string, since time.Time
 
 type undoer struct {
 	s           *Service
-	tx          *ent.Tx
+	tx          pgx.Tx
+	st          *store.Queries
 	by          Actor
 	note, batch string
 }
 
-func (u *undoer) restore(ctx context.Context, r *ent.Revision) error {
+type written struct {
+	store.Revision
+	changes map[string]any
+}
+
+func (u *undoer) restore(ctx context.Context, r written) error {
 	row, found, err := rowOf(ctx, u.tx, r.Entity, r.EntityID)
 	if err != nil {
 		return err
@@ -146,23 +155,24 @@ func (u *undoer) restore(ctx context.Context, r *ent.Revision) error {
 		return err
 	}
 	state, _ := row["field_state"].(map[string]any)
-	m := builders[r.Entity].update(u.tx.Client(), r.EntityID)
+	e, _ := model.ByName(r.Entity)
+	w := newWrite(e)
 	var conflicts Conflicts
 	changes := map[string]any{}
-	for _, key := range changedKeys(r) {
-		c, _ := r.Changes[key].(map[string]any)
+	for _, key := range changedKeys(r.changes) {
+		c, _ := r.changes[key].(map[string]any)
 		if later[key] || !sameValue(row[key], c["value"]) {
 			conflicts = append(conflicts, fmt.Sprintf("%s %d %s was written again since", r.Entity, r.EntityID, key))
 			continue
 		}
 		if c["prior"] == nil {
-			if err := m.ClearField(key); err != nil {
+			if err := w.clear(key); err != nil {
 				conflicts = append(conflicts, fmt.Sprintf("%s %d %s cannot be emptied: %v", r.Entity, r.EntityID, key, err))
 				continue
 			}
 		} else if val, err := restored(u.s.index[r.Entity][key], c["prior"]); err != nil {
 			return err
-		} else if err := m.SetField(key, val); err != nil {
+		} else if err := w.set(key, val); err != nil {
 			return err
 		}
 		delete(state, key)
@@ -179,13 +189,13 @@ func (u *undoer) restore(ctx context.Context, r *ent.Revision) error {
 	if len(conflicts) > 0 {
 		return conflicts
 	}
-	if err := m.SetField("field_state", state); err != nil {
+	if err := w.set("field_state", state); err != nil {
 		return err
 	}
-	if err := m.SetField("version", intOf(row["version"])+1); err != nil {
+	if err := w.set("version", intOf(row["version"])+1); err != nil {
 		return err
 	}
-	saved, err := u.tx.Client().Mutate(ctx, m)
+	saved, err := w.update(ctx, u.tx, r.EntityID)
 	if err != nil {
 		return err
 	}
@@ -204,7 +214,7 @@ func (u *undoer) restore(ctx context.Context, r *ent.Revision) error {
 // remove deletes a row the commit created. Users who already kept the work,
 // another commit that points at it, or a later edit all mean it must be merged
 // or taken down instead.
-func (u *undoer) remove(ctx context.Context, r *ent.Revision) error {
+func (u *undoer) remove(ctx context.Context, r written) error {
 	row, found, err := rowOf(ctx, u.tx, r.Entity, r.EntityID)
 	if err != nil {
 		return err
@@ -224,7 +234,7 @@ func (u *undoer) remove(ctx context.Context, r *ent.Revision) error {
 			return Conflicts{fmt.Sprintf("work %d is in %s", r.EntityID, kept)}
 		}
 	}
-	if _, err := u.tx.ExecContext(ctx, `DELETE FROM canon.`+r.Entity+` WHERE id = $1`, r.EntityID); err != nil {
+	if _, err := u.tx.Exec(ctx, `DELETE FROM canon.`+r.Entity+` WHERE id = $1`, r.EntityID); err != nil {
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == "23503" {
 			return Conflicts{fmt.Sprintf("%s %d is referenced by %s", r.Entity, r.EntityID, pg.TableName)}
@@ -243,12 +253,12 @@ func (u *undoer) remove(ctx context.Context, r *ent.Revision) error {
 }
 
 // putBack returns a row a person removed, under its own id.
-func (u *undoer) putBack(ctx context.Context, r *ent.Revision) error {
-	row, err := json.Marshal(r.Changes["row"])
+func (u *undoer) putBack(ctx context.Context, r written) error {
+	row, err := json.Marshal(r.changes["row"])
 	if err != nil {
 		return err
 	}
-	if _, err := u.tx.ExecContext(ctx, `INSERT INTO canon.`+r.Entity+` SELECT * FROM jsonb_populate_record(NULL::canon.`+r.Entity+`, $1)`, row); err != nil {
+	if _, err := u.tx.Exec(ctx, `INSERT INTO canon.`+r.Entity+` SELECT * FROM jsonb_populate_record(NULL::canon.`+r.Entity+`, $1)`, row); err != nil {
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && strings.HasPrefix(pg.Code, "23") {
 			return Conflicts{fmt.Sprintf("%s %d cannot come back: %s", r.Entity, r.EntityID, pg.Message)}
@@ -261,28 +271,31 @@ func (u *undoer) putBack(ctx context.Context, r *ent.Revision) error {
 	return u.record(ctx, r, actionUndo, map[string]any{})
 }
 
-func (u *undoer) record(ctx context.Context, r *ent.Revision, action string, changes map[string]any) error {
-	return u.tx.Revision.Create().SetEntity(r.Entity).SetEntityID(r.EntityID).SetAction(action).
-		SetActorKind(string(u.by.Kind)).SetActorKey(u.by.Key).SetNote(u.note).SetChanges(changes).SetUndoes(r.ID).
-		SetRootEntity(r.RootEntity).SetRootID(r.RootID).Exec(ctx)
+func (u *undoer) record(ctx context.Context, r written, action string, changes map[string]any) error {
+	return u.st.Record(ctx, store.InsertRevisionParams{Entity: r.Entity, EntityID: r.EntityID, Action: action,
+		ActorKind: string(u.by.Kind), ActorKey: u.by.Key, Note: &u.note, Undoes: r.ID,
+		RootEntity: r.RootEntity, RootID: r.RootID}, changes)
 }
 
 // touchedSince is the fields later commits wrote, leaving out this commit's
 // own revisions and those already undone.
-func (u *undoer) touchedSince(ctx context.Context, r *ent.Revision) (map[string]bool, error) {
-	later, err := u.tx.Revision.Query().Where(revision.Entity(r.Entity), revision.EntityID(r.EntityID), revision.IDGT(r.ID),
-		revision.Action("update"), revision.BatchNEQ(u.batch)).All(ctx)
+func (u *undoer) touchedSince(ctx context.Context, r written) (map[string]bool, error) {
+	later, err := u.st.LaterUpdates(ctx, store.LaterUpdatesParams{Entity: r.Entity, EntityID: r.EntityID, After: r.ID, Batch: u.batch})
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]bool{}
 	for _, l := range later {
-		if done, err := undone(ctx, u.tx, l.ID); err != nil {
+		if done, err := u.st.IsUndone(ctx, l.ID); err != nil {
 			return nil, err
 		} else if done {
 			continue
 		}
-		for _, k := range changedKeys(l) {
+		changes, err := store.Decode[map[string]any](l.Changes)
+		if err != nil {
+			return nil, err
+		}
+		for _, k := range changedKeys(changes) {
 			out[k] = true
 		}
 	}
@@ -292,19 +305,26 @@ func (u *undoer) touchedSince(ctx context.Context, r *ent.Revision) (map[string]
 // unsettle lets the pool hear of it: the commit's key is forgotten, and the
 // todo that wrote it is rejected, so fanin answers its rows again.
 func (u *undoer) unsettle(ctx context.Context) error {
-	if _, err := u.tx.CommitKey.Delete().Where(commitkey.Batch(u.batch)).Exec(ctx); err != nil {
+	if err := u.st.DeleteCommitKeysOfBatch(ctx, u.batch); err != nil {
 		return err
 	}
-	ts, err := u.tx.Todo.Query().Where(enttodo.State("done")).All(ctx)
+	ts, err := u.st.DoneTodos(ctx)
 	if err != nil {
 		return err
 	}
 	for _, t := range ts {
-		if b, _ := t.Resolution["batch"].(string); b != u.batch {
+		was, err := store.Decode[map[string]any](t.Resolution)
+		if err != nil {
+			return err
+		}
+		if b, _ := was["batch"].(string); b != u.batch {
 			continue
 		}
-		if err := u.tx.Todo.UpdateOneID(t.ID).SetState("rejected").SetAnswered(false).
-			SetResolution(map[string]any{"result": "refused", "code": "REJECTED_IN_REVIEW", "detail": "undone by " + u.by.Key + ": " + u.note}).Exec(ctx); err != nil {
+		resolution, err := json.Marshal(map[string]any{"result": "refused", "code": "REJECTED_IN_REVIEW", "detail": "undone by " + u.by.Key + ": " + u.note})
+		if err != nil {
+			return err
+		}
+		if err := u.st.UnsettleTodo(ctx, resolution, time.Now(), t.ID); err != nil {
 			return err
 		}
 	}
@@ -320,62 +340,36 @@ const (
 // autoStop stops a program once people take back more than 2% of its recent
 // commits (plan 05 §9); a person starts it again.
 func (s *Service) autoStop(ctx context.Context, actorKey string) error {
-	rows, err := s.client.QueryContext(ctx, `WITH recent AS (
-			SELECT batch, max(id) AS last FROM canon.revision WHERE actor_kind = 'agent' AND actor_key = $1 AND batch <> ''
-			GROUP BY batch ORDER BY last DESC LIMIT $2)
-		SELECT count(*), count(*) FILTER (WHERE EXISTS (SELECT 1 FROM canon.revision u JOIN canon.revision r ON u.undoes = r.id
-			WHERE r.batch = recent.batch AND u.actor_kind = 'human' AND u.action IN ('undo', 'remove'))) FROM recent`, actorKey, stopWindow)
+	st := store.New(s.pool)
+	recent, err := st.RecentCommitsTakenBack(ctx, actorKey, stopWindow)
 	if err != nil {
 		return err
 	}
-	var total, taken int
-	if rows.Next() {
-		err = rows.Scan(&total, &taken)
-	}
-	rows.Close()
-	if err != nil {
-		return err
-	}
+	total, taken := recent.Total, recent.Taken
 	program, ok := strings.CutPrefix(actorKey, "program:")
 	if !ok || taken < 2 || total < stopMinimum || float64(taken)/float64(total) <= stopRate {
 		return nil
 	}
-	return s.client.ProgramState.Create().SetID(program).SetMode(registry.ModeStopped).SetSetBy("system:auto-stop").
-		SetNote(fmt.Sprintf("people undid %d of its last %d commits", taken, total)).
-		OnConflictColumns("id").UpdateNewValues().Exec(ctx)
-}
-
-func undone(ctx context.Context, tx *ent.Tx, rev int64) (bool, error) {
-	return exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM canon.revision WHERE undoes = $1)`, rev)
-}
-
-func exists(ctx context.Context, tx *ent.Tx, query string, args ...any) (bool, error) {
-	rows, err := tx.QueryContext(ctx, query, args...)
-	if err != nil {
-		return false, err
-	}
-	defer rows.Close()
-	var ok bool
-	if rows.Next() {
-		if err := rows.Scan(&ok); err != nil {
-			return false, err
-		}
-	}
-	return ok, rows.Err()
+	return st.SetProgramState(ctx, store.SetProgramStateParams{ID: program, Mode: registry.ModeStopped, SetBy: "system:auto-stop",
+		Note: fmt.Sprintf("people undid %d of its last %d commits", taken, total), UpdatedAt: time.Now()})
 }
 
 // keptByUsers names the first user-state table holding a work (10 §3); these
 // live with the legacy catalog and carry no foreign key to canon.
-func keptByUsers(ctx context.Context, tx *ent.Tx, work int64) (string, error) {
+func keptByUsers(ctx context.Context, tx store.DBTX, work int64) (string, error) {
+	exists := func(query string, arg any) (ok bool, err error) {
+		err = tx.QueryRow(ctx, query, arg).Scan(&ok)
+		return ok, err
+	}
 	for _, t := range []string{"catalog_user_folder_item", "catalog_user_work_state", "catalog_user_work_rating", "catalog_user_work_view"} {
-		present, err := exists(ctx, tx, `SELECT to_regclass($1) IS NOT NULL`, "public."+t)
+		present, err := exists(`SELECT to_regclass($1) IS NOT NULL`, "public."+t)
 		if err != nil {
 			return "", err
 		}
 		if !present {
 			continue
 		}
-		kept, err := exists(ctx, tx, `SELECT EXISTS (SELECT 1 FROM public.`+t+` WHERE work_id = $1)`, work)
+		kept, err := exists(`SELECT EXISTS (SELECT 1 FROM public.`+t+` WHERE work_id = $1)`, work)
 		if err != nil {
 			return "", err
 		}
@@ -386,9 +380,9 @@ func keptByUsers(ctx context.Context, tx *ent.Tx, work int64) (string, error) {
 	return "", nil
 }
 
-func changedKeys(r *ent.Revision) []string {
-	keys := make([]string, 0, len(r.Changes))
-	for k, v := range r.Changes {
+func changedKeys(changes map[string]any) []string {
+	keys := make([]string, 0, len(changes))
+	for k, v := range changes {
 		if _, ok := v.(map[string]any); ok {
 			keys = append(keys, k)
 		}

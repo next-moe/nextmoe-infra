@@ -23,18 +23,13 @@ func grant(t *testing.T, rows ...perm.Override) {
 
 func TestTodoKeysSplitTheQueue(t *testing.T) {
 	client, _ := canontest.Client(t)
-	ctx := context.Background()
 	tag := strconv.FormatUint(rand.Uint64(), 36)
-	identity, err := client.Todo.Create().SetKind(registry.TodoIdentity).SetSubjectKey("identity:person_alias:" + tag).
-		SetSuggestion(map[string]any{}).SetSource("pool:perm:1").Save(ctx)
-	if err != nil {
-		t.Fatal(err)
+	todo := func(kind, subject, source string) int {
+		return canontest.One[int](t, client, `INSERT INTO canon.todo (kind, subject_key, suggestion, source, created_at, updated_at)
+			VALUES ($1, $2, '{}', $3, now(), now()) RETURNING id`, kind, subject, source)
 	}
-	value, err := client.Todo.Create().SetKind(registry.TodoAgentOnHuman).SetSubjectKey("agent_on_human:work:1:" + tag).
-		SetSuggestion(map[string]any{}).SetSource("pool:perm:2").Save(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	identity := todo(registry.TodoIdentity, "identity:person_alias:"+tag, "pool:perm:1")
+	value := todo(registry.TodoAgentOnHuman, "agent_on_human:work:1:"+tag, "pool:perm:2")
 	h, _ := New(client, Options{Verifier: fakeVerifier{"ed": {"editor"}, "mod": {"moderator"}, "site": {"user"}}})
 	grant(t, perm.Override{Role: "editor", Permission: string(perm.TodoValue), Effect: "grant"})
 
@@ -56,16 +51,16 @@ func TestTodoKeysSplitTheQueue(t *testing.T) {
 	reject := func(n int, token string) int {
 		return call(t, h, http.MethodPost, "/v3/catalog/todos/"+strconv.Itoa(n)+"/reject", token, `{"note":"no"}`, nil)
 	}
-	if c := reject(identity.ID, "ed"); c != http.StatusForbidden {
+	if c := reject(identity, "ed"); c != http.StatusForbidden {
 		t.Errorf("editor rejecting an identity todo: %d", c)
 	}
-	if c := reject(value.ID, "site"); c != http.StatusForbidden {
+	if c := reject(value, "site"); c != http.StatusForbidden {
 		t.Errorf("a plain user rejecting: %d", c)
 	}
-	if c := reject(value.ID, "ed"); c != http.StatusOK {
+	if c := reject(value, "ed"); c != http.StatusOK {
 		t.Errorf("editor rejecting a value todo: %d", c)
 	}
-	if c := reject(identity.ID, "mod"); c != http.StatusOK {
+	if c := reject(identity, "mod"); c != http.StatusOK {
 		t.Errorf("moderator rejecting an identity todo: %d", c)
 	}
 

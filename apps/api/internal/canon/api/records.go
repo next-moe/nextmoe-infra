@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -12,13 +13,13 @@ import (
 
 	"api/internal/canon/commit"
 	"api/internal/canon/contract"
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/revision"
 	"api/internal/canon/perm"
 	"api/internal/canon/registry"
 	"api/internal/canon/review"
+	"api/internal/canon/store"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
 )
 
 // bookkeeping is never edited: the commit service writes it.
@@ -135,7 +136,7 @@ func (a *API) records(h huma.API) {
 				return nil, err
 			}
 			if !found {
-				return nil, a.gone(ctx, in.Entity, in.ID, &ent.NotFoundError{})
+				return nil, a.gone(ctx, in.Entity, in.ID, pgx.ErrNoRows)
 			}
 			rec.Children = map[string][]Record{}
 			for child, field := range childOf[in.Entity] {
@@ -198,17 +199,12 @@ func schemas() Schemas {
 
 func (a *API) record(ctx context.Context, entity string, n int64) (Record, bool, error) {
 	out := Record{Entity: entity, ID: id(n), Values: map[string]any{}, State: map[string]*FieldState{}, Is: map[string]string{}}
-	rows, err := a.client.QueryContext(ctx, `SELECT to_jsonb(t) FROM canon.`+entity+` t WHERE id = $1`, n)
-	if err != nil {
-		return out, false, err
-	}
 	var b []byte
-	found := rows.Next()
-	if found {
-		err = rows.Scan(&b)
+	err := a.db.QueryRow(ctx, `SELECT to_jsonb(t) FROM canon.`+entity+` t WHERE id = $1`, n).Scan(&b)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, false, nil
 	}
-	rows.Close()
-	if err != nil || !found {
+	if err != nil {
 		return out, false, err
 	}
 	var row map[string]any
@@ -218,7 +214,7 @@ func (a *API) record(ctx context.Context, entity string, n int64) (Record, bool,
 	if v, ok := row["version"].(float64); ok {
 		out.Version = int(v)
 	}
-	if out.Called, err = review.Called(ctx, a.client, entity, n); err != nil {
+	if out.Called, err = review.Called(ctx, a.db, entity, n); err != nil {
 		return out, false, err
 	}
 	state, _ := row["field_state"].(map[string]any)
@@ -232,7 +228,7 @@ func (a *API) record(ctx context.Context, entity string, n int64) (Record, bool,
 		}
 		out.Values[key] = idText(p, row[key])
 		if f, ok := row[key].(float64); ok && p.Ref != "" {
-			if out.Is[key], err = review.Called(ctx, a.client, p.Ref, int64(f)); err != nil {
+			if out.Is[key], err = review.Called(ctx, a.db, p.Ref, int64(f)); err != nil {
 				return out, false, err
 			}
 		}
@@ -247,13 +243,8 @@ func (a *API) record(ctx context.Context, entity string, n int64) (Record, bool,
 			out.State[key].Evidence = []string{}
 		}
 	}
-	held, err := a.client.QueryContext(ctx, `SELECT 1 FROM canon.hold WHERE entity = $1 AND entity_id = $2 AND released_at IS NULL LIMIT 1`, entity, n)
-	if err != nil {
-		return out, false, err
-	}
-	out.Held = held.Next()
-	held.Close()
-	return out, true, held.Err()
+	out.Held, err = a.st.IsHeld(ctx, entity, n)
+	return out, err == nil, err
 }
 
 var lookups = map[string]string{
@@ -265,7 +256,7 @@ var lookups = map[string]string{
 
 func (a *API) lookup(ctx context.Context, in *LookupInput) (*LookupOutput, error) {
 	like := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(in.Q))
-	rows, err := a.client.QueryContext(ctx, `SELECT id, min(label) FROM (`+lookups[in.Entity]+`) x
+	rows, err := a.db.Query(ctx, `SELECT id, min(label) FROM (`+lookups[in.Entity]+`) x
 		WHERE label ILIKE '%' || $1 || '%' GROUP BY id ORDER BY min(CASE WHEN lower(label) = lower($2) THEN 0 ELSE 1 END), min(length(label)), id LIMIT $3`,
 		like, strings.TrimSpace(in.Q), in.Limit)
 	if err != nil {
@@ -295,14 +286,17 @@ func idText(p registry.Property, v any) any {
 
 // evidence is, per field, the words of the latest write that gave any.
 func (a *API) evidence(ctx context.Context, entity string, n int64) (map[string][]string, error) {
-	revs, err := a.client.Revision.Query().Where(revision.Entity(entity), revision.EntityID(n), revision.ActionIn("create", "update", "undo")).
-		Order(ent.Desc(revision.FieldID)).All(ctx)
+	revs, err := a.st.WritesOf(ctx, entity, n)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string][]string{}
 	for _, r := range revs {
-		for key, raw := range r.Changes {
+		changes, err := store.Decode[map[string]any](r.Changes)
+		if err != nil {
+			return nil, err
+		}
+		for key, raw := range changes {
 			if _, seen := out[key]; seen {
 				continue
 			}
@@ -315,7 +309,7 @@ func (a *API) evidence(ctx context.Context, entity string, n int64) (map[string]
 			_ = json.Unmarshal(b, &refs)
 			out[key] = []string{}
 			for _, e := range refs {
-				words, err := review.Excerpt(ctx, a.client, e)
+				words, err := review.Excerpt(ctx, a.db, e)
 				if err != nil {
 					return nil, fmt.Errorf("revision %d %s: %w", r.ID, key, err)
 				}
@@ -327,20 +321,11 @@ func (a *API) evidence(ctx context.Context, entity string, n int64) (map[string]
 }
 
 func (a *API) idsOf(ctx context.Context, entity, field string, n int64) ([]int64, error) {
-	rows, err := a.client.QueryContext(ctx, `SELECT id FROM canon.`+entity+` WHERE `+field+` = $1 ORDER BY id`, n)
+	rows, err := a.db.Query(ctx, `SELECT id FROM canon.`+entity+` WHERE `+field+` = $1 ORDER BY id`, n)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []int64
-	for rows.Next() {
-		var x int64
-		if err := rows.Scan(&x); err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, rows.Err()
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
 func sortedKeys[V any](m map[string]V) []string {
@@ -367,7 +352,8 @@ type RevisionItem struct {
 	At         time.Time      `json:"at"`
 }
 
-func shapeRevision(r *ent.Revision, undone bool) RevisionItem {
+func shapeRevision(r store.Revision, undone bool) (RevisionItem, error) {
+	changes, err := store.Decode[map[string]any](r.Changes)
 	return RevisionItem{ID: id(r.ID), Entity: r.Entity, EntityID: id(r.EntityID), Action: r.Action, ActorKind: r.ActorKind,
-		ActorKey: r.ActorKey, ReviewedBy: r.ReviewedBy, Batch: r.Batch, Note: r.Note, Changes: r.Changes, Undone: undone, At: r.CreatedAt}
+		ActorKey: r.ActorKey, ReviewedBy: r.ReviewedBy, Batch: r.Batch, Note: store.Text(r.Note), Changes: changes, Undone: undone, At: r.CreatedAt}, err
 }

@@ -9,9 +9,10 @@ import (
 	"fmt"
 	"time"
 
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/hold"
-	enttakedown "api/internal/canon/ent/takedown"
+	"api/internal/canon/store"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const ScopeEntity = "entity"
@@ -33,65 +34,69 @@ type Notice struct {
 
 var ErrRestored = errors.New("takedown already restored")
 
-func Take(ctx context.Context, client *ent.Client, n Notice) (*ent.Takedown, error) {
+func Take(ctx context.Context, pool *pgxpool.Pool, n Notice) (*store.Takedown, error) {
 	if !Scopes[n.Scope] || n.NoticeID == "" || n.Reason == "" || n.By == "" {
 		return nil, fmt.Errorf("a takedown needs a known scope, a notice id, a reason and who took it down")
 	}
-	tx, err := client.Tx(ctx)
+	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
-	td, err := tx.Takedown.Create().SetNoticeID(n.NoticeID).SetScope(n.Scope).SetEntity(n.Entity).SetEntityID(n.EntityID).
-		SetAssetHash(n.Asset).SetReason(n.Reason).SetCreatedBy(n.By).SetExcludeHost(n.ExcludeHost).Save(ctx)
+	defer tx.Rollback(ctx)
+	st := store.New(tx)
+	td, err := st.InsertTakedown(ctx, store.InsertTakedownParams{NoticeID: n.NoticeID, Scope: n.Scope, Entity: n.Entity, EntityID: n.EntityID,
+		AssetHash: &n.Asset, Reason: n.Reason, CreatedBy: n.By, CreatedAt: time.Now(), ExcludeHost: &n.ExcludeHost})
 	if err != nil {
 		return nil, err
 	}
-	if err := tx.Hold.Create().SetEntity(n.Entity).SetEntityID(n.EntityID).SetReason("takedown: " + n.Reason).
-		SetCreatedBy(n.By).SetTakedownID(td.ID).Exec(ctx); err != nil {
+	if err := st.InsertHold(ctx, store.InsertHoldParams{Entity: n.Entity, EntityID: n.EntityID, Reason: "takedown: " + n.Reason,
+		CreatedBy: n.By, TakedownID: &td.ID, CreatedAt: time.Now()}); err != nil {
 		return nil, err
 	}
-	if err := tx.Revision.Create().SetEntity(n.Entity).SetEntityID(n.EntityID).SetRootEntity(n.Entity).SetRootID(n.EntityID).SetAction("takedown").
-		SetActorKind("human").SetActorKey(n.By).SetNote(n.Reason).
-		SetChanges(map[string]any{"notice_id": n.NoticeID, "scope": n.Scope, "asset": n.Asset, "takedown_id": td.ID}).Exec(ctx); err != nil {
+	if err := st.Record(ctx, store.InsertRevisionParams{Entity: n.Entity, EntityID: n.EntityID, RootEntity: n.Entity, RootID: n.EntityID,
+		Action: "takedown", ActorKind: "human", ActorKey: n.By, Note: &n.Reason},
+		map[string]any{"notice_id": n.NoticeID, "scope": n.Scope, "asset": n.Asset, "takedown_id": td.ID}); err != nil {
 		return nil, err
 	}
-	return td, tx.Commit()
+	return &td, tx.Commit(ctx)
 }
 
-func Restore(ctx context.Context, client *ent.Client, id int, by, note string) error {
-	tx, err := client.Tx(ctx)
+func Restore(ctx context.Context, pool *pgxpool.Pool, id int, by, note string) error {
+	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	td, err := tx.Takedown.Get(ctx, id)
+	defer tx.Rollback(ctx)
+	st := store.New(tx)
+	td, err := st.TakedownByID(ctx, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("takedown %d: %w", id, err)
 	}
 	if td.RestoredAt != nil {
 		return ErrRestored
 	}
 	now := time.Now()
-	if err := tx.Takedown.UpdateOneID(id).SetRestoredAt(now).SetRestoredBy(by).SetRestoreNote(note).Exec(ctx); err != nil {
+	if err := st.RestoreTakedown(ctx, store.RestoreTakedownParams{ID: id, RestoredAt: &now, RestoredBy: &by, RestoreNote: &note}); err != nil {
 		return err
 	}
-	if err := tx.Hold.Update().Where(hold.TakedownID(id), hold.ReleasedAtIsNil()).SetReleasedAt(now).Exec(ctx); err != nil {
+	if err := st.ReleaseHolds(ctx, &now, &id); err != nil {
 		return err
 	}
-	if err := tx.Revision.Create().SetEntity(td.Entity).SetEntityID(td.EntityID).SetRootEntity(td.Entity).SetRootID(td.EntityID).SetAction("restore").
-		SetActorKind("human").SetActorKey(by).SetNote(note).SetChanges(map[string]any{"takedown_id": id}).Exec(ctx); err != nil {
+	if err := st.Record(ctx, store.InsertRevisionParams{Entity: td.Entity, EntityID: td.EntityID, RootEntity: td.Entity, RootID: td.EntityID,
+		Action: "restore", ActorKind: "human", ActorKey: by, Note: &note}, map[string]any{"takedown_id": id}); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return tx.Commit(ctx)
 }
 
 // Gone reports an active whole-entity takedown, which read faces answer 410.
-func Gone(ctx context.Context, client *ent.Client, entity string, id int64) (*ent.Takedown, error) {
-	td, err := client.Takedown.Query().Where(enttakedown.Entity(entity), enttakedown.EntityID(id),
-		enttakedown.Scope(ScopeEntity), enttakedown.RestoredAtIsNil()).First(ctx)
-	if ent.IsNotFound(err) {
+func Gone(ctx context.Context, q store.DBTX, entity string, id int64) (*store.Takedown, error) {
+	td, err := store.New(q).ActiveTakedown(ctx, entity, id, ScopeEntity)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
-	return td, err
+	if err != nil {
+		return nil, err
+	}
+	return &td, nil
 }

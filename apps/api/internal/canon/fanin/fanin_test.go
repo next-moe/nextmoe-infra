@@ -2,6 +2,7 @@ package fanin
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"strings"
@@ -9,11 +10,11 @@ import (
 
 	"api/internal/canon/canontest"
 	"api/internal/canon/contract"
-	"api/internal/canon/ent/bookrelease"
-	"api/internal/canon/ent/evidencerecord"
-	"api/internal/canon/ent/revision"
 	"api/internal/canon/registry"
+	"api/internal/canon/store"
 	"api/internal/canon/takedown"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type props = map[string]contract.Candidate
@@ -45,19 +46,16 @@ func TestFaninCommitsVerifiedRowsAndRefusesTheRest(t *testing.T) {
 	if a := pool.Take(); len(a) != 1 || a[0].Result != "written" {
 		t.Fatalf("changeset answer: %+v", a)
 	}
-	br, err := client.BookRelease.Query().Where(bookrelease.Isbn13(code)).Only(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rel, _ := client.Release.Get(ctx, br.ReleaseID)
-	st := rel.FieldState["released"].(map[string]any)
+	br := bookOf(t, client, `isbn13 = $1`, code)
+	rel, _ := store.New(client).ReleaseByID(ctx, br.ReleaseID)
+	st := canontest.State(t, rel.FieldState, "released")
 	if rel.Released == nil || *rel.Released != "2025-08" || st["assurance"] != "registry" || st["source"] != "ndl" {
 		t.Fatalf("release from the NDL record: %+v", rel)
 	}
-	if br.FieldState["isbn13"].(map[string]any)["source"] != "ndl" {
-		t.Errorf("book_release is stamped too: %v", br.FieldState)
+	if canontest.State(t, br.FieldState, "isbn13")["source"] != "ndl" {
+		t.Errorf("book_release is stamped too: %s", br.FieldState)
 	}
-	if n, _ := client.EvidenceRecord.Query().Count(ctx); n == 0 {
+	if n := canontest.Count(t, client, `evidence_record`); n == 0 {
 		t.Error("the NDL record was not archived")
 	}
 
@@ -91,22 +89,20 @@ func TestFaninCommitsVerifiedRowsAndRefusesTheRest(t *testing.T) {
 			t.Errorf("answer %d: %s %s %s, want %s %s", i, a.Result, a.Code, a.Detail, w.result, w.code)
 		}
 	}
-	rel, _ = client.Release.Get(ctx, rel.ID)
-	if *rel.Released != "2025-08-08" || rel.FieldState["released"].(map[string]any)["assurance"] != "official" {
-		t.Errorf("the official page should refine the date: %v %v", *rel.Released, rel.FieldState["released"])
+	rel, _ = store.New(client).ReleaseByID(ctx, rel.ID)
+	if *rel.Released != "2025-08-08" || canontest.State(t, rel.FieldState, "released")["assurance"] != "official" {
+		t.Errorf("the official page should refine the date: %v %v", *rel.Released, canontest.State(t, rel.FieldState, "released"))
 	}
 
-	if err := client.FaninCursor.DeleteOneID(name).Exec(ctx); err != nil {
-		t.Fatal(err)
-	}
-	before, _ := client.Work.Query().Count(ctx)
+	canontest.Exec(t, client, `DELETE FROM canon.fanin_cursor WHERE id = $1`, name)
+	before := canontest.Count(t, client, `work`)
 	if _, err := f.RunOnce(ctx, 10); err != nil {
 		t.Fatal(err)
 	}
 	if a := pool.Take(); a[0].Result != "written" || a[0].IDs["w"] == 0 {
 		t.Errorf("a replayed row answers as it did: %+v", a[0])
 	}
-	if after, _ := client.Work.Query().Count(ctx); after != before {
+	if after := canontest.Count(t, client, `work`); after != before {
 		t.Errorf("replaying the pool created %d more works", after-before)
 	}
 }
@@ -115,21 +111,15 @@ func TestARefIsWrittenOnlyWhereItsNameIs(t *testing.T) {
 	client, _ := canontest.Client(t)
 	canontest.Mode(t, client, "ln-pilot", registry.ModeAuto)
 	ctx := context.Background()
-	label, err := client.Org.Create().SetKind("label").Save(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
 	labelName := canontest.Title("文庫")
-	if err := client.OrgName.Create().SetOrgID(label.ID).SetText(labelName).SetLang("ja").Exec(ctx); err != nil {
-		t.Fatal(err)
-	}
+	label := labelOrg(t, client, labelName)
 	pool := canontest.NewPool()
 	pool.AddRecord("ndl:a", "ndl", map[string]any{"label": labelName, "other": labelName + "f",
 		"creators": []map[string]any{{"name": "山田" + canontest.ISBN() + "花", "role_text": "著"}, {"name": "佐藤", "role_text": "イラスト"}}})
 	release := func(lead, path string) {
 		pool.Changeset(lead,
 			canontest.New("r", "release", props{"lang": canontest.Cite("ndl:a", "ja", "label"), "format": canontest.Cite("ndl:a", "paperback", "label")}),
-			canontest.New("b", "book_release", props{"release_id": canontest.Ref("r"), "label_id": canontest.Cite("ndl:a", label.ID, path)}))
+			canontest.New("b", "book_release", props{"release_id": canontest.Ref("r"), "label_id": canontest.Cite("ndl:a", label, path)}))
 	}
 	release("named", "label")
 	release("other", "other")
@@ -152,10 +142,20 @@ func TestARefIsWrittenOnlyWhereItsNameIs(t *testing.T) {
 			t.Errorf("row %d: %s %s %s, want %s", i+1, a.Result, a.Code, a.Detail, want[i])
 		}
 	}
-	br, err := client.BookRelease.Query().Where(bookrelease.LabelID(label.ID)).Only(ctx)
-	if err != nil || br.FieldState["label_id"].(map[string]any)["assurance"] != "registry" {
-		t.Errorf("the label is written and graded: %+v %v", br, err)
+	br := bookOf(t, client, `label_id = $1`, label)
+	if canontest.State(t, br.FieldState, "label_id")["assurance"] != "registry" {
+		t.Errorf("the label is written and graded: %+v", br)
 	}
+}
+
+type bookRow struct {
+	ReleaseID  int64
+	FieldState json.RawMessage
+}
+
+func bookOf(t *testing.T, client *pgxpool.Pool, where string, arg any) bookRow {
+	t.Helper()
+	return canontest.Only[bookRow](t, client, `SELECT release_id, field_state FROM canon.book_release WHERE `+where, arg)
 }
 
 func firstName(p *canontest.Pool) string {
@@ -195,11 +195,8 @@ func TestAStoppedProgramsRowsStayInThePool(t *testing.T) {
 func TestTakedownsReachThePoolAndLiftOnRestore(t *testing.T) {
 	client, _ := canontest.Client(t)
 	ctx := context.Background()
-	w, err := client.Work.Create().SetMedium("novel").Save(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	td, err := takedown.Take(ctx, client, takedown.Notice{NoticeID: "trust:9", Scope: "entity", Entity: "work", EntityID: w.ID,
+	w := canontest.Insert(t, client, "work", map[string]any{"medium": "novel"})
+	td, err := takedown.Take(ctx, client, takedown.Notice{NoticeID: "trust:9", Scope: "entity", Entity: "work", EntityID: w,
 		Reason: "rights holder", By: "user:1", ExcludeHost: "rights.example.jp"})
 	if err != nil {
 		t.Fatal(err)
@@ -220,7 +217,7 @@ func TestTakedownsReachThePoolAndLiftOnRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := mine()
-	if len(got) != 2 || !got[0].Active || got[0].Kind != "entity" || got[0].EntityID != w.ID || got[1].Kind != "host" || got[1].Value != "rights.example.jp" {
+	if len(got) != 2 || !got[0].Active || got[0].Kind != "entity" || got[0].EntityID != w || got[1].Kind != "host" || got[1].Value != "rights.example.jp" {
 		t.Fatalf("blocked %+v", got)
 	}
 	if _, err := f.RunOnce(ctx, 10); err != nil {
@@ -267,14 +264,8 @@ func TestAnUnreachablePoolIsNotAVerdict(t *testing.T) {
 func TestOrgNamesReachThePoolOnceUntilTheyChange(t *testing.T) {
 	client, _ := canontest.Client(t)
 	ctx := context.Background()
-	org, err := client.Org.Create().SetKind("label").Save(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
 	name := canontest.Title("文庫")
-	if err := client.OrgName.Create().SetOrgID(org.ID).SetText(name).SetLang("ja").Exec(ctx); err != nil {
-		t.Fatal(err)
-	}
+	org := labelOrg(t, client, name)
 	pool := canontest.NewPool()
 	f := New(fresh("refs"), pool, client)
 	for range 2 {
@@ -287,14 +278,12 @@ func TestOrgNamesReachThePoolOnceUntilTheyChange(t *testing.T) {
 	}
 	sent := false
 	for _, it := range pool.Orgs[0].Items {
-		sent = sent || it.ID == org.ID && it.Name == name
+		sent = sent || it.ID == org && it.Name == name
 	}
 	if !sent {
 		t.Error("the label is not in the list")
 	}
-	if err := client.Hold.Create().SetEntity("org").SetEntityID(org.ID).SetReason("dispute").SetCreatedBy("user:1").Exec(ctx); err != nil {
-		t.Fatal(err)
-	}
+	canontest.Exec(t, client, `INSERT INTO canon.hold (entity, entity_id, reason, created_by, created_at) VALUES ('org', $1, 'dispute', 'user:1', now())`, org)
 	if _, err := f.RunOnce(ctx, 10); err != nil {
 		t.Fatal(err)
 	}
@@ -326,18 +315,15 @@ func TestARefreshedRecordIsArchivedAsItsOwnVersion(t *testing.T) {
 	if a := pool.Take(); a[0].Result != "written" {
 		t.Fatalf("answer %+v", a)
 	}
-	versions, err := client.EvidenceRecord.Query().Where(evidencerecord.Key(rec)).All(ctx)
-	if err != nil || len(versions) != 2 {
-		t.Fatalf("%d versions %v", len(versions), err)
+	versions := canontest.Rows[store.EvidenceRecord](t, client, `SELECT * FROM canon.evidence_record WHERE key = $1`, rec)
+	if len(versions) != 2 {
+		t.Fatalf("%d versions", len(versions))
 	}
-	rev, err := client.Revision.Query().Where(revision.Entity("release"), revision.EntityID(release), revision.Action("update")).Only(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cited := rev.Changes["released"].(map[string]any)["evidence"].([]any)[0].(map[string]any)["record"]
+	rev := canontest.Only[store.Revision](t, client, `SELECT * FROM canon.revision WHERE entity = $1 AND entity_id = $2 AND action = $3`, "release", release, "update")
+	cited := canontest.JSON[map[string]any](t, rev.Changes)["released"].(map[string]any)["evidence"].([]any)[0].(map[string]any)["record"]
 	for _, v := range versions {
-		if v.ID == cited && v.Fields["date"] != "2025.8.8" {
-			t.Errorf("the cited version says %v", v.Fields["date"])
+		if date := canontest.JSON[map[string]any](t, v.Fields)["date"]; v.ID == cited && date != "2025.8.8" {
+			t.Errorf("the cited version says %v", date)
 		}
 	}
 }

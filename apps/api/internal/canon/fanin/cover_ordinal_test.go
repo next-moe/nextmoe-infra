@@ -10,9 +10,9 @@ import (
 
 	"api/internal/canon/canontest"
 	"api/internal/canon/contract"
-	"api/internal/canon/ent/bookrelease"
-	"api/internal/canon/ent/workpart"
 	"api/internal/canon/registry"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func asset(pool *canontest.Pool, contentType, source string, data string) string {
@@ -20,6 +20,11 @@ func asset(pool *canontest.Pool, contentType, source string, data string) string
 	h := hex.EncodeToString(sum[:])
 	pool.Assets[h] = contract.Asset{Hash: h, ContentType: contentType, SourceURL: source, FinalURL: source, Data: []byte(data)}
 	return h
+}
+
+func ordinalOf(t *testing.T, client *pgxpool.Pool, part int64) *float64 {
+	t.Helper()
+	return canontest.One[*float64](t, client, `SELECT ordinal FROM canon.work_part WHERE id = $1`, part)
 }
 
 func TestACoverIsAnArchivedImageItsPageCarries(t *testing.T) {
@@ -51,10 +56,7 @@ func TestACoverIsAnArchivedImageItsPageCarries(t *testing.T) {
 	if a := pool.Take(); len(a) != 1 || a[0].Result != "written" {
 		t.Fatalf("changeset answer: %+v", a)
 	}
-	br, err := client.BookRelease.Query().Where(bookrelease.Isbn13(code)).Only(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	release := canontest.One[int64](t, client, `SELECT release_id FROM canon.book_release WHERE isbn13 = $1`, code)
 
 	good := asset(pool, "image/jpeg", cover, "jpeg bytes of "+code)
 	other := asset(pool, "image/jpeg", "https://cdn.kdkw.jp/cover_1000/322508/other.jpg", "other bytes "+code)
@@ -66,7 +68,7 @@ func TestACoverIsAnArchivedImageItsPageCarries(t *testing.T) {
 		{Value: canontest.Val(html), Evidence: at(2)},
 		{Value: canontest.Val(cover), Evidence: at(2)},
 	} {
-		c.Target, c.Tier, c.Property = contract.Target{Entity: "release", ID: br.ReleaseID}, "official", "cover_image"
+		c.Target, c.Tier, c.Property = contract.Target{Entity: "release", ID: release}, "official", "cover_image"
 		pool.Candidate(c)
 	}
 	if _, err := f.RunOnce(ctx, 10); err != nil {
@@ -85,9 +87,8 @@ func TestACoverIsAnArchivedImageItsPageCarries(t *testing.T) {
 			t.Errorf("answer %d: %s %s %s, want %s %s", i, a.Result, a.Code, a.Detail, w.result, w.code)
 		}
 	}
-	rel, _ := client.Release.Get(ctx, br.ReleaseID)
-	if rel.CoverImage != good {
-		t.Errorf("cover_image = %q, want the archived image %q", rel.CoverImage, good)
+	if c := canontest.One[string](t, client, `SELECT cover_image FROM canon.release WHERE id = $1`, release); c != good {
+		t.Errorf("cover_image = %q, want the archived image %q", c, good)
 	}
 }
 
@@ -138,12 +139,8 @@ func TestAnOrdinalMayRestOnItsLabel(t *testing.T) {
 		if w.result != "written" {
 			continue
 		}
-		p, err := client.WorkPart.Query().Where(workpart.ID(a.IDs["p"])).Only(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if p.Ordinal == nil || *p.Ordinal != w.ordinal {
-			t.Errorf("answer %d: ordinal %v, want %v", i, p.Ordinal, w.ordinal)
+		if o := ordinalOf(t, client, a.IDs["p"]); o == nil || *o != w.ordinal {
+			t.Errorf("answer %d: ordinal %v, want %v", i, o, w.ordinal)
 		}
 	}
 }
@@ -153,23 +150,16 @@ func TestAPartWithoutALabelDoesNotStopTheNextOnesOrdinal(t *testing.T) {
 	canontest.Mode(t, client, "ln-pilot", registry.ModeAuto)
 	ctx := context.Background()
 	title := canontest.Title("の階段")
-	w, err := client.Work.Create().SetMedium("novel").Save(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := client.WorkTitle.Create().SetWorkID(w.ID).SetText(title).SetLang("ja").SetKind("official").Save(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := client.WorkPart.Create().SetWorkID(w.ID).SetKind("volume").Save(ctx); err != nil {
-		t.Fatal(err)
-	}
+	w := canontest.Insert(t, client, "work", map[string]any{"medium": "novel"})
+	canontest.Insert(t, client, "work_title", map[string]any{"work_id": w, "text": title, "lang": "ja", "kind": "official"})
+	canontest.Insert(t, client, "work_part", map[string]any{"work_id": w, "kind": "volume"})
 	pool := canontest.NewPool()
 	pool.NotFound = ErrNotFound
 	page := pool.AddSnapshot("https://www.kadokawa.co.jp/product/322508000518/", title, title+" 2")
 	cite := func(v any) contract.Candidate {
 		return contract.Candidate{Value: canontest.Val(v), Tier: "official", Evidence: []contract.Evidence{{SnapshotID: page.Hash, LineFrom: 2, LineTo: 2}}}
 	}
-	pool.Changeset(fresh("n"), canontest.New("p", "work_part", props{"work_id": {Value: canontest.Val(w.ID)}, "kind": cite("volume"), "label": cite("2"),
+	pool.Changeset(fresh("n"), canontest.New("p", "work_part", props{"work_id": {Value: canontest.Val(w)}, "kind": cite("volume"), "label": cite("2"),
 		"ordinal": {Value: canontest.Val(2), Tier: "official"}}))
 	f := New(fresh("nolabel"), pool, client)
 	if _, err := f.RunOnce(ctx, 10); err != nil {
@@ -179,9 +169,8 @@ func TestAPartWithoutALabelDoesNotStopTheNextOnesOrdinal(t *testing.T) {
 	if len(got) != 1 || got[0].Result != "written" {
 		t.Fatalf("answers %+v", got)
 	}
-	p, err := client.WorkPart.Query().Where(workpart.ID(got[0].IDs["p"])).Only(ctx)
-	if err != nil || p.Ordinal == nil || *p.Ordinal != 2 {
-		t.Errorf("part %+v %v, want ordinal 2", p, err)
+	if o := ordinalOf(t, client, got[0].IDs["p"]); o == nil || *o != 2 {
+		t.Errorf("ordinal %v, want 2", o)
 	}
 }
 
@@ -223,9 +212,8 @@ func TestTwoPartsSharingAMarkStepOnTheirSubtitles(t *testing.T) {
 		t.Fatalf("answers %+v", got)
 	}
 	for i, want := range ordinals[:3] {
-		p, err := client.WorkPart.Query().Where(workpart.ID(got[0].IDs[fmt.Sprintf("p%d", i)])).Only(ctx)
-		if err != nil || p.Ordinal == nil || *p.Ordinal != want {
-			t.Errorf("part %d: %+v %v, want ordinal %v", i, p, err, want)
+		if o := ordinalOf(t, client, got[0].IDs[fmt.Sprintf("p%d", i)]); o == nil || *o != want {
+			t.Errorf("part %d: ordinal %v, want %v", i, o, want)
 		}
 	}
 }
@@ -270,9 +258,8 @@ func TestASeriesOwnVolumeWordNumbersItsParts(t *testing.T) {
 		t.Fatalf("answers %+v", got)
 	}
 	for i, want := range []float64{1, 2} {
-		p, err := client.WorkPart.Query().Where(workpart.ID(got[0].IDs[fmt.Sprintf("p%d", i)])).Only(ctx)
-		if err != nil || p.Ordinal == nil || *p.Ordinal != want {
-			t.Errorf("part %d: %+v %v, want ordinal %v", i, p, err, want)
+		if o := ordinalOf(t, client, got[0].IDs[fmt.Sprintf("p%d", i)]); o == nil || *o != want {
+			t.Errorf("part %d: ordinal %v, want %v", i, o, want)
 		}
 	}
 }

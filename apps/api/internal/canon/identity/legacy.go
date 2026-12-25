@@ -2,8 +2,11 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // LegacySchema is where the legacy catalog lives until P5 (D1); a variable so
@@ -31,13 +34,9 @@ func live(alive string, entityType int) string {
 }
 
 func legacyPresent(ctx context.Context, q Querier, table string) (bool, error) {
-	rows, err := q.QueryContext(ctx, `SELECT 1 WHERE to_regclass($1) IS NOT NULL AND to_regclass($2) IS NOT NULL`, LegacySchema+"."+table, LegacySchema+".catalog_redirect")
-	if err != nil {
-		return false, err
-	}
-	defer rows.Close()
-	ok := rows.Next()
-	return ok, rows.Err()
+	var ok bool
+	err := q.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL AND to_regclass($2) IS NOT NULL`, LegacySchema+"."+table, LegacySchema+".catalog_redirect").Scan(&ok)
+	return ok, err
 }
 
 func findLegacy(ctx context.Context, q Querier, entity, medium string, keys []string) ([]Candidate, error) {
@@ -78,7 +77,7 @@ func legacyWorks(ctx context.Context, q Querier, medium string, keys []string, a
 	if !ok {
 		return nil, nil
 	}
-	rows, err := q.QueryContext(ctx, `SELECT t.id, t.display_name, x.title FROM `+LegacySchema+`.catalog_work t
+	rows, err := q.Query(ctx, `SELECT t.id, t.display_name, x.title FROM `+LegacySchema+`.catalog_work t
 		LEFT JOIN `+LegacySchema+`.catalog_work_title x ON x.work_id = t.id AND x.mt_model IS NULL
 		WHERE t.medium_id = $1 AND `+alive+` ORDER BY t.id`, m)
 	if err != nil {
@@ -107,7 +106,7 @@ func legacyWorks(ctx context.Context, q Querier, medium string, keys []string, a
 }
 
 func legacyNames(ctx context.Context, q Querier, query string, keys []string) ([]Candidate, error) {
-	rows, err := q.QueryContext(ctx, query, keys)
+	rows, err := q.Query(ctx, query, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -145,13 +144,12 @@ func Adoptable(ctx context.Context, q Querier, entity, medium string, id int64) 
 		cond += " AND t.medium_id = $2"
 		args = append(args, m)
 	}
-	rows, err := q.QueryContext(ctx, `SELECT 1 FROM `+LegacySchema+`.`+lt.table+` t WHERE t.id = $1 AND `+cond, args...)
-	if err != nil {
+	var found bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+LegacySchema+`.`+lt.table+` t WHERE t.id = $1 AND `+cond+`)`, args...).Scan(&found); err != nil {
 		return "", err
 	}
-	defer rows.Close()
-	if !rows.Next() {
-		return fmt.Sprintf("legacy %s %d is not live, was merged, or is of another medium", entity, id), rows.Err()
+	if !found {
+		return fmt.Sprintf("legacy %s %d is not live, was merged, or is of another medium", entity, id), nil
 	}
 	return "", nil
 }
@@ -159,14 +157,11 @@ func Adoptable(ctx context.Context, q Querier, entity, medium string, id int64) 
 // LegacyPerson is the person a legacy credit name hangs under; 0 when it
 // stands alone and gets a person of its own (D19).
 func LegacyPerson(ctx context.Context, q Querier, creditName int64) (int64, error) {
-	rows, err := q.QueryContext(ctx, `SELECT COALESCE(p.id, 0) FROM `+LegacySchema+`.catalog_credit_name t
-		LEFT JOIN `+LegacySchema+`.catalog_person p ON p.id = t.person_id AND p.deleted_at IS NULL WHERE t.id = $1`, creditName)
-	if err != nil {
-		return 0, err
+	var person int64
+	err := q.QueryRow(ctx, `SELECT COALESCE(p.id, 0) FROM `+LegacySchema+`.catalog_credit_name t
+		LEFT JOIN `+LegacySchema+`.catalog_person p ON p.id = t.person_id AND p.deleted_at IS NULL WHERE t.id = $1`, creditName).Scan(&person)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
 	}
-	ids, err := scanIDs(rows)
-	if err != nil || len(ids) == 0 {
-		return 0, err
-	}
-	return ids[0], nil
+	return person, err
 }

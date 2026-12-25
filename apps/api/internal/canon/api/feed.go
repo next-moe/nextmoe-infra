@@ -5,10 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/revision"
-	"api/internal/canon/ent/work"
 	"api/internal/canon/identity"
+	"api/internal/canon/store"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -49,11 +47,12 @@ func (a *API) feed(h huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			q := a.client.Revision.Query().Where(revision.IDGT(after), revision.RootEntityNEQ("")).Order(ent.Asc(revision.FieldID)).Limit(in.Limit)
-			if in.Entity != "" {
-				q = q.Where(revision.RootEntity(in.Entity))
+			var rows []store.Revision
+			if in.Entity == "" {
+				rows, err = a.st.ChangesAfter(ctx, after, int64(in.Limit))
+			} else {
+				rows, err = a.st.ChangesOfEntityAfter(ctx, after, in.Entity, int64(in.Limit))
 			}
-			rows, err := q.All(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -68,11 +67,11 @@ func (a *API) feed(h huma.API) {
 		Summary: "Search works by title", Description: "Matches any part of any title. Width, case, spacing and punctuation do not matter, nor whether a character is written in its simplified, traditional or Japanese form.",
 		Tags: []string{"works"}, Errors: []int{http.StatusBadRequest}},
 		func(ctx context.Context, in *SearchInput) (*WorkListOutput, error) {
-			ids, err := identity.Search(ctx, a.client, "work", in.Medium, in.Q, 2*in.Limit)
+			ids, err := identity.Search(ctx, a.db, "work", in.Medium, in.Q, 2*in.Limit)
 			if err != nil {
 				return nil, err
 			}
-			ws, err := a.workQuery().Where(work.IDIn(ids...)).All(ctx)
+			ws, err := a.st.WorksByIDs(ctx, ids, "")
 			if err != nil {
 				return nil, err
 			}
@@ -80,7 +79,7 @@ func (a *API) feed(h huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			visible := inOrder(ws, ids, gone, in.Limit, func(w *ent.Work) int64 { return w.ID })
+			visible := inOrder(ws, ids, gone, in.Limit, func(w store.Work) int64 { return w.ID })
 			items, err := a.shapeWorks(ctx, visible)
 			if err != nil {
 				return nil, err

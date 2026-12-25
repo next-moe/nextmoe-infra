@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"strconv"
 
-	"api/internal/canon/ent"
 	"api/internal/canon/merge"
 	"api/internal/canon/perm"
 	"api/internal/canon/takedown"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
 )
 
 type MergeInput struct {
@@ -78,7 +78,7 @@ func (a *API) curation(h huma.API) {
 			if lerr != nil || serr != nil || loser <= 0 || survivor <= 0 {
 				return nil, huma.Error422UnprocessableEntity("loser and survivor are canon ids")
 			}
-			n, err := merge.Merge(ctx, a.client, in.Body.Entity, loser, survivor, s.key, in.Body.Reason)
+			n, err := merge.Merge(ctx, a.db, in.Body.Entity, loser, survivor, s.key, in.Body.Reason)
 			switch {
 			case errors.Is(err, merge.ErrSame):
 				return nil, huma.Error422UnprocessableEntity(err.Error())
@@ -100,11 +100,11 @@ func (a *API) curation(h huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			err = merge.Unmerge(ctx, a.client, in.ID, s.key)
+			err = merge.Unmerge(ctx, a.db, in.ID, s.key)
 			switch {
 			case errors.Is(err, merge.ErrUndone):
 				return nil, huma.Error409Conflict(err.Error())
-			case ent.IsNotFound(err) || errors.Is(err, sql.ErrNoRows):
+			case errors.Is(err, pgx.ErrNoRows):
 				return nil, huma.Error404NotFound("merge " + strconv.Itoa(in.ID) + " does not exist")
 			case err != nil:
 				return nil, err
@@ -128,19 +128,14 @@ func (a *API) curation(h huma.API) {
 			if in.Body.Scope == "asset" && in.Body.Asset == "" {
 				return nil, huma.Error422UnprocessableEntity("scope=asset names the asset hash")
 			}
-			rows, err := a.client.QueryContext(ctx, `SELECT 1 FROM canon.`+in.Body.Entity+` WHERE id = $1`, n)
-			if err != nil {
-				return nil, err
-			}
-			exists := rows.Next()
-			rows.Close()
-			if err := rows.Err(); err != nil {
+			var exists bool
+			if err := a.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM canon.`+in.Body.Entity+` WHERE id = $1)`, n).Scan(&exists); err != nil {
 				return nil, err
 			}
 			if !exists {
 				return nil, huma.Error404NotFound(in.Body.Entity + " " + id(n) + " does not exist")
 			}
-			td, err := takedown.Take(ctx, a.client, takedown.Notice{NoticeID: in.Body.NoticeID, Scope: in.Body.Scope, Entity: in.Body.Entity,
+			td, err := takedown.Take(ctx, a.db, takedown.Notice{NoticeID: in.Body.NoticeID, Scope: in.Body.Scope, Entity: in.Body.Entity,
 				EntityID: n, Asset: in.Body.Asset, Reason: in.Body.Reason, By: s.key, ExcludeHost: in.Body.ExcludeHost})
 			if err != nil {
 				return nil, err
@@ -156,11 +151,11 @@ func (a *API) curation(h huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			err = takedown.Restore(ctx, a.client, in.ID, s.key, in.Body.Note)
+			err = takedown.Restore(ctx, a.db, in.ID, s.key, in.Body.Note)
 			switch {
 			case errors.Is(err, takedown.ErrRestored):
 				return nil, huma.Error409Conflict(err.Error())
-			case ent.IsNotFound(err):
+			case errors.Is(err, pgx.ErrNoRows):
 				return nil, huma.Error404NotFound("takedown " + strconv.Itoa(in.ID) + " does not exist")
 			case err != nil:
 				return nil, err

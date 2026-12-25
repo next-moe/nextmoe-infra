@@ -15,10 +15,12 @@ import (
 	"time"
 
 	"api/internal/canon/commit"
-	"api/internal/canon/ent"
 	"api/internal/canon/fanin"
 	"api/internal/canon/identity"
 	"api/internal/canon/registry"
+	"api/internal/canon/store"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Reviewer is who decides: a person ("user:<id>") or a review agent
@@ -61,27 +63,23 @@ type Invalid string
 
 func (e Invalid) Error() string { return string(e) }
 
-func Accept(ctx context.Context, client *ent.Client, id int, by Reviewer, d Decision) (map[string]int64, error) {
-	t, err := open(ctx, client, id, by)
+func Accept(ctx context.Context, db *pgxpool.Pool, id int, by Reviewer, d Decision) (map[string]int64, error) {
+	t, err := open(ctx, db, id, by)
 	if err != nil {
 		return nil, err
 	}
-	var cs commit.Changeset
-	var questions []fanin.Question
-	if err := convert(t.Changeset, &cs); err != nil {
-		return nil, err
-	}
-	if err := convert(t.Questions, &questions); err != nil {
+	cs, questions, err := stored(t)
+	if err != nil {
 		return nil, err
 	}
 	if len(cs.Changes) == 0 {
 		return nil, Invalid("the todo carries no verified change")
 	}
 	before := cs
-	if cs, err = fanin.CiteByAuthority(ctx, client, cs); err != nil {
+	if cs, err = fanin.CiteByAuthority(ctx, db, cs); err != nil {
 		return nil, err
 	}
-	if cs, err = resolve(ctx, client, cs, questions, by, d); err != nil {
+	if cs, err = resolve(ctx, db, cs, questions, by, d); err != nil {
 		return nil, err
 	}
 	cs.Actor.Reviewer = by.Key
@@ -90,26 +88,50 @@ func Accept(ctx context.Context, client *ent.Client, id int, by Reviewer, d Deci
 		cs.Actor = commit.Actor{Kind: commit.ActorHuman, Key: by.Key}
 	}
 	cs.Note = strings.TrimSpace(cs.Note + "; todo " + fmt.Sprint(t.ID) + " accepted: " + d.Note)
-	res, err := apply(ctx, client, &cs)
+	res, err := apply(ctx, db, &cs)
 	var refused commit.Refused
 	if errors.As(err, &refused) && refused.Has("IDENTITY_UNSURE") {
-		return nil, ask(ctx, client, t, cs, questions, refused)
+		return nil, ask(ctx, db, t, cs, questions, refused)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if res.IDs, err = learnPersons(ctx, client, before, res.IDs); err != nil {
+	if res.IDs, err = learnPersons(ctx, db, before, res.IDs); err != nil {
 		return nil, err
 	}
-	return res.IDs, client.Todo.UpdateOneID(t.ID).SetState("done").SetResolvedBy(by.Key).
-		SetResolution(map[string]any{"result": "written", "ids": res.IDs, "batch": res.Batch, "note": d.Note, "omitted": d.Omit, "evidence": d.Evidence}).Exec(ctx)
+	return res.IDs, settle(ctx, db, t.ID, "done", by.Key,
+		map[string]any{"result": "written", "ids": res.IDs, "batch": res.Batch, "note": d.Note, "omitted": d.Omit, "evidence": d.Evidence})
+}
+
+func settle(ctx context.Context, db *pgxpool.Pool, id int, state, by string, resolution map[string]any) error {
+	b, err := json.Marshal(resolution)
+	if err != nil {
+		return err
+	}
+	return store.New(db).SettleTodo(ctx, store.SettleTodoParams{ID: id, State: state, ResolvedBy: &by, Resolution: b, UpdatedAt: time.Now()})
+}
+
+func stored(t store.Todo) (cs commit.Changeset, questions []fanin.Question, err error) {
+	if cs, err = read[commit.Changeset](t.Changeset); err != nil {
+		return cs, nil, err
+	}
+	questions, err = read[[]fanin.Question](t.Questions)
+	return cs, questions, err
+}
+
+func read[T any](column json.RawMessage) (v T, err error) {
+	b, err := store.Loose(column)
+	if err != nil {
+		return v, err
+	}
+	return store.Decode[T](b)
 }
 
 // apply commits, joining a work an earlier todo made when the ladder proves
 // it is this one, so that a queue of one series' volumes settles in any order.
-func apply(ctx context.Context, client *ent.Client, cs *commit.Changeset) (commit.Result, error) {
+func apply(ctx context.Context, db *pgxpool.Pool, cs *commit.Changeset) (commit.Result, error) {
 	for {
-		res, err := commit.New(client).Apply(ctx, *cs)
+		res, err := commit.New(db).Apply(ctx, *cs)
 		var refused commit.Refused
 		if !errors.As(err, &refused) || !refused.Has("IDENTITY_UNSURE") {
 			return res, err
@@ -121,14 +143,14 @@ func apply(ctx context.Context, client *ent.Client, cs *commit.Changeset) (commi
 			}
 			q := fanin.QuestionOf(cs.Changes[r.Change])
 			q.Candidates = r.Candidates
-			work, serr := fanin.SameWork(ctx, client, *cs, q)
+			work, serr := fanin.SameWork(ctx, db, *cs, q)
 			if serr != nil {
 				return res, serr
 			}
 			if work == 0 {
 				continue
 			}
-			if *cs, serr = fanin.JoinWork(ctx, client, *cs, q.Ref, work); serr != nil {
+			if *cs, serr = fanin.JoinWork(ctx, db, *cs, q.Ref, work); serr != nil {
 				return res, serr
 			}
 			joined = true
@@ -142,7 +164,7 @@ func apply(ctx context.Context, client *ent.Client, cs *commit.Changeset) (commi
 
 // ask adds what turned up since the todo was filed to its questions: a todo
 // accepted before this one may have made the very entity this one creates.
-func ask(ctx context.Context, client *ent.Client, t *ent.Todo, cs commit.Changeset, questions []fanin.Question, refused commit.Refused) error {
+func ask(ctx context.Context, db *pgxpool.Pool, t store.Todo, cs commit.Changeset, questions []fanin.Question, refused commit.Refused) error {
 	for _, r := range refused {
 		if r.Code != "IDENTITY_UNSURE" || r.Change >= len(cs.Changes) {
 			continue
@@ -156,12 +178,12 @@ func ask(ctx context.Context, client *ent.Client, t *ent.Todo, cs commit.Changes
 			questions = append(questions, q)
 		}
 	}
-	var stored []map[string]any
-	if err := convert(questions, &stored); err != nil {
+	b, err := store.Loose(questions)
+	if err != nil {
 		return err
 	}
-	if err := client.Todo.UpdateOneID(t.ID).SetKind(registry.TodoIdentity).SetQuestions(stored).
-		SetDetail("IDENTITY_UNSURE " + refused.Error()).Exec(ctx); err != nil {
+	if err := store.New(db).AskAgain(ctx, store.AskAgainParams{ID: t.ID, Kind: registry.TodoIdentity, Questions: b,
+		Detail: "IDENTITY_UNSURE " + refused.Error(), UpdatedAt: time.Now()}); err != nil {
 		return err
 	}
 	return Invalid("something of this name was made since: " + refused.Error())
@@ -179,44 +201,50 @@ func refOf(v commit.Value) string {
 	return ref
 }
 
-func Reject(ctx context.Context, client *ent.Client, id int, by Reviewer, note string) error {
-	t, err := open(ctx, client, id, by)
+func Reject(ctx context.Context, db *pgxpool.Pool, id int, by Reviewer, note string) error {
+	t, err := open(ctx, db, id, by)
 	if err != nil {
 		return err
 	}
 	if strings.TrimSpace(note) == "" {
 		return Invalid("a rejection says why")
 	}
-	return client.Todo.UpdateOneID(t.ID).SetState("rejected").SetResolvedBy(by.Key).
-		SetResolution(map[string]any{"result": "refused", "code": "REJECTED_IN_REVIEW", "detail": note}).Exec(ctx)
+	return settle(ctx, db, t.ID, "rejected", by.Key, map[string]any{"result": "refused", "code": "REJECTED_IN_REVIEW", "detail": note})
 }
 
 // Unsure leaves the todo open for someone else, with what this reviewer found.
-func Unsure(ctx context.Context, client *ent.Client, id int, by Reviewer, note string) error {
-	t, err := open(ctx, client, id, by)
+func Unsure(ctx context.Context, db *pgxpool.Pool, id int, by Reviewer, note string) error {
+	t, err := open(ctx, db, id, by)
 	if err != nil {
 		return err
 	}
-	notes := append(slices.Clone(t.Notes), map[string]any{"by": by.Key, "note": note, "at": time.Now().UTC().Format(time.RFC3339)})
-	return client.Todo.UpdateOneID(t.ID).SetNotes(notes).Exec(ctx)
+	notes, err := store.Decode[[]map[string]any](t.Notes)
+	if err != nil {
+		return err
+	}
+	b, err := json.Marshal(append(notes, map[string]any{"by": by.Key, "note": note, "at": time.Now().UTC().Format(time.RFC3339)}))
+	if err != nil {
+		return err
+	}
+	return store.New(db).SetTodoNotes(ctx, b, time.Now(), t.ID)
 }
 
-func open(ctx context.Context, client *ent.Client, id int, by Reviewer) (*ent.Todo, error) {
-	t, err := client.Todo.Get(ctx, id)
+func open(ctx context.Context, db *pgxpool.Pool, id int, by Reviewer) (store.Todo, error) {
+	t, err := store.New(db).TodoByID(ctx, id)
 	if err != nil {
-		return nil, err
+		return t, fmt.Errorf("todo %d: %w", id, err)
 	}
 	if t.State != "open" {
-		return nil, ErrSettled
+		return t, ErrSettled
 	}
 	if t.Kind == registry.TodoAgentOnHuman && !by.Human {
-		return nil, ErrPersonOnly
+		return t, ErrPersonOnly
 	}
 	return t, nil
 }
 
 // resolve rewrites the changeset by the answers.
-func resolve(ctx context.Context, client *ent.Client, cs commit.Changeset, questions []fanin.Question, by Reviewer, d Decision) (commit.Changeset, error) {
+func resolve(ctx context.Context, db *pgxpool.Pool, cs commit.Changeset, questions []fanin.Question, by Reviewer, d Decision) (commit.Changeset, error) {
 	if len(d.Omit) > 0 {
 		var unknown []string
 		if cs, unknown = cs.Omitting(d.Omit...); len(unknown) > 0 {
@@ -235,7 +263,7 @@ func resolve(ctx context.Context, client *ent.Client, cs commit.Changeset, quest
 		}
 		a, ok := d.Answers[q.Ref]
 		if !ok {
-			work, err := fanin.SameWork(ctx, client, cs, q)
+			work, err := fanin.SameWork(ctx, db, cs, q)
 			if err != nil {
 				return cs, err
 			}
@@ -250,24 +278,24 @@ func resolve(ctx context.Context, client *ent.Client, cs commit.Changeset, quest
 			cs, err = settleCited(cs, i, a)
 		case a.Use != 0:
 			before := cs
-			if cs, err = cite(ctx, client, cs, q, a.Use); err != nil {
+			if cs, err = cite(ctx, db, cs, q, a.Use); err != nil {
 				return cs, err
 			}
-			err = usePerson(ctx, client, before, q, a.Use, &cs)
+			err = usePerson(ctx, db, before, q, a.Use, &cs)
 		case a.Adopt != 0:
 			// Taken over by a todo accepted before this one: the same entity,
 			// now canon's, under the same id.
-			if taken, terr := inCanon(ctx, client, q.Entity, a.Adopt); terr != nil {
+			if taken, terr := inCanon(ctx, db, q.Entity, a.Adopt); terr != nil {
 				return cs, terr
 			} else if taken {
 				before := cs
-				if cs, err = cite(ctx, client, cs, q, a.Adopt); err != nil {
+				if cs, err = cite(ctx, db, cs, q, a.Adopt); err != nil {
 					return cs, err
 				}
-				err = usePerson(ctx, client, before, q, a.Adopt, &cs)
+				err = usePerson(ctx, db, before, q, a.Adopt, &cs)
 				break
 			}
-			err = adopt(ctx, client, &cs, q, a.Adopt, by)
+			err = adopt(ctx, db, &cs, q, a.Adopt, by)
 		case a.New:
 			if q.Entity == "org" && !by.Human {
 				return cs, Invalid("a new organization is a person's call")
@@ -290,9 +318,9 @@ func resolve(ctx context.Context, client *ent.Client, cs commit.Changeset, quest
 	return cs, nil
 }
 
-func cite(ctx context.Context, client *ent.Client, cs commit.Changeset, q fanin.Question, id int64) (commit.Changeset, error) {
+func cite(ctx context.Context, db *pgxpool.Pool, cs commit.Changeset, q fanin.Question, id int64) (commit.Changeset, error) {
 	if q.Entity == "work" {
-		return fanin.JoinWork(ctx, client, cs, q.Ref, id)
+		return fanin.JoinWork(ctx, db, cs, q.Ref, id)
 	}
 	return cs.Citing(q.Ref, id), nil
 }
@@ -314,14 +342,14 @@ func settleCited(cs commit.Changeset, i int, a Answer) (commit.Changeset, error)
 
 // usePerson records the authority the name was printed under on the alias it
 // turned out to be.
-func usePerson(ctx context.Context, client *ent.Client, before commit.Changeset, q fanin.Question, alias int64, cs *commit.Changeset) error {
+func usePerson(ctx context.Context, db *pgxpool.Pool, before commit.Changeset, q fanin.Question, alias int64, cs *commit.Changeset) error {
 	if q.Entity != "person_alias" {
 		return nil
 	}
-	if _, err := client.PersonAlias.Get(ctx, alias); ent.IsNotFound(err) {
-		return Invalid(fmt.Sprintf("person alias %d does not exist", alias))
-	} else if err != nil {
+	if ok, err := store.New(db).PersonAliasExists(ctx, alias); err != nil {
 		return err
+	} else if !ok {
+		return Invalid(fmt.Sprintf("person alias %d does not exist", alias))
 	}
 	for _, ch := range before.Changes {
 		if ch.Ref == q.Ref && ch.Authority != "" {
@@ -333,7 +361,7 @@ func usePerson(ctx context.Context, client *ent.Client, before commit.Changeset,
 
 // learnPersons adds the person behind every alias that was cited instead of
 // created, so the pool learns both.
-func learnPersons(ctx context.Context, client *ent.Client, before commit.Changeset, known map[string]int64) (map[string]int64, error) {
+func learnPersons(ctx context.Context, db *pgxpool.Pool, before commit.Changeset, known map[string]int64) (map[string]int64, error) {
 	out := maps.Clone(known)
 	for _, ch := range before.Changes {
 		alias, ok := known[ch.Ref]
@@ -344,7 +372,7 @@ func learnPersons(ctx context.Context, client *ent.Client, before commit.Changes
 		if person == "" {
 			continue
 		}
-		a, err := client.PersonAlias.Get(ctx, alias)
+		a, err := store.New(db).PersonAliasByID(ctx, alias)
 		if err != nil {
 			return known, err
 		}
@@ -355,7 +383,7 @@ func learnPersons(ctx context.Context, client *ent.Client, before commit.Changes
 
 // adopt takes over a legacy id. A legacy credit name keeps its person too:
 // under the id canon already has, or taken over with it (D19, D30).
-func adopt(ctx context.Context, client *ent.Client, cs *commit.Changeset, q fanin.Question, id int64, by Reviewer) error {
+func adopt(ctx context.Context, db *pgxpool.Pool, cs *commit.Changeset, q fanin.Question, id int64, by Reviewer) error {
 	if !slices.ContainsFunc(q.Candidates, func(c identity.Candidate) bool { return c.Origin == identity.OriginLegacy && c.ID == id }) && !by.Human {
 		return Invalid(fmt.Sprintf("legacy %d is not a candidate of %s", id, q.Ref))
 	}
@@ -380,22 +408,22 @@ func adopt(ctx context.Context, client *ent.Client, cs *commit.Changeset, q fani
 		return nil
 	}
 	var err error
-	*cs, err = AdoptPerson(ctx, client, *cs, personRef, id)
+	*cs, err = AdoptPerson(ctx, db, *cs, personRef, id)
 	return err
 }
 
 // AdoptPerson gives the person of a legacy credit name taken over by a new
 // alias the legacy person's id: cited when canon has it, else taken over too
 // (D19). A credit name that stands alone gets a person of its own.
-func AdoptPerson(ctx context.Context, client *ent.Client, cs commit.Changeset, personRef string, creditName int64) (commit.Changeset, error) {
-	person, err := identity.LegacyPerson(ctx, client, creditName)
+func AdoptPerson(ctx context.Context, db store.DBTX, cs commit.Changeset, personRef string, creditName int64) (commit.Changeset, error) {
+	person, err := identity.LegacyPerson(ctx, db, creditName)
 	if err != nil || person == 0 {
 		return cs, err
 	}
-	if _, err := client.Person.Get(ctx, person); err == nil {
-		return cs.Citing(personRef, person), nil
-	} else if !ent.IsNotFound(err) {
+	if ok, err := store.New(db).PersonExists(ctx, person); err != nil {
 		return cs, err
+	} else if ok {
+		return cs.Citing(personRef, person), nil
 	}
 	cs.Changes = slices.Clone(cs.Changes)
 	for i, ch := range cs.Changes {
@@ -406,19 +434,14 @@ func AdoptPerson(ctx context.Context, client *ent.Client, cs commit.Changeset, p
 	return cs, nil
 }
 
-func inCanon(ctx context.Context, client *ent.Client, entity string, id int64) (bool, error) {
-	table, ok := map[string]string{"work": "work", "person_alias": "person_alias", "org": "org"}[entity]
-	if !ok {
-		return false, nil
+func inCanon(ctx context.Context, db *pgxpool.Pool, entity string, id int64) (bool, error) {
+	switch st := store.New(db); entity {
+	case "work":
+		return st.WorkExists(ctx, id)
+	case "person_alias":
+		return st.PersonAliasExists(ctx, id)
+	case "org":
+		return st.OrgExists(ctx, id)
 	}
-	found, err := lines(ctx, client, `SELECT 'x' FROM canon.`+table+` WHERE id = $1`, id)
-	return len(found) > 0, err
-}
-
-func convert(from, to any) error {
-	b, err := json.Marshal(from)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, to)
+	return false, nil
 }

@@ -5,19 +5,18 @@ import (
 	"time"
 
 	"api/internal/canon/contract"
-	"api/internal/canon/ent"
-	enttakedown "api/internal/canon/ent/takedown"
+	"api/internal/canon/store"
 )
 
 // pushBlocklist sends takedowns and restores the pool has not heard of yet.
 // Without it the next collection round would put the taken-down entry back.
 func (f *Fanin) pushBlocklist(ctx context.Context) error {
-	fresh, err := f.Client.Takedown.Query().Where(enttakedown.PushedAtIsNil()).All(ctx)
+	st := store.New(f.DB)
+	fresh, err := st.UnpushedTakedowns(ctx)
 	if err != nil {
 		return err
 	}
-	lifted, err := f.Client.Takedown.Query().Where(enttakedown.RestoredAtNotNil(), enttakedown.RestorePushedAtIsNil(),
-		enttakedown.PushedAtNotNil()).All(ctx)
+	lifted, err := st.UnpushedRestores(ctx)
 	if err != nil {
 		return err
 	}
@@ -36,23 +35,24 @@ func (f *Fanin) pushBlocklist(ctx context.Context) error {
 	}
 	now := time.Now()
 	for _, td := range fresh {
-		u := f.Client.Takedown.UpdateOneID(td.ID).SetPushedAt(now)
-		if td.RestoredAt != nil {
-			u = u.SetRestorePushedAt(now)
-		}
-		if err := u.Exec(ctx); err != nil {
+		if err := st.MarkTakedownPushed(ctx, &now, td.ID); err != nil {
 			return err
+		}
+		if td.RestoredAt != nil {
+			if err := st.MarkRestorePushed(ctx, &now, td.ID); err != nil {
+				return err
+			}
 		}
 	}
 	for _, td := range lifted {
-		if err := f.Client.Takedown.UpdateOneID(td.ID).SetRestorePushedAt(now).Exec(ctx); err != nil {
+		if err := st.MarkRestorePushed(ctx, &now, td.ID); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func blockItems(td *ent.Takedown, active bool) []contract.BlockItem {
+func blockItems(td store.Takedown, active bool) []contract.BlockItem {
 	base := contract.BlockItem{Reason: td.Reason, TakedownID: td.ID, Active: active}
 	var out []contract.BlockItem
 	switch td.Scope {
@@ -61,15 +61,15 @@ func blockItems(td *ent.Takedown, active bool) []contract.BlockItem {
 		it.Kind, it.Entity, it.EntityID = "entity", td.Entity, td.EntityID
 		out = append(out, it)
 	case "asset":
-		if td.AssetHash != "" {
+		if hash := store.Text(td.AssetHash); hash != "" {
 			it := base
-			it.Kind, it.Value = "asset", td.AssetHash
+			it.Kind, it.Value = "asset", hash
 			out = append(out, it)
 		}
 	}
-	if td.ExcludeHost != "" {
+	if host := store.Text(td.ExcludeHost); host != "" {
 		it := base
-		it.Kind, it.Value = "host", td.ExcludeHost
+		it.Kind, it.Value = "host", host
 		out = append(out, it)
 	}
 	return out

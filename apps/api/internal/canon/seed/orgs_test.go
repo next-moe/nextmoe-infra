@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"api/internal/canon/canontest"
-	"api/internal/canon/ent/orgname"
 	"api/internal/canon/identity"
+	"api/internal/canon/store"
 )
 
 func TestTheSeedIsWellFormed(t *testing.T) {
@@ -51,20 +51,18 @@ func TestSeedingTwiceWritesOnce(t *testing.T) {
 	if fmt.Sprint(first) != fmt.Sprint(again) {
 		t.Errorf("%v then %v", first, again)
 	}
-	if n, _ := client.OrgName.Query().Where(orgname.Text("富士見ファンタジア文庫")).Count(ctx); n != 1 {
+	if n := canontest.Count(t, client, `org_name WHERE text = $1`, "富士見ファンタジア文庫"); n != 1 {
 		t.Errorf("%d rows of one name", n)
 	}
-	if _, err := client.OrgName.Delete().Where(orgname.Text("台灣角川股份有限公司")).Exec(ctx); err != nil {
-		t.Fatal(err)
-	}
+	canontest.Exec(t, client, `DELETE FROM canon.org_name WHERE text = $1`, "台灣角川股份有限公司")
 	if _, err := Orgs(ctx, client); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := client.OrgName.Query().Where(orgname.Text("台灣角川股份有限公司"), orgname.OrgID(first["kadokawa-tw"])).Count(ctx); n != 1 {
+	if n := canontest.Count(t, client, `org_name WHERE text = $1 AND org_id = $2`, "台灣角川股份有限公司", first["kadokawa-tw"]); n != 1 {
 		t.Errorf("a name the file gained is written once on the next run, got %d", n)
 	}
-	sneaker, _ := client.Org.Get(ctx, first["sneaker"])
-	if sneaker == nil || sneaker.ParentID == nil || *sneaker.ParentID != first["kadokawa"] {
+	sneaker, err := store.New(client).OrgByID(ctx, first["sneaker"])
+	if err != nil || sneaker.ParentID == nil || *sneaker.ParentID != first["kadokawa"] {
 		t.Errorf("the label belongs to its publisher: %+v", sneaker)
 	}
 }

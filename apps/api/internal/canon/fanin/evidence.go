@@ -13,8 +13,8 @@ import (
 
 	"api/internal/canon/commit"
 	"api/internal/canon/contract"
-	"api/internal/canon/ent"
 	"api/internal/canon/registry"
+	"api/internal/canon/store"
 	"api/internal/canon/verify"
 )
 
@@ -35,7 +35,7 @@ type checked struct {
 
 type run struct {
 	program registry.Program
-	client  *ent.Client
+	st      *store.Queries
 	pool    Pool
 	snaps   map[string]contract.Snapshot
 	recs    map[string]contract.Record
@@ -277,23 +277,29 @@ func archiveID(rec contract.Record) string {
 	return rec.ID + "@" + hex.EncodeToString(sum[:8])
 }
 
-func archive(ctx context.Context, client *ent.Client, c checked) error {
+func archive(ctx context.Context, st *store.Queries, c checked) error {
 	for _, s := range c.snaps {
 		u, _ := url.Parse(s.FinalURL)
 		at, _ := time.Parse(time.RFC3339, s.FetchedAt)
-		err := client.EvidenceSnapshot.Create().SetID(s.Hash).SetRequestedURL(s.RequestedURL).SetFinalURL(s.FinalURL).
-			SetHost(u.Hostname()).SetFetchedAt(at).SetLines(s.Lines).OnConflictColumns("id").DoNothing().Exec(ctx)
-		if err != nil && !errors.Is(err, errNoRows) {
+		lines, err := json.Marshal(s.Lines)
+		if err != nil {
+			return err
+		}
+		if err := st.ArchiveSnapshot(ctx, store.ArchiveSnapshotParams{ID: s.Hash, RequestedURL: s.RequestedURL, FinalURL: s.FinalURL,
+			Host: u.Hostname(), FetchedAt: at, Lines: lines, ArchivedAt: time.Now()}); err != nil {
 			return err
 		}
 	}
 	for _, rec := range c.recs {
 		at, _ := time.Parse(time.RFC3339, rec.FetchedAt)
-		var fields map[string]any
-		_ = json.Unmarshal(rec.Fields, &fields)
-		err := client.EvidenceRecord.Create().SetID(archiveID(rec)).SetSource(rec.Source).SetKey(rec.Key).SetHash(rec.Hash).
-			SetFetchedAt(at).SetFields(fields).OnConflictColumns("id").DoNothing().Exec(ctx)
-		if err != nil && !errors.Is(err, errNoRows) {
+		var loose map[string]any
+		_ = json.Unmarshal(rec.Fields, &loose)
+		fields, err := json.Marshal(loose)
+		if err != nil {
+			return err
+		}
+		if err := st.ArchiveRecord(ctx, store.ArchiveRecordParams{ID: archiveID(rec), Source: rec.Source, Key: rec.Key, Hash: rec.Hash,
+			FetchedAt: at, Fields: fields, ArchivedAt: time.Now()}); err != nil {
 			return err
 		}
 	}

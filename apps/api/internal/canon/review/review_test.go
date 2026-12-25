@@ -2,6 +2,7 @@ package review_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -10,16 +11,13 @@ import (
 	"api/internal/canon/canontest"
 	"api/internal/canon/commit"
 	"api/internal/canon/contract"
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/bookrelease"
-	"api/internal/canon/ent/credit"
-	"api/internal/canon/ent/personalias"
-	"api/internal/canon/ent/todo"
-	"api/internal/canon/ent/worktitle"
 	"api/internal/canon/fanin"
 	"api/internal/canon/identity"
 	"api/internal/canon/registry"
 	"api/internal/canon/review"
+	"api/internal/canon/store"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type props = map[string]contract.Candidate
@@ -32,7 +30,7 @@ var (
 
 type world struct {
 	t      *testing.T
-	client *ent.Client
+	client *pgxpool.Pool
 	pool   *canontest.Pool
 	fanin  *fanin.Fanin
 	name   string
@@ -55,15 +53,16 @@ func (w *world) run() []contract.InboxRow {
 	return w.pool.Take()
 }
 
-func (w *world) open() []*ent.Todo {
-	ts, err := w.client.Todo.Query().Where(todo.State("open"), todo.SourceHasPrefix("pool:"+w.name+":")).Order(ent.Asc(todo.FieldID)).All(ctx)
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	return ts
+func (w *world) open() []store.Todo {
+	return canontest.Rows[store.Todo](w.t, w.client, `SELECT * FROM canon.todo WHERE state = 'open' AND starts_with(source, $1) ORDER BY id`, "pool:"+w.name+":")
 }
 
-func (w *world) one() *ent.Todo {
+func questions(t *testing.T, td store.Todo) []map[string]any {
+	t.Helper()
+	return canontest.JSON[[]map[string]any](t, td.Questions)
+}
+
+func (w *world) one() store.Todo {
 	w.t.Helper()
 	ts := w.open()
 	if len(ts) != 1 {
@@ -105,7 +104,7 @@ func TestInReviewAVerifiedRowWaitsAndIsWrittenAsTheProgramsOwn(t *testing.T) {
 	if a := w.run(); a[0].Result != "todo" || a[0].Code != "AWAITING_REVIEW" {
 		t.Fatalf("answer %+v", a)
 	}
-	if n, _ := w.client.BookRelease.Query().Where(bookrelease.Isbn13(isbn)).Count(ctx); n != 0 {
+	if n := canontest.Count(t, w.client, `book_release WHERE isbn13 = $1`, isbn); n != 0 {
 		t.Fatal("a row in review was written")
 	}
 	td := w.one()
@@ -113,11 +112,7 @@ func TestInReviewAVerifiedRowWaitsAndIsWrittenAsTheProgramsOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	br, err := w.client.BookRelease.Query().Where(bookrelease.Isbn13(isbn)).Only(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	st := br.FieldState["isbn13"].(map[string]any)
+	st := canontest.State(t, canontest.One[json.RawMessage](t, w.client, `SELECT field_state FROM canon.book_release WHERE isbn13 = $1`, isbn), "isbn13")
 	if st["by"] != "agent" || st["key"] != "program:ln-pilot" || st["reviewed_by"] != "review:grok" || st["source"] != "ndl" {
 		t.Errorf("stamp %v", st)
 	}
@@ -169,7 +164,7 @@ func TestNewerContentOfALeadReplacesTheOpenTodo(t *testing.T) {
 	if second := w.one(); second.ID == first.ID {
 		t.Error("the open todo still holds the old content")
 	}
-	if got, _ := w.client.Todo.Get(ctx, first.ID); got.State != "superseded" || !got.Answered {
+	if got, _ := store.New(w.client).TodoByID(ctx, first.ID); got.State != "superseded" || !got.Answered {
 		t.Errorf("the old todo: %s answered=%v", got.State, got.Answered)
 	}
 }
@@ -211,7 +206,7 @@ func TestASameNamedAuthorIsAQuestionUntilTheAuthorityMatches(t *testing.T) {
 	if second.Result != "written" {
 		t.Fatalf("one NDL authority is one person: %+v", second)
 	}
-	if n, _ := w.client.Credit.Query().Where(credit.AliasID(alias)).Count(ctx); n != 2 {
+	if n := canontest.Count(t, w.client, `credit WHERE alias_id = $1`, alias); n != 2 {
 		t.Errorf("both works credit the one alias: %d", n)
 	}
 
@@ -226,7 +221,7 @@ func TestASameNamedAuthorIsAQuestionUntilTheAuthorityMatches(t *testing.T) {
 	if _, err := review.Accept(ctx, w.client, td.ID, grok, review.Decision{Answers: map[string]review.Answer{"alias.a": {Use: alias}}}); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := w.client.PersonAlias.Query().Where(personalias.Name(who)).Count(ctx); n != 1 {
+	if n := canontest.Count(t, w.client, `person_alias WHERE name = $1`, who); n != 1 {
 		t.Errorf("%d aliases of one name", n)
 	}
 	var settled map[string]int64
@@ -242,7 +237,7 @@ func TestASameNamedAuthorIsAQuestionUntilTheAuthorityMatches(t *testing.T) {
 	if _, err := review.Accept(ctx, w.client, w.one().ID, grok, review.Decision{Answers: map[string]review.Answer{"alias.a": {New: true}}}); err != nil {
 		t.Fatalf("told apart: %v", err)
 	}
-	if n, _ := w.client.PersonAlias.Query().Where(personalias.Name(who)).Count(ctx); n != 2 {
+	if n := canontest.Count(t, w.client, `person_alias WHERE name = $1`, who); n != 2 {
 		t.Errorf("a namesake is another person: %d aliases", n)
 	}
 }
@@ -263,10 +258,9 @@ func TestAVolumeOfAKnownSeriesIsAddedToIt(t *testing.T) {
 	if ids["work"] != work {
 		t.Errorf("ids %v", ids)
 	}
-	ws, _ := w.client.Work.Get(ctx, work)
-	parts, _ := ws.QueryParts().Count(ctx)
-	titles, _ := w.client.WorkTitle.Query().Where(worktitle.WorkID(work)).Count(ctx)
-	credits, _ := w.client.Credit.Query().Where(credit.WorkID(work)).Count(ctx)
+	parts := canontest.Count(t, w.client, `work_part WHERE work_id = $1`, work)
+	titles := canontest.Count(t, w.client, `work_title WHERE work_id = $1`, work)
+	credits := canontest.Count(t, w.client, `credit WHERE work_id = $1`, work)
 	if parts != 2 || titles != 1 || credits != 1 {
 		t.Errorf("parts %d titles %d credits %d", parts, titles, credits)
 	}
@@ -281,15 +275,13 @@ func TestALegacyNameAndItsPersonKeepTheirIDs(t *testing.T) {
 		fmt.Sprintf(`INSERT INTO %[1]s.catalog_credit_name (id, person_id, name) VALUES (%[2]d, %[3]d, '%[4]s'), (%[5]d, NULL, '%[4]s')`, identity.LegacySchema, base+1, base, who, base+2),
 		fmt.Sprintf(`INSERT INTO %[1]s.catalog_credit VALUES (%[2]d, 1), (%[3]d, 2)`, identity.LegacySchema, base+1, base+2),
 	} {
-		if _, err := w.client.ExecContext(ctx, q); err != nil {
-			t.Fatal(err)
-		}
+		canontest.Exec(t, w.client, q)
 	}
 	w.book("l", canontest.Title("の庭"), canontest.ISBN(), who, "")
 	w.run()
 	td := w.one()
-	if td.Kind != registry.TodoIdentity || len(td.Questions) != 1 || len(td.Questions[0]["candidates"].([]any)) != 2 {
-		t.Fatalf("todo %s %v", td.Kind, td.Questions)
+	if qs := questions(t, td); td.Kind != registry.TodoIdentity || len(qs) != 1 || len(qs[0]["candidates"].([]any)) != 2 {
+		t.Fatalf("todo %s %v", td.Kind, qs)
 	}
 	if _, err := review.Accept(ctx, w.client, td.ID, grok, review.Decision{Answers: map[string]review.Answer{"alias.a": {Adopt: base + 50}}}); err == nil {
 		t.Error("a reviewer adopted an id that was no candidate")
@@ -298,7 +290,7 @@ func TestALegacyNameAndItsPersonKeepTheirIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := w.client.PersonAlias.Get(ctx, base+1)
+	a, err := store.New(w.client).PersonAliasByID(ctx, base+1)
 	if err != nil || a.PersonID != base || ids["alias.a"] != base+1 || ids["person.a"] != base {
 		t.Errorf("alias %+v %v ids %v", a, err, ids)
 	}
@@ -317,10 +309,10 @@ func TestOmittingLeavesOutWhatPointsAtIt(t *testing.T) {
 	if _, err := review.Accept(ctx, w.client, td.ID, grok, review.Decision{Omit: []string{"alias.a"}, Note: "a production company"}); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := w.client.PersonAlias.Query().Where(personalias.Name(who)).Count(ctx); n != 0 {
+	if n := canontest.Count(t, w.client, `person_alias WHERE name = $1`, who); n != 0 {
 		t.Error("the omitted name was written")
 	}
-	if n, _ := w.client.BookRelease.Query().Where(bookrelease.Isbn13(isbn)).Count(ctx); n != 1 {
+	if n := canontest.Count(t, w.client, `book_release WHERE isbn13 = $1`, isbn); n != 1 {
 		t.Error("the rest was not")
 	}
 }
@@ -347,9 +339,9 @@ func TestAPersonsValueIsOnlyAPersonsToReplace(t *testing.T) {
 	if _, err := review.Accept(ctx, w.client, td.ID, person, review.Decision{}); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := w.client.Release.Get(ctx, rel)
-	if *got.Released != "2025-08-08" || got.FieldState["released"].(map[string]any)["by"] != "human" {
-		t.Errorf("a person took it over: %v %v", *got.Released, got.FieldState["released"])
+	got, _ := store.New(w.client).ReleaseByID(ctx, rel)
+	if *got.Released != "2025-08-08" || canontest.State(t, got.FieldState, "released")["by"] != "human" {
+		t.Errorf("a person took it over: %v %v", *got.Released, canontest.State(t, got.FieldState, "released"))
 	}
 }
 
@@ -363,8 +355,8 @@ func TestUndoingAReviewedCommitTellsThePool(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.run()
-	settled, _ := w.client.Todo.Get(ctx, td.ID)
-	batch, _ := settled.Resolution["batch"].(string)
+	settled, _ := store.New(w.client).TodoByID(ctx, td.ID)
+	batch, _ := canontest.JSON[map[string]any](t, settled.Resolution)["batch"].(string)
 	if err := commit.New(w.client).Undo(ctx, batch, commit.Actor{Kind: commit.ActorHuman, Key: "user:1"}, "an artbook"); err != nil {
 		t.Fatal(err)
 	}
@@ -418,9 +410,9 @@ func TestASheetShowsTheWordsAndWhatIsKnownOfACandidate(t *testing.T) {
 	if err := review.Settle(ctx, w.client, "review:grok", review.Verdict{TodoID: td.ID, Verdict: "unsure", Decision: review.Decision{Note: "two people could be meant"}}); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := w.client.Todo.Get(ctx, td.ID)
-	if got.State != "open" || len(got.Notes) != 1 || got.Notes[0]["by"] != "review:grok" {
-		t.Errorf("unsure leaves it open with a note: %s %v", got.State, got.Notes)
+	got, _ := store.New(w.client).TodoByID(ctx, td.ID)
+	if notes := canontest.JSON[[]map[string]any](t, got.Notes); got.State != "open" || len(notes) != 1 || notes[0]["by"] != "review:grok" {
+		t.Errorf("unsure leaves it open with a note: %s %v", got.State, notes)
 	}
 }
 
@@ -451,9 +443,9 @@ func TestWhatATodoAcceptedBeforeMadeIsFoundByTheNext(t *testing.T) {
 	if _, err := review.Accept(ctx, w.client, ts[2].ID, grok, review.Decision{}); !errors.As(err, &invalid) {
 		t.Fatalf("a title made since: %v", err)
 	}
-	td, _ := w.client.Todo.Get(ctx, ts[2].ID)
-	if td.State != "open" || td.Kind != registry.TodoIdentity || len(td.Questions) != 1 || td.Questions[0]["ref"] != "work" {
-		t.Fatalf("the todo asks about it now: %s %s %v", td.State, td.Kind, td.Questions)
+	td, _ := store.New(w.client).TodoByID(ctx, ts[2].ID)
+	if qs := questions(t, td); td.State != "open" || td.Kind != registry.TodoIdentity || len(qs) != 1 || qs[0]["ref"] != "work" {
+		t.Fatalf("the todo asks about it now: %s %s %v", td.State, td.Kind, qs)
 	}
 	if _, err := review.Accept(ctx, w.client, td.ID, grok, review.Decision{Answers: map[string]review.Answer{"work": {Use: first["work"]}}}); err != nil {
 		t.Fatal(err)
@@ -468,9 +460,7 @@ func TestALegacyIDTakenOverMeanwhileIsCited(t *testing.T) {
 		fmt.Sprintf(`INSERT INTO %s.catalog_credit_name (id, name) VALUES (%d, '%s')`, identity.LegacySchema, base, who),
 		fmt.Sprintf(`INSERT INTO %s.catalog_credit VALUES (%d, 1)`, identity.LegacySchema, base),
 	} {
-		if _, err := w.client.ExecContext(ctx, q); err != nil {
-			t.Fatal(err)
-		}
+		canontest.Exec(t, w.client, q)
 	}
 	w.book("a", canontest.Title("の庭"), canontest.ISBN(), who, "")
 	w.book("b", canontest.Title("の森"), canontest.ISBN(), who, "")
@@ -482,21 +472,15 @@ func TestALegacyIDTakenOverMeanwhileIsCited(t *testing.T) {
 			t.Errorf("todo %d: %v %v", td.ID, ids, err)
 		}
 	}
-	if n, _ := w.client.Credit.Query().Where(credit.AliasID(base)).Count(ctx); n != 2 {
+	if n := canontest.Count(t, w.client, `credit WHERE alias_id = $1`, base); n != 2 {
 		t.Errorf("%d credits on the one alias", n)
 	}
 }
 
 func TestVolumesOfOneSeriesSettleInAnyOrder(t *testing.T) {
 	w := newWorld(t, registry.ModeReview)
-	label, err := w.client.Org.Create().SetKind("label").Save(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := canontest.Title("文庫")
-	if err := w.client.OrgName.Create().SetOrgID(label.ID).SetText(name).SetLang("ja").Exec(ctx); err != nil {
-		t.Fatal(err)
-	}
+	label, name := canontest.Insert(t, w.client, "org", map[string]any{"kind": "label"}), canontest.Title("文庫")
+	canontest.Insert(t, w.client, "org_name", map[string]any{"org_id": label, "text": name, "lang": "ja"})
 	title, who := canontest.Title("の庭"), author()
 	for _, lead := range []string{"a", "b"} {
 		isbn := canontest.ISBN()
@@ -507,7 +491,7 @@ func TestVolumesOfOneSeriesSettleInAnyOrder(t *testing.T) {
 			"creators": []map[string]any{{"name": who, "role_text": "著"}}})
 		for i, ne := range row.Entities {
 			if ne.Entity == "book_release" {
-				row.Entities[i].Properties["label_id"] = canontest.Cite("ndl:"+isbn, label.ID, "name")
+				row.Entities[i].Properties["label_id"] = canontest.Cite("ndl:"+isbn, label, "name")
 			}
 		}
 	}

@@ -8,16 +8,18 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	"api/internal/canon/commit"
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/titleverdict"
-	"api/internal/canon/ent/work"
+	"api/internal/canon/store"
 	"api/pkg/llmask"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -54,13 +56,14 @@ type Stats struct{ Judged, Written, Failed int }
 
 // Run judges the title sets with no verdict yet and brings every work's
 // display_safety in step with its verdict. A person's choice stands.
-func Run(ctx context.Context, client *ent.Client, llm *llmask.Client, limit int) (Stats, error) {
+func Run(ctx context.Context, pool *pgxpool.Pool, llm *llmask.Client, limit int) (Stats, error) {
 	var st Stats
-	sets, err := load(ctx, client)
+	db := store.New(pool)
+	sets, err := load(ctx, db)
 	if err != nil {
 		return st, err
 	}
-	verdicts, err := known(ctx, client)
+	verdicts, err := known(ctx, db)
 	if err != nil {
 		return st, err
 	}
@@ -77,10 +80,10 @@ func Run(ctx context.Context, client *ent.Client, llm *llmask.Client, limit int)
 	}
 	size := func(s set) int { return len([]rune(strings.Join(s.names, " "))) }
 	for _, batch := range llmask.Pack(todo, size, 2500, 40) {
-		rows, err := llmask.Bisect(ctx, batch, func(ctx context.Context, b []set) ([]*ent.TitleVerdict, error) {
+		rows, err := llmask.Bisect(ctx, batch, func(ctx context.Context, b []set) ([]*store.TitleVerdict, error) {
 			return ask(ctx, llm, b)
-		}, func(s set) *ent.TitleVerdict {
-			return &ent.TitleVerdict{ID: s.hash, Class: Explicit, Confidence: 1, Model: llm.Model(), PromptVersion: promptVersion}
+		}, func(s set) *store.TitleVerdict {
+			return &store.TitleVerdict{ID: s.hash, Class: Explicit, Confidence: 1, Model: llm.Model(), PromptVersion: promptVersion}
 		})
 		if err != nil {
 			st.Failed += len(batch)
@@ -88,8 +91,8 @@ func Run(ctx context.Context, client *ent.Client, llm *llmask.Client, limit int)
 		}
 		st.Failed += len(batch) - len(rows)
 		for _, v := range rows {
-			if err := client.TitleVerdict.Create().SetID(v.ID).SetClass(v.Class).SetConfidence(v.Confidence).SetModel(v.Model).
-				SetPromptVersion(v.PromptVersion).OnConflictColumns(titleverdict.FieldID).UpdateNewValues().Exec(ctx); err != nil {
+			if err := db.SetTitleVerdict(ctx, store.SetTitleVerdictParams{ID: v.ID, Class: v.Class, Confidence: v.Confidence, Model: v.Model,
+				PromptVersion: v.PromptVersion, JudgedAt: time.Now()}); err != nil {
 				return st, err
 			}
 			verdicts[v.ID] = v
@@ -102,7 +105,7 @@ func Run(ctx context.Context, client *ent.Client, llm *llmask.Client, limit int)
 		if ok {
 			want = classOf(v)
 		}
-		wrote, err := write(ctx, client, s.work, want)
+		wrote, err := write(ctx, pool, s.work, want)
 		if err != nil {
 			return st, fmt.Errorf("work %d: %w", s.work, err)
 		}
@@ -113,28 +116,22 @@ func Run(ctx context.Context, client *ent.Client, llm *llmask.Client, limit int)
 	return st, nil
 }
 
-func classOf(v *ent.TitleVerdict) string {
+func classOf(v *store.TitleVerdict) string {
 	if v.Class == Safe && v.Confidence < safeConfidence {
 		return Suggestive
 	}
 	return v.Class
 }
 
-func load(ctx context.Context, client *ent.Client) ([]set, error) {
-	rows, err := client.QueryContext(ctx, `SELECT w.id, json_agg(DISTINCT t.text) FROM canon.work w
-		JOIN canon.work_title t ON t.work_id = w.id GROUP BY w.id ORDER BY w.id`)
+func load(ctx context.Context, db *store.Queries) ([]set, error) {
+	rows, err := db.TitleSets(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []set
-	for rows.Next() {
-		var s set
-		var raw []byte
-		if err := rows.Scan(&s.work, &raw); err != nil {
-			return nil, err
-		}
-		if err := json.Unmarshal(raw, &s.names); err != nil {
+	for _, r := range rows {
+		s := set{work: r.ID}
+		if err := json.Unmarshal(r.Titles, &s.names); err != nil {
 			return nil, err
 		}
 		slices.Sort(s.names)
@@ -142,22 +139,22 @@ func load(ctx context.Context, client *ent.Client) ([]set, error) {
 		s.hash = hex.EncodeToString(sum[:])
 		out = append(out, s)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
-func known(ctx context.Context, client *ent.Client) (map[string]*ent.TitleVerdict, error) {
-	rows, err := client.TitleVerdict.Query().All(ctx)
+func known(ctx context.Context, db *store.Queries) (map[string]*store.TitleVerdict, error) {
+	rows, err := db.TitleVerdicts(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]*ent.TitleVerdict, len(rows))
+	out := make(map[string]*store.TitleVerdict, len(rows))
 	for _, v := range rows {
-		out[v.ID] = v
+		out[v.ID] = &v
 	}
 	return out, nil
 }
 
-func ask(ctx context.Context, llm *llmask.Client, batch []set) ([]*ent.TitleVerdict, error) {
+func ask(ctx context.Context, llm *llmask.Client, batch []set) ([]*store.TitleVerdict, error) {
 	var b strings.Builder
 	b.WriteString(prompt)
 	for i, s := range batch {
@@ -176,7 +173,7 @@ func ask(ctx context.Context, llm *llmask.Client, batch []set) ([]*ent.TitleVerd
 	if err != nil {
 		return nil, err
 	}
-	var out []*ent.TitleVerdict
+	var out []*store.TitleVerdict
 	seen := map[int]bool{}
 	for _, it := range reply.Items {
 		class := strings.ToLower(strings.TrimSpace(it.Class))
@@ -184,25 +181,29 @@ func ask(ctx context.Context, llm *llmask.Client, batch []set) ([]*ent.TitleVerd
 			continue
 		}
 		seen[it.ID] = true
-		out = append(out, &ent.TitleVerdict{ID: batch[it.ID-1].hash, Class: class, Confidence: it.Confidence,
+		out = append(out, &store.TitleVerdict{ID: batch[it.ID-1].hash, Class: class, Confidence: it.Confidence,
 			Model: served, PromptVersion: promptVersion, JudgedAt: time.Now()})
 	}
 	return out, nil
 }
 
-func write(ctx context.Context, client *ent.Client, id int64, want string) (bool, error) {
-	w, err := client.Work.Query().Where(work.ID(id)).Only(ctx)
-	if ent.IsNotFound(err) || err == nil && w.DisplaySafety == want {
+func write(ctx context.Context, pool *pgxpool.Pool, id int64, want string) (bool, error) {
+	w, err := store.New(pool).WorkSafety(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && w.DisplaySafety == want {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	if st, ok := w.FieldState["display_safety"].(map[string]any); ok && st["by"] == string(commit.ActorHuman) {
+	state, err := store.Decode[map[string]any](w.FieldState)
+	if err != nil {
+		return false, err
+	}
+	if st, ok := state["display_safety"].(map[string]any); ok && st["by"] == string(commit.ActorHuman) {
 		return false, nil
 	}
 	raw, _ := json.Marshal(want)
-	_, err = commit.New(client).Apply(ctx, commit.Changeset{Actor: commit.Actor{Kind: commit.ActorSystem, Key: "safety"}, Note: "title safety " + promptVersion,
+	_, err = commit.New(pool).Apply(ctx, commit.Changeset{Actor: commit.Actor{Kind: commit.ActorSystem, Key: "safety"}, Note: "title safety " + promptVersion,
 		Changes: []commit.Change{{Entity: "work", ID: id, ExpectVersion: w.Version, Values: map[string]commit.Value{"display_safety": {Raw: raw}}}}})
 	return err == nil, err
 }

@@ -12,14 +12,9 @@ import (
 	"api/internal/canon/api"
 	"api/internal/canon/canontest"
 	"api/internal/canon/commit"
-	"api/internal/canon/ent/bookwork"
-	"api/internal/canon/ent/librarypartprogress"
-	"api/internal/canon/ent/redirect"
-	"api/internal/canon/ent/workpart"
-	"api/internal/canon/ent/worktitle"
-	"api/internal/canon/ent/xreflink"
 	"api/internal/canon/identity"
 	"api/internal/canon/merge"
+	"api/internal/canon/store"
 )
 
 func sv(x any) commit.Value { b, _ := json.Marshal(x); return commit.Value{Raw: b} }
@@ -44,9 +39,8 @@ func TestMergeAndUnmergeRoundTrip(t *testing.T) {
 	s := commit.New(client)
 	tails := []string{canontest.Title("の正"), canontest.Title("の副"), canontest.Title("の旧")}
 	survivor, loser, older := work(t, s, tails[0]), work(t, s, tails[1]), work(t, s, tails[2])
-	if err := client.XrefLink.Create().SetSource("vndb").SetExternalID("v" + strconv.FormatInt(loser, 10)).SetEntity("work").SetEntityID(loser).Exec(ctx); err != nil {
-		t.Fatal(err)
-	}
+	canontest.Exec(t, client, `INSERT INTO canon.xref_link (source, external_id, entity, entity_id, imported_at) VALUES ('vndb', $1, 'work', $2, now())`,
+		"v"+strconv.FormatInt(loser, 10), loser)
 	if _, err := merge.Merge(ctx, client, "work", older, loser, "user:1", "same series"); err != nil {
 		t.Fatalf("older into loser: %v", err)
 	}
@@ -55,10 +49,10 @@ func TestMergeAndUnmergeRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	titles, _ := client.WorkTitle.Query().Where(worktitle.WorkID(survivor)).Count(ctx)
-	parts, _ := client.WorkPart.Query().Where(workpart.WorkID(survivor)).Count(ctx)
-	books, _ := client.BookWork.Query().Where(bookwork.WorkID(survivor)).Count(ctx)
-	xr, _ := client.XrefLink.Query().Where(xreflink.EntityID(survivor)).Count(ctx)
+	titles := canontest.Count(t, client, `work_title WHERE work_id = $1`, survivor)
+	parts := canontest.Count(t, client, `work_part WHERE work_id = $1`, survivor)
+	books := canontest.Count(t, client, `book_work WHERE work_id = $1`, survivor)
+	xr := canontest.Count(t, client, `xref_link WHERE entity_id = $1`, survivor)
 	found, _ := identity.Find(ctx, client, "work", "novel", tails[1], 0)
 	if len(found) != 1 || found[0].ID != survivor {
 		t.Errorf("the loser's title finds the survivor: %+v", found)
@@ -90,19 +84,19 @@ func TestMergeAndUnmergeRoundTrip(t *testing.T) {
 	if err := merge.Unmerge(ctx, client, id, "user:1"); !errors.Is(err, merge.ErrUndone) {
 		t.Errorf("a second unmerge: %v", err)
 	}
-	if _, err := client.Work.Get(ctx, loser); err != nil {
+	if _, err := store.New(client).WorkByID(ctx, loser); err != nil {
 		t.Fatalf("loser not restored: %v", err)
 	}
-	lt, _ := client.WorkTitle.Query().Where(worktitle.WorkID(loser)).Count(ctx)
-	lb, _ := client.BookWork.Query().Where(bookwork.WorkID(loser)).Count(ctx)
-	lx, _ := client.XrefLink.Query().Where(xreflink.EntityID(loser)).Count(ctx)
+	lt := canontest.Count(t, client, `work_title WHERE work_id = $1`, loser)
+	lb := canontest.Count(t, client, `book_work WHERE work_id = $1`, loser)
+	lx := canontest.Count(t, client, `xref_link WHERE entity_id = $1`, loser)
 	if lt != 2 || lb != 1 || lx != 1 {
 		t.Errorf("after unmerge: loser titles %d book_work %d xref %d", lt, lb, lx)
 	}
 	if to, ok, _ := merge.Resolve(ctx, client, "work", older); !ok || to != loser {
 		t.Errorf("the older redirect should point at the loser again: %d %v", to, ok)
 	}
-	if n, _ := client.Redirect.Query().Where(redirect.OldID(loser), redirect.RevokedAtIsNil()).Count(ctx); n != 0 {
+	if n := canontest.Count(t, client, `redirect WHERE old_id = $1 AND revoked_at IS NULL`, loser); n != 0 {
 		t.Error("the merge redirect is still live")
 	}
 }
@@ -112,27 +106,21 @@ func TestPartMergeKeepsOneProgressPerReader(t *testing.T) {
 	ctx := context.Background()
 	s := commit.New(client)
 	w := work(t, s, "巻")
-	parts, err := client.WorkPart.Query().Where(workpart.WorkID(w)).IDs(ctx)
-	if err != nil || len(parts) != 1 {
-		t.Fatal(err)
+	parts := canontest.Rows[struct{ ID int64 }](t, client, `SELECT id FROM canon.work_part WHERE work_id = $1`, w)
+	if len(parts) != 1 {
+		t.Fatalf("%d parts", len(parts))
 	}
-	other, err := client.WorkPart.Create().SetWorkID(w).SetKind("volume").Save(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	survivor, loser := parts[0], other.ID
+	survivor, loser := parts[0].ID, canontest.Insert(t, client, "work_part", map[string]any{"work_id": w, "kind": "volume"})
 	for _, p := range []struct {
 		uid  int64
 		part int64
 	}{{1, survivor}, {1, loser}, {2, loser}} {
-		if err := client.LibraryPartProgress.Create().SetActorUID(p.uid).SetPartID(p.part).SetState("done").Exec(ctx); err != nil {
-			t.Fatal(err)
-		}
+		canontest.Exec(t, client, `INSERT INTO canon.library_part_progress (actor_uid, part_id, state, updated_at) VALUES ($1, $2, 'done', now())`, p.uid, p.part)
 	}
 	if _, err := merge.Merge(ctx, client, "work_part", loser, survivor, "user:1", "same volume"); err != nil {
 		t.Fatal(err)
 	}
-	n, _ := client.LibraryPartProgress.Query().Where(librarypartprogress.PartID(survivor)).Count(ctx)
+	n := canontest.Count(t, client, `library_part_progress WHERE part_id = $1`, survivor)
 	if n != 2 {
 		t.Errorf("survivor progress rows %d, want one per reader (2)", n)
 	}

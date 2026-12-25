@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"api/internal/canon/canontest"
-	"api/internal/canon/ent/revision"
 	"api/internal/canon/registry"
+	"api/internal/canon/store"
 )
 
 func raw(v any) json.RawMessage {
@@ -54,23 +54,23 @@ func TestApplyCreatesAChangesetAtomically(t *testing.T) {
 	if err != nil {
 		t.Fatalf("apply: %v", err)
 	}
-	w, err := client.Work.Get(ctx, res.IDs["w"])
-	if err != nil || w.Medium != "novel" || w.FieldState["medium"].(map[string]any)["assurance"] != "official" {
+	w, err := store.New(client).WorkByID(ctx, res.IDs["w"])
+	if err != nil || w.Medium != "novel" || canontest.State(t, w.FieldState, "medium")["assurance"] != "official" {
 		t.Fatalf("work %+v %v", w, err)
 	}
-	n, _ := client.Revision.Query().Where(revision.EntityID(res.IDs["w"]), revision.Entity("work")).Count(ctx)
+	n := canontest.Count(t, client, `revision WHERE entity_id = $1 AND entity = $2`, res.IDs["w"], "work")
 	if n != 1 {
 		t.Errorf("work revisions = %d, want 1", n)
 	}
 
-	before, _ := client.Work.Query().Count(ctx)
+	before := canontest.Count(t, client, `work`)
 	again := book(code)
 	again.Changes[1].Values["text"] = official("別題" + code + "の本")
 	_, err = s.Apply(ctx, again)
 	if r := refusal(t, err); r.Code != "UNIQUE_CONFLICT" || r.Property != "isbn13" {
 		t.Errorf("duplicate isbn: %+v", r)
 	}
-	if after, _ := client.Work.Query().Count(ctx); after != before {
+	if after := canontest.Count(t, client, `work`); after != before {
 		t.Errorf("a refused changeset left %d works behind", after-before)
 	}
 }
@@ -117,7 +117,7 @@ func TestApplyRefusesWhatTheActorMayNotWrite(t *testing.T) {
 	if r := refusal(t, err); r.Code != "HUMAN_LOCKED" {
 		t.Errorf("agent over a human edit: %+v", r)
 	}
-	got, _ := client.Work.Get(ctx, w)
+	got, _ := store.New(client).WorkByID(ctx, w)
 	if got.Status != "complete" || got.Version != 2 {
 		t.Errorf("after the human edit: status %s version %d", got.Status, got.Version)
 	}

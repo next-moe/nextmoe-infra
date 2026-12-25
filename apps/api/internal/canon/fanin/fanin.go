@@ -5,34 +5,35 @@ package fanin
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"api/internal/canon/commit"
 	"api/internal/canon/contract"
-	"api/internal/canon/ent"
 	"api/internal/canon/registry"
-)
+	"api/internal/canon/store"
 
-var errNoRows = sql.ErrNoRows
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
 
 type Fanin struct {
 	Name   string
 	Pool   Pool
-	Client *ent.Client
+	DB     *pgxpool.Pool
 	Commit *commit.Service
 	index  map[string]map[string]registry.Property
 	// pushed is the org list last sent, so an unchanged one is not sent again.
 	pushed string
 }
 
-func New(name string, pool Pool, client *ent.Client) *Fanin {
-	return &Fanin{Name: name, Pool: pool, Client: client, Commit: commit.New(client), index: contract.Index()}
+func New(name string, pool Pool, db *pgxpool.Pool) *Fanin {
+	return &Fanin{Name: name, Pool: pool, DB: db, Commit: commit.New(db), index: contract.Index()}
 }
 
 // RunOnce processes one page from the cursor and answers every row; a row's
@@ -59,7 +60,7 @@ func (f *Fanin) RunOnce(ctx context.Context, limit int) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	r := &run{client: f.Client, pool: f.Pool, snaps: map[string]contract.Snapshot{}, recs: map[string]contract.Record{}, archived: map[string]contract.Record{}}
+	r := &run{st: store.New(f.DB), pool: f.Pool, snaps: map[string]contract.Snapshot{}, recs: map[string]contract.Record{}, archived: map[string]contract.Record{}}
 	answers := make([]contract.InboxRow, 0, len(page.Items))
 	for _, e := range page.Items {
 		if modes[e.Row.Program] == registry.ModeStopped {
@@ -76,8 +77,7 @@ func (f *Fanin) RunOnce(ctx context.Context, limit int) (int, error) {
 	if err := f.Pool.Answer(ctx, answers); err != nil {
 		return 0, err
 	}
-	return len(answers), f.Client.FaninCursor.Create().SetID(f.Name).SetAfter(after).
-		OnConflictColumns("id").UpdateNewValues().Exec(ctx)
+	return len(answers), store.New(f.DB).SetFaninCursor(ctx, f.Name, after, time.Now())
 }
 
 // modes is every registered program's mode; one nobody set is in review (D6).
@@ -86,7 +86,7 @@ func (f *Fanin) modes(ctx context.Context) (map[string]string, error) {
 	for _, p := range registry.Programs {
 		out[p.Key] = registry.ModeReview
 	}
-	set, err := f.Client.ProgramState.Query().All(ctx)
+	set, err := store.New(f.DB).ProgramStates(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -97,14 +97,11 @@ func (f *Fanin) modes(ctx context.Context) (map[string]string, error) {
 }
 
 func (f *Fanin) cursor(ctx context.Context) (int64, error) {
-	c, err := f.Client.FaninCursor.Get(ctx, f.Name)
-	if ent.IsNotFound(err) {
+	after, err := store.New(f.DB).FaninCursorAfter(ctx, f.Name)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}
-	if err != nil {
-		return 0, err
-	}
-	return c.After, nil
+	return after, err
 }
 
 func (f *Fanin) process(ctx context.Context, r *run, e contract.OutboxEntry, mode string) (contract.InboxRow, error) {
@@ -152,7 +149,7 @@ func (f *Fanin) process(ctx context.Context, r *run, e contract.OutboxEntry, mod
 		return ans, nil
 	}
 	for _, ck := range it.checks {
-		if err := archive(ctx, f.Client, ck); err != nil {
+		if err := archive(ctx, r.st, ck); err != nil {
 			return contract.InboxRow{}, err
 		}
 	}

@@ -50,7 +50,7 @@ func TestAnOfficialPageIsThePublishers(t *testing.T) {
 			t.Errorf("answer %d: %s %s %s, want %s %s", i, g.Result, g.Code, g.Detail, w.result, w.code)
 		}
 	}
-	if r, _ := client.Release.Get(ctx, release); r.OfficialURL != publisher {
-		t.Errorf("official_url = %q, want the publisher's page %q", r.OfficialURL, publisher)
+	if u := canontest.One[string](t, client, `SELECT official_url FROM canon.release WHERE id = $1`, release); u != publisher {
+		t.Errorf("official_url = %q, want the publisher's page %q", u, publisher)
 	}
 }

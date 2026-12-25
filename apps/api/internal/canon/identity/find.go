@@ -2,9 +2,14 @@ package identity
 
 import (
 	"context"
-	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
+
+	"api/internal/canon/store"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -22,11 +27,8 @@ type Candidate struct {
 
 func (c Candidate) Token() string { return fmt.Sprintf("%s:%d", c.Origin, c.ID) }
 
-// Querier is what ent's client and transaction share.
-type Querier interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-}
+// Querier is what a pool and a transaction share.
+type Querier = store.DBTX
 
 // Keys is what one name of an entity is found by; nil for an entity that has none.
 func Keys(entity, text string) (kind string, keys []string) {
@@ -48,13 +50,7 @@ func Find(ctx context.Context, q Querier, entity, medium, text string, self int6
 	if len(keys) == 0 {
 		return nil, nil
 	}
-	rows, err := q.QueryContext(ctx, `SELECT DISTINCT entity_id FROM canon.identity_key
-		WHERE entity = $1 AND key = ANY($2) AND medium = $3 AND entity_id <> $4 AND kind <> 'authority' ORDER BY 1`,
-		entity, keys, mediumOf(entity, medium), self)
-	if err != nil {
-		return nil, err
-	}
-	ids, err := scanIDs(rows)
+	ids, err := store.New(q).IdentityOwners(ctx, store.IdentityOwnersParams{Entity: entity, Keys: keys, Medium: mediumOf(entity, medium), Self: self})
 	if err != nil {
 		return nil, err
 	}
@@ -81,15 +77,11 @@ func Find(ctx context.Context, q Querier, entity, medium, text string, self int6
 // ByAuthority finds the alias a registry authority (an NDL authority number)
 // was recorded for; 0 when none was.
 func ByAuthority(ctx context.Context, q Querier, authority string) (int64, error) {
-	rows, err := q.QueryContext(ctx, `SELECT entity_id FROM canon.identity_key WHERE entity = 'person_alias' AND kind = 'authority' AND key = $1 ORDER BY 1 LIMIT 1`, authority)
-	if err != nil {
-		return 0, err
+	id, err := store.New(q).AliasByAuthority(ctx, authority)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
 	}
-	ids, err := scanIDs(rows)
-	if err != nil || len(ids) == 0 {
-		return 0, err
-	}
-	return ids[0], nil
+	return id, err
 }
 
 // Lock serializes judgements on the same keys (06 §6 I4): two commits that
@@ -98,56 +90,53 @@ func Lock(ctx context.Context, q Querier, entity, medium string, keys []string) 
 	sorted := slices.Clone(keys)
 	slices.Sort(sorted)
 	for _, k := range sorted {
-		if _, err := q.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, entity+"|"+mediumOf(entity, medium)+"|"+k); err != nil {
+		if err := store.New(q).LockIdentityKey(ctx, entity+"|"+mediumOf(entity, medium)+"|"+k); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-var nameSources = map[string]string{
-	"work":         `SELECT t.text, w.medium FROM canon.work_title t JOIN canon.work w ON w.id = t.work_id WHERE t.work_id = $1`,
-	"person_alias": `SELECT name, '' FROM canon.person_alias WHERE id = $1`,
-	"org":          `SELECT text, '' FROM canon.org_name WHERE org_id = $1`,
 }
 
 // Rekey rebuilds an entity's title or name keys from its rows; authority keys
 // are evidence, not derived, and stay.
 func Rekey(ctx context.Context, q Querier, entity string, id int64) error {
-	src, ok := nameSources[entity]
-	if !ok {
+	if entity != "work" && entity != "person_alias" && entity != "org" {
 		return nil
 	}
-	if _, err := q.ExecContext(ctx, `DELETE FROM canon.identity_key WHERE entity = $1 AND entity_id = $2 AND kind <> 'authority'`, entity, id); err != nil {
+	if err := store.New(q).DropNameKeys(ctx, entity, id); err != nil {
 		return err
 	}
-	rows, err := q.QueryContext(ctx, src, id)
+	names, err := namesOf(ctx, store.New(q), entity, id)
 	if err != nil {
 		return err
 	}
-	type name struct{ text, medium string }
-	var names []name
-	for rows.Next() {
-		var n name
-		if err := rows.Scan(&n.text, &n.medium); err != nil {
-			rows.Close()
-			return err
-		}
-		names = append(names, n)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
 	for _, n := range names {
-		kind, keys := Keys(entity, n.text)
+		kind, keys := Keys(entity, n.Text)
 		for _, k := range keys {
-			if err := addKey(ctx, q, entity, id, kind, k, n.medium); err != nil {
+			if err := addKey(ctx, q, entity, id, kind, k, n.Medium); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+func namesOf(ctx context.Context, q *store.Queries, entity string, id int64) ([]store.WorkNamesRow, error) {
+	var texts []string
+	var err error
+	switch entity {
+	case "work":
+		return q.WorkNames(ctx, id)
+	case "person_alias":
+		texts, err = q.AliasNames(ctx, id)
+	case "org":
+		texts, err = q.OrgNameTexts(ctx, id)
+	}
+	out := make([]store.WorkNamesRow, len(texts))
+	for i, t := range texts {
+		out[i].Text = t
+	}
+	return out, err
 }
 
 func AddAuthority(ctx context.Context, q Querier, entity string, id int64, authority string) error {
@@ -156,39 +145,22 @@ func AddAuthority(ctx context.Context, q Querier, entity string, id int64, autho
 
 // Forget drops every key of an entity that no longer exists.
 func Forget(ctx context.Context, q Querier, entity string, id int64) error {
-	_, err := q.ExecContext(ctx, `DELETE FROM canon.identity_key WHERE entity = $1 AND entity_id = $2`, entity, id)
-	return err
+	return store.New(q).DropIdentityKeys(ctx, entity, id)
 }
 
 func addKey(ctx context.Context, q Querier, entity string, id int64, kind, key, medium string) error {
-	_, err := q.ExecContext(ctx, `INSERT INTO canon.identity_key (entity, entity_id, kind, key, medium) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (entity, entity_id, kind, key) DO NOTHING`, entity, id, kind, key, medium)
-	return err
-}
-
-var canonLabels = map[string]string{
-	"work":         `SELECT string_agg(text, ' / ' ORDER BY position, id) FROM canon.work_title WHERE work_id = $1`,
-	"person_alias": `SELECT name FROM canon.person_alias WHERE id = $1`,
-	"org":          `SELECT string_agg(text, ' / ' ORDER BY position, id) FROM canon.org_name WHERE org_id = $1`,
+	return store.New(q).AddIdentityKey(ctx, store.AddIdentityKeyParams{Entity: entity, EntityID: id, Kind: kind, Key: key, Medium: medium})
 }
 
 func canonLabel(ctx context.Context, q Querier, entity string, id int64) (string, error) {
-	return text(ctx, q, canonLabels[entity], id)
-}
-
-func text(ctx context.Context, q Querier, query string, args ...any) (string, error) {
-	rows, err := q.QueryContext(ctx, query, args...)
-	if err != nil {
-		return "", err
+	switch entity {
+	case "work":
+		return store.New(q).WorkLabel(ctx, id)
+	case "org":
+		return store.New(q).OrgLabel(ctx, id)
 	}
-	defer rows.Close()
-	var s sql.NullString
-	if rows.Next() {
-		if err := rows.Scan(&s); err != nil {
-			return "", err
-		}
-	}
-	return s.String, rows.Err()
+	names, err := store.New(q).AliasNames(ctx, id)
+	return strings.Join(names, ""), err
 }
 
 func mediumOf(entity, medium string) string {
@@ -196,17 +168,4 @@ func mediumOf(entity, medium string) string {
 		return medium
 	}
 	return ""
-}
-
-func scanIDs(rows *sql.Rows) ([]int64, error) {
-	defer rows.Close()
-	var out []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
 }

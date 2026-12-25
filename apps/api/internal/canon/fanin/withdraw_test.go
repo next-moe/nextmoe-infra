@@ -6,7 +6,6 @@ import (
 
 	"api/internal/canon/canontest"
 	"api/internal/canon/contract"
-	enttodo "api/internal/canon/ent/todo"
 	"api/internal/canon/registry"
 )
 
@@ -31,12 +30,8 @@ func TestAWithdrawnLeadLeavesTheQueue(t *testing.T) {
 			LeadResult: &contract.LeadResult{LeadID: lead, Outcome: outcome, Reason: "folded into series"}}})
 	}
 	state := func(lead string) []string {
-		ts, err := client.Todo.Query().Where(enttodo.GroupKey("lead:" + name + ":" + lead)).All(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
 		var out []string
-		for _, x := range ts {
+		for _, x := range canontest.Rows[struct{ State string }](t, client, `SELECT state FROM canon.todo WHERE group_key = $1 ORDER BY id`, "lead:"+name+":"+lead) {
 			out = append(out, x.State)
 		}
 		return out

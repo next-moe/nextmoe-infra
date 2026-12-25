@@ -12,16 +12,17 @@ import (
 	"slices"
 	"strings"
 
-	"api/internal/canon/ent"
 	"api/internal/canon/registry"
 	"api/internal/canon/review"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // agentKinds is what a review agent may settle (D29); agent_on_human is a
 // person's.
 var agentKinds = []string{registry.TodoFirstWrite, registry.TodoIdentity, registry.TodoConflict}
 
-func runReview(ctx context.Context, client *ent.Client, args []string) error {
+func runReview(ctx context.Context, db *pgxpool.Pool, args []string) error {
 	if len(args) == 0 {
 		return errors.New("review needs export or apply")
 	}
@@ -44,7 +45,7 @@ func runReview(ctx context.Context, client *ent.Client, args []string) error {
 				return fmt.Errorf("a review agent does not settle %s todos", k)
 			}
 		}
-		sheets, err := review.Sheets(ctx, client, want, *limit)
+		sheets, err := review.Sheets(ctx, db, want, *limit)
 		if err != nil {
 			return err
 		}
@@ -66,12 +67,12 @@ func runReview(ctx context.Context, client *ent.Client, args []string) error {
 		if !strings.HasPrefix(*by, "review:") {
 			return errors.New("review apply needs -by review:<agent>")
 		}
-		return applyVerdicts(ctx, client, filepath.Join(*dir, "verdicts.jsonl"), *by)
+		return applyVerdicts(ctx, db, filepath.Join(*dir, "verdicts.jsonl"), *by)
 	}
 	return fmt.Errorf("unknown review command %s", args[0])
 }
 
-func applyVerdicts(ctx context.Context, client *ent.Client, path, by string) error {
+func applyVerdicts(ctx context.Context, db *pgxpool.Pool, path, by string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -88,7 +89,7 @@ func applyVerdicts(ctx context.Context, client *ent.Client, path, by string) err
 		if err := json.Unmarshal(sc.Bytes(), &v); err != nil {
 			return fmt.Errorf("%s: %w", sc.Text(), err)
 		}
-		if err := review.Settle(ctx, client, by, v); err != nil {
+		if err := review.Settle(ctx, db, by, v); err != nil {
 			counts["failed"]++
 			fmt.Printf("todo %d %s: %v\n", v.TodoID, v.Verdict, err)
 			continue

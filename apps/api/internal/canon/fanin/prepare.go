@@ -8,12 +8,9 @@ import (
 
 	"api/internal/canon/commit"
 	"api/internal/canon/contract"
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/credit"
-	"api/internal/canon/ent/personalias"
-	"api/internal/canon/ent/workpart"
 	"api/internal/canon/identity"
 	"api/internal/canon/registry"
+	"api/internal/canon/store"
 	"api/internal/canon/verify"
 )
 
@@ -169,9 +166,7 @@ func (f *Fanin) volumeWord(ctx context.Context, r *run, ch commit.Change) (strin
 	}
 	var id int64
 	if json.Unmarshal(work, &id) == nil && id != 0 {
-		// A part that prints no mark has a NULL label, and Strings refuses to scan
-		// one: "converting NULL to string is unsupported" stopped a whole fan-in.
-		existing, err := f.Client.WorkPart.Query().Where(workpart.WorkID(id), workpart.LabelNotNil()).Select(workpart.FieldLabel).Strings(ctx)
+		existing, err := r.st.PartLabels(ctx, id)
 		if err != nil {
 			return "", err
 		}
@@ -244,7 +239,7 @@ func (r *run) authority(name commit.Value) string {
 // identify resolves what a rule may decide (one authority is one person) and
 // lists the rest as questions.
 func (f *Fanin) identify(ctx context.Context, r *run, it *item) error {
-	cs, err := CiteByAuthority(ctx, f.Client, it.cs)
+	cs, err := CiteByAuthority(ctx, f.DB, it.cs)
 	if err != nil {
 		return err
 	}
@@ -286,14 +281,14 @@ func (f *Fanin) joinKnownWorks(ctx context.Context, r *run, it *item) error {
 		if err != nil || q == nil {
 			return err
 		}
-		work, err := SameWork(ctx, f.Client, it.cs, *q)
+		work, err := SameWork(ctx, f.DB, it.cs, *q)
 		if err != nil {
 			return err
 		}
 		if work == 0 {
 			continue
 		}
-		if it.cs, err = JoinWork(ctx, f.Client, it.cs, q.Ref, work); err != nil {
+		if it.cs, err = JoinWork(ctx, f.DB, it.cs, q.Ref, work); err != nil {
 			return err
 		}
 		i = -1
@@ -312,7 +307,7 @@ func (f *Fanin) asksAbout(ctx context.Context, r *run, it *item, ch commit.Chang
 		}
 		ref = strings.TrimPrefix(to, "ref:")
 	}
-	found, err := identity.Find(ctx, f.Client, entity, r.program.Medium, name, self)
+	found, err := identity.Find(ctx, f.DB, entity, r.program.Medium, name, self)
 	if err != nil {
 		return nil, err
 	}
@@ -333,12 +328,12 @@ func (f *Fanin) asksAboutCited(ctx context.Context, r *run, it *item, ch commit.
 	if alias == 0 {
 		return nil, nil
 	}
-	a, err := f.Client.PersonAlias.Get(ctx, alias)
+	a, err := r.st.PersonAliasByID(ctx, alias)
 	if err != nil {
 		return nil, nil //nolint:nilerr // a missing alias is refused by the commit, with where it went
 	}
 	if auth := r.authority(ch.Values["alias_id"]); auth != "" {
-		known, err := identity.ByAuthority(ctx, f.Client, auth)
+		known, err := identity.ByAuthority(ctx, f.DB, auth)
 		if err != nil {
 			return nil, err
 		}
@@ -346,17 +341,17 @@ func (f *Fanin) asksAboutCited(ctx context.Context, r *run, it *item, ch commit.
 			return nil, nil
 		}
 		if known != 0 {
-			if k, err := f.Client.PersonAlias.Get(ctx, known); err == nil && k.PersonID == a.PersonID {
+			if k, err := r.st.PersonAliasByID(ctx, known); err == nil && k.PersonID == a.PersonID {
 				return nil, nil
 			}
 		}
 	}
 	if work := num(ch.Values["work_id"]); work != 0 {
-		n, err := f.Client.Credit.Query().Where(credit.WorkID(work), credit.HasAliasWith(personalias.PersonID(a.PersonID))).Count(ctx)
+		credited, err := r.st.PersonIsCredited(ctx, work, a.PersonID)
 		if err != nil {
 			return nil, err
 		}
-		if n > 0 {
+		if credited {
 			return nil, nil
 		}
 	}
@@ -367,20 +362,20 @@ func (f *Fanin) asksAboutCited(ctx context.Context, r *run, it *item, ch commit.
 // CiteByAuthority makes a new name under a known authority that person's: the
 // same alias when it is the same name, else a further alias of theirs. The
 // review runs it again, as a todo accepted before it may have made the name.
-func CiteByAuthority(ctx context.Context, client *ent.Client, cs commit.Changeset) (commit.Changeset, error) {
+func CiteByAuthority(ctx context.Context, db store.DBTX, cs commit.Changeset) (commit.Changeset, error) {
 	for i := 0; i < len(cs.Changes); i++ {
 		ch := cs.Changes[i]
 		if ch.Entity != "person_alias" || ch.Authority == "" || ch.ID != 0 {
 			continue
 		}
-		known, err := identity.ByAuthority(ctx, client, ch.Authority)
+		known, err := identity.ByAuthority(ctx, db, ch.Authority)
 		if err != nil {
 			return cs, err
 		}
 		if known == 0 {
 			continue
 		}
-		a, err := client.PersonAlias.Get(ctx, known)
+		a, err := store.New(db).PersonAliasByID(ctx, known)
 		if err != nil {
 			return cs, err
 		}

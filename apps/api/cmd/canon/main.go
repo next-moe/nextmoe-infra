@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"api/internal/canon/api"
-	"api/internal/canon/ent"
 	"api/internal/canon/perm"
 	"api/internal/canon/xref"
 	"api/pkg/config"
@@ -24,8 +23,7 @@ import (
 	"api/pkg/logger"
 	"api/pkg/oidctoken"
 
-	"entgo.io/ent/dialect"
-	entsql "entgo.io/ent/dialect/sql"
+	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -40,27 +38,26 @@ func main() {
 	}
 	logger.Init(config.Env("KUN_ENV", "development"))
 
-	db, err := sql.Open("pgx", catalogDSN()+" search_path=canon")
+	db, err := pgxpool.New(context.Background(), catalogDSN()+" search_path=canon")
 	if err != nil {
 		slog.Error("open database", "error", err)
 		os.Exit(1)
 	}
 	defer db.Close()
-	client := ent.NewClient(ent.Driver(entsql.OpenDB(dialect.Postgres, db)))
 	if len(os.Args) > 1 {
 		commands := map[string]func([]string) error{
-			"fanin":    func(a []string) error { return runFanin(client, a) },
-			"takedown": func(a []string) error { return runTakedown(context.Background(), client, a) },
-			"restore":  func(a []string) error { return runRestore(context.Background(), client, a) },
-			"merge":    func(a []string) error { return runMerge(context.Background(), client, a) },
-			"unmerge":  func(a []string) error { return runUnmerge(context.Background(), client, a) },
-			"review":   func(a []string) error { return runReview(context.Background(), client, a) },
-			"program":  func(a []string) error { return runProgram(context.Background(), client, a) },
-			"undo":     func(a []string) error { return runUndo(context.Background(), client, a) },
-			"rollback": func(a []string) error { return runRollback(context.Background(), client, a) },
-			"safety":   func([]string) error { return judgeTitles(context.Background(), client, 0) },
-			"org-seed": func([]string) error { return runOrgSeed(context.Background(), client) },
-			"covers":   func([]string) error { return runCovers(context.Background(), client) },
+			"fanin":    func(a []string) error { return runFanin(db, a) },
+			"takedown": func(a []string) error { return runTakedown(context.Background(), db, a) },
+			"restore":  func(a []string) error { return runRestore(context.Background(), db, a) },
+			"merge":    func(a []string) error { return runMerge(context.Background(), db, a) },
+			"unmerge":  func(a []string) error { return runUnmerge(context.Background(), db, a) },
+			"review":   func(a []string) error { return runReview(context.Background(), db, a) },
+			"program":  func(a []string) error { return runProgram(context.Background(), db, a) },
+			"undo":     func(a []string) error { return runUndo(context.Background(), db, a) },
+			"rollback": func(a []string) error { return runRollback(context.Background(), db, a) },
+			"safety":   func([]string) error { return judgeTitles(context.Background(), db, 0) },
+			"org-seed": func([]string) error { return runOrgSeed(context.Background(), db) },
+			"covers":   func([]string) error { return runCovers(context.Background(), db) },
 			"xref-import": func([]string) error {
 				n, err := xref.ImportLegacy(context.Background(), db)
 				slog.Info("xref import", "rows", n)
@@ -80,7 +77,7 @@ func main() {
 	}
 	verifier := oidctoken.NewVerifierWithJWKS(config.Env("JWT_SECRET", ""), config.Env("KUN_OIDC_JWKS_URL", "")).
 		RequiringIssuer(config.Env("KUN_SITE_URL", ""))
-	handler, _ := api.New(client, api.Options{Verifier: verifier,
+	handler, _ := api.New(db, api.Options{Verifier: verifier,
 		ImageCDN: config.Env("KUN_IMAGE_PUBLIC_BASE_URL", "http://127.0.0.1:9000/kun-images-dev")})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

@@ -5,15 +5,13 @@ import (
 	"database/sql"
 	"testing"
 
-	canonent "api/internal/canon/ent"
+	"api/internal/canon/canontest"
 	"api/internal/canon/idseq"
 	"api/internal/platform/catalog/migrate"
 	catalogModel "api/internal/platform/catalog/model"
 	"api/internal/platform/catalog/seed"
 	"api/internal/testsupport/dbtest"
 
-	"entgo.io/ent/dialect"
-	entsql "entgo.io/ent/dialect/sql"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/datatypes"
 	"gorm.io/driver/postgres"
@@ -98,23 +96,15 @@ func TestCanonOwnsTheLegacyIDSequencesAcrossLegacyMigrations(t *testing.T) {
 			t.Fatalf("canon migration pass %d: %v", pass, err)
 		}
 	}
-	cdb, err := sql.Open("pgx", dsn+" search_path=canon")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cdb.Close()
-	client := canonent.NewClient(canonent.Driver(entsql.OpenDB(dialect.Postgres, cdb)))
+	client := canontest.Open(t, dsn)
 	var legacyWork int64
 	if err := sdb.QueryRow(`INSERT INTO public.catalog_work (medium_id, olang, display_name, content_rating, status, display_nsfw, created_at, updated_at)
 		VALUES ((SELECT id FROM catalog_medium ORDER BY id LIMIT 1), 'ja', 'idseq', 0, 0, false, now(), now()) RETURNING id`).Scan(&legacyWork); err != nil {
 		t.Fatalf("legacy work insert: %v", err)
 	}
-	w, err := client.Work.Create().SetMedium("novel").Save(ctx)
-	if err != nil {
-		t.Fatalf("canon work create: %v", err)
-	}
-	if w.ID != legacyWork+1 {
-		t.Errorf("canon work got id %d, want %d after legacy %d", w.ID, legacyWork+1, legacyWork)
+	w := canontest.Insert(t, client, "work", map[string]any{"medium": "novel"})
+	if w != legacyWork+1 {
+		t.Errorf("canon work got id %d, want %d after legacy %d", w, legacyWork+1, legacyWork)
 	}
 
 	if _, err := sdb.Exec(`DROP TABLE public.catalog_engine CASCADE`); err != nil {

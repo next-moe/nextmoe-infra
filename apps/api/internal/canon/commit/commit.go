@@ -13,12 +13,14 @@ import (
 	"time"
 
 	"api/internal/canon/contract"
-	"api/internal/canon/ent"
 	"api/internal/canon/identity"
 	"api/internal/canon/registry"
+	"api/internal/canon/store"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type ActorKind string
@@ -122,13 +124,13 @@ func (r Refused) Has(code string) bool {
 }
 
 type Service struct {
-	client *ent.Client
-	index  map[string]map[string]registry.Property
-	now    func() time.Time
+	pool  *pgxpool.Pool
+	index map[string]map[string]registry.Property
+	now   func() time.Time
 }
 
-func New(client *ent.Client) *Service {
-	return &Service{client: client, index: contract.Index(), now: time.Now}
+func New(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, index: contract.Index(), now: time.Now}
 }
 
 func (s *Service) Apply(ctx context.Context, cs Changeset) (Result, error) {
@@ -143,32 +145,37 @@ func (s *Service) Check(ctx context.Context, cs Changeset) error {
 
 // Prior is the result a key was already applied with.
 func (s *Service) Prior(ctx context.Context, key string) (Result, bool, error) {
-	k, err := s.client.CommitKey.Get(ctx, key)
-	if ent.IsNotFound(err) {
+	return prior(ctx, store.New(s.pool), key)
+}
+
+func prior(ctx context.Context, st *store.Queries, key string) (Result, bool, error) {
+	k, err := st.CommitKeyByID(ctx, key)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return Result{}, false, nil
 	}
 	if err != nil {
 		return Result{}, false, err
 	}
-	return Result{IDs: k.Ids, Batch: k.Batch, Replayed: true}, true, nil
+	ids, err := store.Decode[map[string]int64](k.Ids)
+	if err != nil {
+		return Result{}, false, err
+	}
+	return Result{IDs: ids, Batch: k.Batch, Replayed: true}, true, nil
 }
 
 func (s *Service) run(ctx context.Context, cs Changeset, keep bool) (Result, error) {
-	tx, err := s.client.Tx(ctx)
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Result{}, err
 	}
-	defer tx.Rollback()
+	defer tx.Rollback(ctx)
+	st := store.New(tx)
 	if cs.Key != "" {
-		prior, err := tx.CommitKey.Get(ctx, cs.Key)
-		if err == nil {
-			return Result{IDs: prior.Ids, Batch: prior.Batch, Replayed: true}, nil
-		}
-		if !ent.IsNotFound(err) {
-			return Result{}, err
+		if was, ok, err := prior(ctx, st, cs.Key); err != nil || ok {
+			return was, err
 		}
 	}
-	a := &applier{s: s, tx: tx, cs: cs, batch: uuid.NewString(), ids: map[string]int64{}, created: map[string]Change{}}
+	a := &applier{s: s, tx: tx, st: st, cs: cs, batch: uuid.NewString(), ids: map[string]int64{}, created: map[string]Change{}}
 	maps.Copy(a.ids, cs.Known)
 	for i, ch := range cs.Changes {
 		if err := a.apply(ctx, i, ch); err != nil {
@@ -182,11 +189,15 @@ func (s *Service) run(ctx context.Context, cs Changeset, keep bool) (Result, err
 		return Result{}, nil
 	}
 	if cs.Key != "" {
-		if err := tx.CommitKey.Create().SetID(cs.Key).SetIds(a.ids).SetBatch(a.batch).Exec(ctx); err != nil {
+		ids, err := json.Marshal(a.ids)
+		if err != nil {
+			return Result{}, err
+		}
+		if err := st.InsertCommitKey(ctx, store.InsertCommitKeyParams{ID: cs.Key, Ids: ids, Batch: a.batch, CreatedAt: time.Now()}); err != nil {
 			return Result{}, err
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		return Result{}, writeRefusal(err, -1)
 	}
 	return Result{IDs: a.ids, Batch: a.batch}, nil
@@ -205,8 +216,9 @@ func writeRefusal(err error, change int) error {
 			return Refused{{Change: change, Code: "VALUE_NOT_ENTAILED", Detail: pg.ConstraintName + " " + pg.Message}}
 		}
 	}
-	if ent.IsValidationError(err) {
-		return Refused{{Change: change, Code: "VALUE_NOT_ENTAILED", Detail: err.Error()}}
+	var bad invalid
+	if errors.As(err, &bad) {
+		return Refused{{Change: change, Code: "VALUE_NOT_ENTAILED", Detail: bad.Error()}}
 	}
 	return err
 }

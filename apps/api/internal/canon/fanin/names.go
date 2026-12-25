@@ -13,16 +13,20 @@ import (
 
 	"api/internal/canon/contract"
 	"api/internal/canon/identity"
+	"api/internal/canon/store"
 	"api/internal/canon/verify"
 
 	"golang.org/x/text/unicode/norm"
 )
 
 // nameOf maps a referenced entity to the child row that carries its names.
-var nameOf = map[string]struct{ entity, parent, property, query string }{
-	"person_alias": {"person_alias", "", "name", `SELECT name FROM canon.person_alias WHERE id = $1`},
-	"org":          {"org_name", "org_id", "text", `SELECT text FROM canon.org_name WHERE org_id = $1`},
-	"work":         {"work_title", "work_id", "text", `SELECT text FROM canon.work_title WHERE work_id = $1`},
+var nameOf = map[string]struct {
+	entity, parent, property string
+	inCanon                  func(*store.Queries, context.Context, int64) ([]string, error)
+}{
+	"person_alias": {"person_alias", "", "name", (*store.Queries).AliasNames},
+	"org":          {"org_name", "org_id", "text", (*store.Queries).OrgNameTexts},
+	"work":         {"work_title", "work_id", "text", (*store.Queries).WorkTitleTexts},
 }
 
 // names is what a referenced entity is called: in canon for an id, in the
@@ -35,20 +39,8 @@ func (r *run) names(ctx context.Context, entity string, val any) ([]string, erro
 	if ref, isRef := val.(string); isRef {
 		return r.rowNames(n.entity, n.parent, n.property, strings.TrimPrefix(ref, "ref:")), nil
 	}
-	rows, err := r.client.QueryContext(ctx, n.query, val)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
-			return nil, err
-		}
-		out = append(out, s)
-	}
-	return out, rows.Err()
+	id, _ := val.(int64)
+	return n.inCanon(r.st, ctx, id)
 }
 
 // partNamed is the label and subtitle the changeset gives the part a volume

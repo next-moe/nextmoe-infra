@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
+	"api/internal/canon/canontest"
 	"api/internal/canon/xref"
 	"api/internal/platform/catalog/migrate"
 	"api/internal/platform/catalog/seed"
@@ -41,6 +42,7 @@ func TestXrefImportCopiesExactLiveWorkAnchors(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sdb.Close()
+	pool := canontest.Open(t, dsn)
 	work := func(deleted bool) int64 {
 		var id int64
 		del := "NULL"
@@ -66,10 +68,10 @@ func TestXrefImportCopiesExactLiveWorkAnchors(t *testing.T) {
 	ref(live, "bangumi", bLive, 1)
 	ref(gone, "vndb", vGone, 0)
 
-	if _, err := xref.ImportLegacy(ctx, sdb); err != nil {
+	if _, err := xref.ImportLegacy(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := xref.ImportLegacy(ctx, sdb); err != nil {
+	if _, err := xref.ImportLegacy(ctx, pool); err != nil {
 		t.Fatalf("a second import: %v", err)
 	}
 	var got []string

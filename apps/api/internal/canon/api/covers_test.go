@@ -32,7 +32,7 @@ func TestCoversSubtitlesAndSynopses(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, h := range []string{ja, zh} {
-		client.HostedImage.Create().SetSourceHash(h).SetImageHash("img-" + h).SetWidth(600).SetHeight(850).ExecX(ctx)
+		canontest.Exec(t, client, `INSERT INTO canon.hosted_image (source_hash, image_hash, width, height, created_at) VALUES ($1, $2, 600, 850, now())`, h, "img-"+h)
 	}
 	const cdn = "https://img.example"
 	h, _ := New(client, Options{ImageCDN: cdn})

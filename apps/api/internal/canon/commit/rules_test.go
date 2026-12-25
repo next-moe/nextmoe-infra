@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"api/internal/canon/canontest"
-	"api/internal/canon/ent/revision"
 	"api/internal/canon/identity"
 	"api/internal/canon/registry"
+	"api/internal/canon/store"
 )
 
 func from(source string, tier registry.Tier, v any) Value {
@@ -57,15 +57,15 @@ func TestSourcesOfOneTierThatDisagreeWaitForADecision(t *testing.T) {
 	if err := write(Actor{Kind: ActorAgent, Key: agent.Key, Reviewer: "review:grok"}, from("shogakukan", registry.TierOfficial, "2025-08-11")); err != nil {
 		t.Errorf("a reviewer settles it: %v", err)
 	}
-	rel, _ := client.Release.Get(ctx, r)
-	st := rel.FieldState["released"].(map[string]any)
+	rel, _ := store.New(client).ReleaseByID(ctx, r)
+	st := canontest.State(t, rel.FieldState, "released")
 	if *rel.Released != "2025-08-11" || st["by"] != "agent" || st["reviewed_by"] != "review:grok" {
 		t.Errorf("after the review: %v %v", *rel.Released, st)
 	}
 	if err := write(agent, from("shogakukan", registry.TierOfficial, "2025-08-12")); err != nil {
 		t.Errorf("an approved value is not locked: %v", err)
 	}
-	n, _ := client.Revision.Query().Where(revision.ReviewedBy("review:grok"), revision.Entity("release"), revision.EntityID(r)).Count(ctx)
+	n := canontest.Count(t, client, `revision WHERE reviewed_by = $1 AND entity = $2 AND entity_id = $3`, "review:grok", "release", r)
 	if n != 1 {
 		t.Errorf("revisions naming the reviewer: %d", n)
 	}
@@ -164,7 +164,7 @@ func TestANewEntityTakesOverALegacyID(t *testing.T) {
 	if err := adopt(reviewed, work); err != nil {
 		t.Fatalf("adopt: %v", err)
 	}
-	if w, err := client.Work.Get(ctx, work); err != nil || w.Medium != "novel" {
+	if w, err := store.New(client).WorkByID(ctx, work); err != nil || w.Medium != "novel" {
 		t.Errorf("the canon work under the legacy id: %+v %v", w, err)
 	}
 	if got := refusal(t, adopt(reviewed, work)); got.Code != "UNIQUE_CONFLICT" {
@@ -176,11 +176,11 @@ func TestCheckKeepsNothing(t *testing.T) {
 	client, _ := canontest.Client(t)
 	ctx := context.Background()
 	s := New(client)
-	before, _ := client.Work.Query().Count(ctx)
+	before := canontest.Count(t, client, `work`)
 	if err := s.Check(ctx, title(unique("の本"))); err != nil {
 		t.Fatal(err)
 	}
-	if after, _ := client.Work.Query().Count(ctx); after != before {
+	if after := canontest.Count(t, client, `work`); after != before {
 		t.Errorf("Check left %d works", after-before)
 	}
 	var r Refused

@@ -5,13 +5,16 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"api/internal/canon/contract"
-	"api/internal/canon/ent"
-	enttodo "api/internal/canon/ent/todo"
+	"api/internal/canon/store"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // group is the question a row asks: one lead's changeset or one field's value.
@@ -35,14 +38,15 @@ func (f *Fanin) subject(row contract.OutboxRow) string { return f.group(row) + "
 
 // alreadySettled is the answer a reviewer gave this very content before.
 func (f *Fanin) alreadySettled(ctx context.Context, row contract.OutboxRow) (contract.InboxRow, bool, error) {
-	t, err := f.Client.Todo.Query().Where(enttodo.SubjectKey(f.subject(row)), enttodo.StateIn("done", "rejected")).Only(ctx)
-	if ent.IsNotFound(err) {
+	resolution, err := store.New(f.DB).SettlementOf(ctx, f.subject(row))
+	if errors.Is(err, pgx.ErrNoRows) {
 		return contract.InboxRow{}, false, nil
 	}
 	if err != nil {
 		return contract.InboxRow{}, false, err
 	}
-	return settledAnswer(t), true, nil
+	ans, err := settledAnswer(resolution)
+	return ans, err == nil, err
 }
 
 // file puts a verified row in the review queue. The same content is one todo
@@ -51,55 +55,53 @@ func (f *Fanin) alreadySettled(ctx context.Context, row contract.OutboxRow) (con
 func (f *Fanin) file(ctx context.Context, kind string, rf *refusal, e contract.OutboxEntry, it *item) (contract.InboxRow, error) {
 	ans := contract.InboxRow{OutboxID: e.ID, Result: "todo", Code: rf.code, Detail: rf.detail}
 	group, subject := f.group(e.Row), f.subject(e.Row)
-	was, err := f.Client.Todo.Query().Where(enttodo.SubjectKey(subject)).Only(ctx)
-	if err != nil && !ent.IsNotFound(err) {
+	st := store.New(f.DB)
+	was, err := st.TodoBySubject(ctx, subject)
+	refiled := err == nil
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return ans, err
 	}
-	if err := f.Client.Todo.Update().Where(enttodo.GroupKey(group), enttodo.State("open"), enttodo.SubjectKeyNEQ(subject)).
-		SetState("superseded").SetAnswered(true).Exec(ctx); err != nil {
+	if err := st.SupersedeGroup(ctx, time.Now(), group, subject); err != nil {
 		return ans, err
 	}
-	waiting := []string{f.key(e.ID)}
-	if was != nil {
-		waiting = was.Waiting
-		if !slices.Contains(waiting, f.key(e.ID)) {
-			waiting = append(slices.Clone(waiting), f.key(e.ID))
+	waiting, err := store.Decode[[]string](was.Waiting)
+	if err != nil {
+		return ans, err
+	}
+	if !slices.Contains(waiting, f.key(e.ID)) {
+		waiting = append(waiting, f.key(e.ID))
+	}
+	var column [4]json.RawMessage
+	for i, v := range []any{waiting, e.Row, it.cs, it.questions} {
+		if column[i], err = store.Loose(v); err != nil {
+			return ans, err
 		}
 	}
-	questions := []map[string]any{}
-	if err := convert(it.questions, &questions); err != nil {
-		return ans, err
-	}
-	var suggestion, changeset map[string]any
-	if err := convert(e.Row, &suggestion); err != nil {
-		return ans, err
-	}
-	if err := convert(it.cs, &changeset); err != nil {
-		return ans, err
-	}
 	detail := rf.code + " " + rf.detail
-	if was != nil {
-		return ans, f.Client.Todo.UpdateOneID(was.ID).SetState("open").SetKind(kind).SetDetail(detail).SetSource(f.key(e.ID)).
-			SetWaiting(waiting).SetSuggestion(suggestion).SetChangeset(changeset).SetQuestions(questions).SetAnswered(false).Exec(ctx)
+	if refiled {
+		return ans, st.ReopenTodo(ctx, store.ReopenTodoParams{ID: was.ID, Kind: kind, Detail: detail, Source: f.key(e.ID),
+			Waiting: column[0], Suggestion: column[1], Changeset: column[2], Questions: column[3], UpdatedAt: time.Now()})
 	}
-	return ans, f.Client.Todo.Create().SetKind(kind).SetSubjectKey(subject).SetGroupKey(group).SetProgram(e.Row.Program).
-		SetDetail(detail).SetSource(f.key(e.ID)).SetWaiting(waiting).
-		SetSuggestion(suggestion).SetChangeset(changeset).SetQuestions(questions).Exec(ctx)
+	return ans, st.InsertTodo(ctx, store.InsertTodoParams{Kind: kind, SubjectKey: subject, GroupKey: group, Program: e.Row.Program,
+		Detail: detail, Source: f.key(e.ID), Waiting: column[0], Suggestion: column[1], Changeset: column[2], Questions: column[3], Now: time.Now()})
 }
 
 // answerSettled tells the pool how the todos its rows opened were settled, by
 // answering the same outbox ids again; the pool treats a later answer as final.
 func (f *Fanin) answerSettled(ctx context.Context) error {
-	ts, err := f.Client.Todo.Query().Where(enttodo.AnsweredEQ(false), enttodo.StateIn("done", "rejected"),
-		enttodo.SourceHasPrefix("pool:"+f.Name+":")).All(ctx)
+	st := store.New(f.DB)
+	ts, err := st.UnansweredTodos(ctx, "pool:"+f.Name+":")
 	if err != nil || len(ts) == 0 {
 		return err
 	}
 	var rows []contract.InboxRow
-	ids := make([]int, len(ts))
+	ids := make([]int64, len(ts))
 	for i, t := range ts {
-		ids[i] = t.ID
-		waiting := t.Waiting
+		ids[i] = int64(t.ID)
+		waiting, err := store.Decode[[]string](t.Waiting)
+		if err != nil {
+			return err
+		}
 		if len(waiting) == 0 {
 			waiting = []string{t.Source}
 		}
@@ -108,7 +110,10 @@ func (f *Fanin) answerSettled(ctx context.Context) error {
 			if perr != nil {
 				continue
 			}
-			r := settledAnswer(t)
+			r, err := settledAnswer(t.Resolution)
+			if err != nil {
+				return err
+			}
 			r.OutboxID = n
 			rows = append(rows, r)
 		}
@@ -116,32 +121,28 @@ func (f *Fanin) answerSettled(ctx context.Context) error {
 	if err := f.Pool.Answer(ctx, rows); err != nil {
 		return err
 	}
-	return f.Client.Todo.Update().Where(enttodo.IDIn(ids...)).SetAnswered(true).Exec(ctx)
+	return st.MarkTodosAnswered(ctx, time.Now(), ids)
 }
 
-func settledAnswer(t *ent.Todo) contract.InboxRow {
+func settledAnswer(resolution json.RawMessage) (contract.InboxRow, error) {
 	r := contract.InboxRow{Result: "refused", Code: "REJECTED_IN_REVIEW"}
-	if res, _ := t.Resolution["result"].(string); res != "written" {
-		r.Detail, _ = t.Resolution["detail"].(string)
-		return r
+	was, err := store.Decode[map[string]any](resolution)
+	if err != nil {
+		return r, err
+	}
+	if res, _ := was["result"].(string); res != "written" {
+		r.Detail, _ = was["detail"].(string)
+		return r, nil
 	}
 	r = contract.InboxRow{Result: "written", IDs: map[string]int64{}}
-	ids, _ := t.Resolution["ids"].(map[string]any)
+	ids, _ := was["ids"].(map[string]any)
 	for k, v := range ids {
 		if x, ok := v.(float64); ok {
 			r.IDs[k] = int64(x)
 		}
 	}
 	r.EntityID = r.IDs["work"]
-	return r
-}
-
-func convert(from, to any) error {
-	b, err := json.Marshal(from)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, to)
+	return r, nil
 }
 
 // withdraw closes the open todos of a lead ingest no longer builds. A todo was
@@ -152,6 +153,5 @@ func (f *Fanin) withdraw(ctx context.Context, lr *contract.LeadResult) error {
 	if lr == nil || lr.Outcome != "withdrawn" {
 		return nil
 	}
-	return f.Client.Todo.Update().Where(enttodo.GroupKey("lead:"+f.Name+":"+lr.LeadID), enttodo.State("open")).
-		SetState("superseded").SetAnswered(true).Exec(ctx)
+	return store.New(f.DB).WithdrawGroup(ctx, time.Now(), "lead:"+f.Name+":"+lr.LeadID)
 }

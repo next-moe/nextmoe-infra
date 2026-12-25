@@ -3,13 +3,16 @@ package commit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strconv"
 	"time"
 
-	"api/internal/canon/ent"
 	"api/internal/canon/registry"
+	"api/internal/canon/store"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // inScope is what an actor may write at all, whatever is there now.
@@ -92,63 +95,29 @@ func sameValue(cur, val any) bool {
 	return err1 == nil && err2 == nil && x == y
 }
 
-func rowOf(ctx context.Context, tx *ent.Tx, entity string, id int64) (map[string]any, bool, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT to_jsonb(t) FROM canon.`+entity+` t WHERE id = $1 FOR UPDATE`, id)
-	if err != nil {
-		return nil, false, err
+func rowOf(ctx context.Context, tx store.DBTX, entity string, id int64) (map[string]any, bool, error) {
+	row, err := returned(ctx, tx, `SELECT to_jsonb(t) FROM canon.`+entity+` t WHERE id = $1 FOR UPDATE`, []any{id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, nil
 	}
-	defer rows.Close()
-	if !rows.Next() {
-		return nil, false, rows.Err()
-	}
-	var b []byte
-	if err := rows.Scan(&b); err != nil {
-		return nil, false, err
-	}
-	var row map[string]any
-	return row, true, json.Unmarshal(b, &row)
+	return row, err == nil, err
 }
 
-func redirected(ctx context.Context, tx *ent.Tx, entity string, id int64) (int64, bool, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT new_id FROM canon.redirect WHERE entity = $1 AND old_id = $2
-		AND revoked_at IS NULL ORDER BY id DESC LIMIT 1`, entity, id)
-	if err != nil {
-		return 0, false, err
+func redirected(ctx context.Context, st *store.Queries, entity string, id int64) (int64, bool, error) {
+	to, err := st.RedirectedTo(ctx, entity, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
 	}
-	defer rows.Close()
-	var to int64
-	if !rows.Next() {
-		return 0, false, rows.Err()
-	}
-	return to, true, rows.Scan(&to)
+	return to, err == nil, err
 }
 
-func holder(ctx context.Context, tx *ent.Tx, entity, column string, val any, self int64) (int64, error) {
-	return holderOf(ctx, tx, `SELECT id FROM canon.`+entity+` WHERE `+column+` = $1 AND id <> $2 LIMIT 1`, val, self)
-}
-
-func holderOf(ctx context.Context, tx *ent.Tx, query string, args ...any) (int64, error) {
-	rows, err := tx.QueryContext(ctx, query, args...)
-	if err != nil {
-		return 0, err
-	}
-	defer rows.Close()
+func holder(ctx context.Context, tx store.DBTX, entity, column string, val any, self int64) (int64, error) {
 	var id int64
-	if rows.Next() {
-		if err := rows.Scan(&id); err != nil {
-			return 0, err
-		}
+	err := tx.QueryRow(ctx, `SELECT id FROM canon.`+entity+` WHERE `+column+` = $1 AND id <> $2 LIMIT 1`, val, self).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
 	}
-	return id, rows.Err()
-}
-
-func isHeld(ctx context.Context, tx *ent.Tx, entity string, id int64) (bool, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT 1 FROM canon.hold WHERE entity = $1 AND entity_id = $2 AND released_at IS NULL LIMIT 1`, entity, id)
-	if err != nil {
-		return false, err
-	}
-	defer rows.Close()
-	return rows.Next(), rows.Err()
+	return id, err
 }
 
 func containsTier(ts []registry.Tier, t registry.Tier) bool {
@@ -165,57 +134,31 @@ func intOf(v any) int {
 	return int(f)
 }
 
-// roots names the parent field a child row shows up under; an entity absent
+// roots names the parent column a child row shows up under; an entity absent
 // here is public on its own.
-var roots = map[string][]struct{ entity, field string }{
-	"work_title":      {{"work", "WorkID"}},
-	"work_part":       {{"work", "WorkID"}},
-	"book_work":       {{"work", "WorkID"}},
-	"release_content": {{"work", "WorkID"}},
-	"book_release":    {{"release", "ReleaseID"}},
-	"person_alias":    {{"person", "PersonID"}},
-	"org_name":        {{"org", "OrgID"}},
-	"credit":          {{"work", "WorkID"}, {"work_part", "PartID"}, {"release", "ReleaseID"}},
+var roots = map[string][]struct{ entity, column string }{
+	"work_title":      {{"work", "work_id"}},
+	"work_part":       {{"work", "work_id"}},
+	"book_work":       {{"work", "work_id"}},
+	"release_content": {{"work", "work_id"}},
+	"book_release":    {{"release", "release_id"}},
+	"person_alias":    {{"person", "person_id"}},
+	"org_name":        {{"org", "org_id"}},
+	"credit":          {{"work", "work_id"}, {"work_part", "part_id"}, {"release", "release_id"}},
 }
 
-func rootOf(entity string, id int64, saved ent.Value) (string, int64) {
-	v := reflect.Indirect(reflect.ValueOf(saved))
+func rootOf(entity string, id int64, row map[string]any) (string, int64) {
 	for _, r := range roots[entity] {
-		f := v.FieldByName(r.field)
-		if !f.IsValid() {
-			continue
-		}
-		if f.Kind() == reflect.Pointer {
-			if f.IsNil() {
-				continue
-			}
-			f = f.Elem()
-		}
-		if f.CanInt() && f.Int() != 0 {
-			return r.entity, f.Int()
-		}
-	}
-	return entity, id
-}
-
-// rootOfRow is rootOf for a row read as JSON.
-func rootOfRow(entity string, id int64, row map[string]any) (string, int64) {
-	for _, r := range roots[entity] {
-		if n, ok := row[columnOf[r.field]].(float64); ok && n != 0 {
+		if n, ok := row[r.column].(float64); ok && n != 0 {
 			return r.entity, int64(n)
 		}
 	}
 	return entity, id
 }
 
-var columnOf = map[string]string{"WorkID": "work_id", "PartID": "part_id", "ReleaseID": "release_id", "PersonID": "person_id", "OrgID": "org_id"}
-
-func entityID(v ent.Value) int64 {
-	f := reflect.Indirect(reflect.ValueOf(v)).FieldByName("ID")
-	if f.CanInt() {
-		return f.Int()
-	}
-	return 0
+func idOf(row map[string]any) int64 {
+	n, _ := row["id"].(float64)
+	return int64(n)
 }
 
 type cover struct {
@@ -234,19 +177,15 @@ func (a *applier) sharedCover(ctx context.Context) error {
 		return nil
 	}
 	for _, c := range a.covers {
-		other, err := holderOf(ctx, a.tx, `SELECT o.id FROM canon.release o
-			WHERE o.cover_image = $1 AND o.id <> $2
-			AND NOT EXISTS (SELECT 1 FROM canon.release_content m JOIN canon.release_content t
-				ON t.work_id = m.work_id AND t.part_id IS NOT DISTINCT FROM m.part_id
-				WHERE m.release_id = $2 AND t.release_id = o.id)
-			ORDER BY o.id LIMIT 1`, c.image, c.release)
+		other, err := a.st.CoverOfAnotherVolume(ctx, c.image, c.release)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
 		if err != nil {
 			return err
 		}
-		if other != 0 {
-			return Refused{{Change: c.change, Property: "cover_image", Code: "COVER_SHARED",
-				Detail: fmt.Sprintf("release %d, another volume, already has image %s as its cover", other, c.image)}}
-		}
+		return Refused{{Change: c.change, Property: "cover_image", Code: "COVER_SHARED",
+			Detail: fmt.Sprintf("release %d, another volume, already has image %s as its cover", other, c.image)}}
 	}
 	return nil
 }

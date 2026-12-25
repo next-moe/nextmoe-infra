@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	"api/internal/canon/canontest"
-	"api/internal/canon/ent/releasecontent"
-	"api/internal/canon/ent/workpart"
 )
 
 // The paper test of plan 03 §8: other media fit the core without a core
@@ -30,8 +28,8 @@ func TestPaperTestOtherMediaFitTheCore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("manga: %v", err)
 	}
-	chapters, _ := client.WorkPart.Query().Where(workpart.WorkID(manga.IDs["m"]), workpart.Kind("chapter")).Count(ctx)
-	loose, _ := client.WorkPart.Query().Where(workpart.WorkID(manga.IDs["m"]), workpart.Kind("chapter"), workpart.ParentIDIsNil()).Count(ctx)
+	chapters := canontest.Count(t, client, `work_part WHERE work_id = $1 AND kind = $2`, manga.IDs["m"], "chapter")
+	loose := canontest.Count(t, client, `work_part WHERE work_id = $1 AND kind = $2 AND parent_id IS NULL`, manga.IDs["m"], "chapter")
 	if chapters != 3 || loose != 1 {
 		t.Errorf("manga chapters %d, not yet in a volume %d", chapters, loose)
 	}
@@ -45,7 +43,7 @@ func TestPaperTestOtherMediaFitTheCore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("anime: %v", err)
 	}
-	if n, _ := client.WorkPart.Query().Where(workpart.WorkID(anime.IDs["a"]), workpart.Kind("episode")).Count(ctx); n != 2 {
+	if n := canontest.Count(t, client, `work_part WHERE work_id = $1 AND kind = $2`, anime.IDs["a"], "episode"); n != 2 {
 		t.Errorf("anime episodes %d", n)
 	}
 
@@ -59,7 +57,7 @@ func TestPaperTestOtherMediaFitTheCore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compilation: %v", err)
 	}
-	if n, _ := client.ReleaseContent.Query().Where(releasecontent.ReleaseID(set.IDs["box"])).Count(ctx); n != 2 {
+	if n := canontest.Count(t, client, `release_content WHERE release_id = $1`, set.IDs["box"]); n != 2 {
 		t.Errorf("a compilation holds %d works", n)
 	}
 }

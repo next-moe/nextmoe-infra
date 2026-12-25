@@ -2,18 +2,20 @@ package api
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
 	"unicode/utf8"
 
 	"api/internal/canon/registry"
+	"api/internal/canon/store"
 	"api/internal/canon/takedown"
 	"api/internal/platform/markdown"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
 )
 
 // The words and codes are v2's, so one rating reads the same on both faces.
@@ -88,9 +90,9 @@ type RatingDimensionsOutput struct {
 const ratingColumns = `overall, art, story, music, "character", route, "system", voice, replay_value, dimensions,
 	recommend, spoiler_level, short_summary, short_summary_html, short_summary_text, short_summary_has_spoiler, updated_at, work_id`
 
-func scanRating(rows *sql.Rows) (*MyRating, error) {
+func scanRating(row pgx.Row) (*MyRating, error) {
 	var r MyRating
-	aspects := make([]sql.NullInt16, len(legacyAspects))
+	aspects := make([]*int, len(legacyAspects))
 	var dims []byte
 	var recommend, spoiler int16
 	var work int64
@@ -99,7 +101,7 @@ func scanRating(rows *sql.Rows) (*MyRating, error) {
 		dst = append(dst, &aspects[i])
 	}
 	dst = append(dst, &dims, &recommend, &spoiler, &r.ShortSummary, &r.ShortSummaryHTML, &r.ShortSummaryText, &r.HasSpoiler, &r.UpdatedAt, &work)
-	if err := rows.Scan(dst...); err != nil {
+	if err := row.Scan(dst...); err != nil {
 		return nil, err
 	}
 	r.WorkID = id(work)
@@ -108,8 +110,8 @@ func scanRating(rows *sql.Rows) (*MyRating, error) {
 		return nil, err
 	}
 	for i, a := range aspects {
-		if _, set := r.Dimensions[legacyAspects[i]]; a.Valid && !set {
-			r.Dimensions[legacyAspects[i]] = int(a.Int16)
+		if _, set := r.Dimensions[legacyAspects[i]]; a != nil && !set {
+			r.Dimensions[legacyAspects[i]] = *a
 		}
 	}
 	r.Recommend = wordAt(recommendWords, int(recommend)-1)
@@ -134,7 +136,7 @@ func indexOf(words []string, w string) int {
 }
 
 func (a *API) ratingsOf(ctx context.Context, uid int64, works []int64) (map[string]*MyRating, error) {
-	rows, err := a.client.QueryContext(ctx, `SELECT `+ratingColumns+` FROM public.catalog_user_work_rating WHERE actor_uid = $1 AND work_id = ANY($2)`, uid, works)
+	rows, err := a.db.Query(ctx, `SELECT `+ratingColumns+` FROM public.catalog_user_work_rating WHERE actor_uid = $1 AND work_id = ANY($2)`, uid, works)
 	if err != nil {
 		return nil, err
 	}
@@ -150,16 +152,12 @@ func (a *API) ratingsOf(ctx context.Context, uid int64, works []int64) (map[stri
 	return out, rows.Err()
 }
 
-func (a *API) readRating(ctx context.Context, q queryFn, uid, work int64) (*MyRating, error) {
-	rows, err := q(ctx, `SELECT `+ratingColumns+` FROM public.catalog_user_work_rating WHERE actor_uid = $1 AND work_id = $2`, uid, work)
-	if err != nil {
-		return nil, err
+func readRating(ctx context.Context, q store.DBTX, uid, work int64, lock string) (*MyRating, error) {
+	r, err := scanRating(q.QueryRow(ctx, `SELECT `+ratingColumns+` FROM public.catalog_user_work_rating WHERE actor_uid = $1 AND work_id = $2`+lock, uid, work))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
 	}
-	defer rows.Close()
-	if !rows.Next() {
-		return nil, rows.Err()
-	}
-	return scanRating(rows)
+	return r, err
 }
 
 // canonMedium is the medium of a work canon serves. A work still only in the
@@ -170,7 +168,7 @@ func (a *API) canonMedium(ctx context.Context, n int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	td, err := takedown.Gone(ctx, a.client, "work", n)
+	td, err := takedown.Gone(ctx, a.db, "work", n)
 	if err != nil {
 		return "", err
 	}
@@ -181,18 +179,8 @@ func (a *API) canonMedium(ctx context.Context, n int64) (string, error) {
 }
 
 func (a *API) canonWork(ctx context.Context, n int64) (string, error) {
-	rows, err := a.client.QueryContext(ctx, `SELECT medium FROM canon.work WHERE id = $1`, n)
-	if err != nil {
-		return "", err
-	}
-	defer rows.Close()
-	var medium string
-	if rows.Next() {
-		if err := rows.Scan(&medium); err != nil {
-			return "", err
-		}
-	}
-	if err := rows.Err(); err != nil {
+	medium, err := a.st.WorkMedium(ctx, n)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
 	if medium == "" {
@@ -220,14 +208,12 @@ func validateRating(medium string, b RatingBody) error {
 // writeState follows. An unchanged PUT leaves updated_at alone, as v2 does:
 // mirrors pull on it.
 func (a *API) writeRating(ctx context.Context, uid int64, clientID string, work int64, b *RatingBody, observed *time.Time) (*MyRating, error) {
-	tx, err := a.client.Tx(ctx)
+	tx, err := a.db.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
-	cur, err := a.readRating(ctx, func(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
-		return tx.QueryContext(ctx, q+" FOR UPDATE", args...)
-	}, uid, work)
+	defer tx.Rollback(ctx)
+	cur, err := readRating(ctx, tx, uid, work, forUpdate)
 	if err != nil {
 		return nil, err
 	}
@@ -238,23 +224,23 @@ func (a *API) writeRating(ctx context.Context, uid int64, clientID string, work 
 	}
 	if b == nil {
 		if cur == nil {
-			return nil, tx.Commit()
+			return nil, tx.Commit(ctx)
 		}
-		if _, err := tx.ExecContext(ctx, `WITH gone AS (DELETE FROM public.catalog_user_work_rating WHERE actor_uid = $1 AND work_id = $2 RETURNING id, work_id)
+		if _, err := tx.Exec(ctx, `WITH gone AS (DELETE FROM public.catalog_user_work_rating WHERE actor_uid = $1 AND work_id = $2 RETURNING id, work_id)
 			INSERT INTO public.catalog_user_work_rating_tombstone (id, work_id, deleted_at) SELECT id, work_id, now() FROM gone`, uid, work); err != nil {
 			return nil, err
 		}
-		if err := tx.LibraryTombstone.Create().SetActorUID(uid).SetKind("rating").SetSubjectID(work).Exec(ctx); err != nil {
+		if err := store.New(tx).InsertTombstone(ctx, store.InsertTombstoneParams{ActorUID: uid, Kind: "rating", SubjectID: work, DeletedAt: time.Now()}); err != nil {
 			return nil, err
 		}
-		return nil, tx.Commit()
+		return nil, tx.Commit(ctx)
 	}
 	dims, _ := json.Marshal(b.Dimensions)
 	if b.Dimensions == nil {
 		dims = []byte(`{}`)
 	}
 	cooked := markdown.CookShort(b.ShortSummary)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO public.catalog_user_work_rating AS t (actor_uid, work_id, overall, dimensions, recommend, spoiler_level,
+	if _, err := tx.Exec(ctx, `INSERT INTO public.catalog_user_work_rating AS t (actor_uid, work_id, overall, dimensions, recommend, spoiler_level,
 			short_summary, short_summary_html, short_summary_text, short_summary_has_spoiler, short_summary_cooker, client_id, site, created_at, updated_at, changed_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, '', now(), now(), now())
 		ON CONFLICT (actor_uid, work_id) DO UPDATE SET overall = EXCLUDED.overall, dimensions = EXCLUDED.dimensions,
@@ -271,11 +257,11 @@ func (a *API) writeRating(ctx context.Context, uid int64, clientID string, work 
 		b.ShortSummary, cooked.HTML, cooked.Text, cooked.HasSpoiler, cooked.Version, clientID); err != nil {
 		return nil, err
 	}
-	r, err := a.readRating(ctx, tx.QueryContext, uid, work)
+	r, err := readRating(ctx, tx, uid, work, "")
 	if err != nil {
 		return nil, err
 	}
-	return r, tx.Commit()
+	return r, tx.Commit(ctx)
 }
 
 func (a *API) ratings(h huma.API) {
@@ -292,7 +278,7 @@ func (a *API) ratings(h huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			r, err := a.readRating(ctx, a.client.QueryContext, uid, in.ID)
+			r, err := readRating(ctx, a.db, uid, in.ID, "")
 			if err != nil {
 				return nil, err
 			}
@@ -363,7 +349,7 @@ func (a *API) ratingSummary(ctx context.Context, work int64, medium string) (*Ra
 	for _, w := range recommendWords {
 		s.Recommend[w] = 0
 	}
-	rows, err := a.client.QueryContext(ctx, `SELECT overall, recommend, count(*) FROM public.catalog_user_work_rating WHERE work_id = $1 GROUP BY 1, 2`, work)
+	rows, err := a.db.Query(ctx, `SELECT overall, recommend, count(*) FROM public.catalog_user_work_rating WHERE work_id = $1 GROUP BY 1, 2`, work)
 	if err != nil {
 		return nil, err
 	}
@@ -390,7 +376,7 @@ func (a *API) ratingSummary(ctx context.Context, work int64, medium string) (*Ra
 	if s.Count > 0 {
 		s.Mean = float64(sum) / float64(s.Count)
 	}
-	rows, err = a.client.QueryContext(ctx, `SELECT d.key, count(*), avg(d.value::int) FROM public.catalog_user_work_rating r, jsonb_each_text(r.dimensions) d
+	rows, err = a.db.Query(ctx, `SELECT d.key, count(*), avg(d.value::int) FROM public.catalog_user_work_rating r, jsonb_each_text(r.dimensions) d
 		WHERE r.work_id = $1 GROUP BY d.key`, work)
 	if err != nil {
 		return nil, err

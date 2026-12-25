@@ -6,10 +6,9 @@ import (
 
 	"api/internal/canon/canontest"
 	"api/internal/canon/contract"
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/credit"
-	"api/internal/canon/ent/workpart"
 	"api/internal/canon/registry"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type volume struct {
@@ -52,16 +51,11 @@ func offer(pool *canontest.Pool, labelName string, v volume) {
 	pool.Changeset(v.lead, es...)
 }
 
-func labelOrg(t *testing.T, client *ent.Client, name string) int64 {
+func labelOrg(t *testing.T, client *pgxpool.Pool, name string) int64 {
 	t.Helper()
-	o, err := client.Org.Create().SetKind("label").Save(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := client.OrgName.Create().SetOrgID(o.ID).SetText(name).SetLang("ja").Exec(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	return o.ID
+	id := canontest.Insert(t, client, "org", map[string]any{"kind": "label"})
+	canontest.Insert(t, client, "org_name", map[string]any{"org_id": id, "text": name, "lang": "ja"})
+	return id
 }
 
 func TestTheSameTitleAuthorAndLabelIsTheSameWork(t *testing.T) {
@@ -91,8 +85,8 @@ func TestTheSameTitleAuthorAndLabelIsTheSameWork(t *testing.T) {
 	if second.Result != "written" || second.IDs["work"] != first.IDs["work"] || second.IDs["alias.a"] != first.IDs["alias.a"] {
 		t.Fatalf("second %+v", second)
 	}
-	parts, _ := client.WorkPart.Query().Where(workpart.WorkID(first.IDs["work"])).Count(ctx)
-	credits, _ := client.Credit.Query().Where(credit.WorkID(first.IDs["work"])).Count(ctx)
+	parts := canontest.Count(t, client, `work_part WHERE work_id = $1`, first.IDs["work"])
+	credits := canontest.Count(t, client, `credit WHERE work_id = $1`, first.IDs["work"])
 	if parts != 2 || credits != 2 {
 		t.Errorf("parts %d, credits %d: the author once and the illustrator the record adds", parts, credits)
 	}

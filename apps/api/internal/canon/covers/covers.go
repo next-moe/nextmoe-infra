@@ -12,9 +12,10 @@ import (
 	"io"
 	"log/slog"
 	"mime"
+	"time"
 
 	"api/internal/canon/contract"
-	"api/internal/canon/ent"
+	"api/internal/canon/store"
 	"api/pkg/imageclient"
 )
 
@@ -39,18 +40,13 @@ type Result struct {
 	Pinged int
 }
 
-const notTakenDown = `NOT EXISTS (SELECT 1 FROM canon.takedown t
-	WHERE t.scope = 'asset' AND t.asset_hash = %s AND t.restored_at IS NULL)`
-
 // Run hosts every cited cover that has no hosted copy and is not taken down,
 // then pings every hosted copy a release still cites, so the image service
 // keeps it; a copy nothing cites any more is left to the service's expiry.
-func Run(ctx context.Context, client *ent.Client, pool Pool, images Images) (Result, error) {
+func Run(ctx context.Context, db store.DBTX, pool Pool, images Images) (Result, error) {
 	var res Result
-	pending, err := column(ctx, client, `SELECT DISTINCT r.cover_image FROM canon.release r
-		WHERE r.cover_image IS NOT NULL AND r.cover_image <> ''
-		AND NOT EXISTS (SELECT 1 FROM canon.hosted_image h WHERE h.source_hash = r.cover_image)
-		AND `+fmt.Sprintf(notTakenDown, "r.cover_image")+` ORDER BY 1`)
+	st := store.New(db)
+	pending, err := st.CoversToHost(ctx)
 	if err != nil {
 		return res, err
 	}
@@ -64,15 +60,13 @@ func Run(ctx context.Context, client *ent.Client, pool Pool, images Images) (Res
 			slog.Warn("covers: not hosted", "hash", h, "error", err)
 			continue
 		}
-		if err := client.HostedImage.Create().SetSourceHash(h).SetImageHash(up.Hash).
-			SetWidth(up.Width).SetHeight(up.Height).Exec(ctx); err != nil {
+		if err := st.InsertHostedImage(ctx, store.InsertHostedImageParams{SourceHash: h, ImageHash: up.Hash,
+			Width: up.Width, Height: up.Height, CreatedAt: time.Now()}); err != nil {
 			return res, err
 		}
 		res.Hosted++
 	}
-	served, err := column(ctx, client, `SELECT DISTINCT h.image_hash FROM canon.hosted_image h
-		WHERE EXISTS (SELECT 1 FROM canon.release r WHERE r.cover_image = h.source_hash)
-		AND `+fmt.Sprintf(notTakenDown, "h.source_hash")+` ORDER BY 1`)
+	served, err := st.ServedCovers(ctx)
 	if err != nil {
 		return res, err
 	}
@@ -103,21 +97,4 @@ func host(ctx context.Context, pool Pool, images Images, h string) (*imageclient
 		return nil, fmt.Errorf("not a cover image type: %q", a.ContentType)
 	}
 	return images.UploadWithSub(ctx, bytes.NewReader(a.Data), h+ext, preset, uploaderSub)
-}
-
-func column(ctx context.Context, client *ent.Client, q string) ([]string, error) {
-	rows, err := client.QueryContext(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
-			return nil, err
-		}
-		out = append(out, s)
-	}
-	return out, rows.Err()
 }

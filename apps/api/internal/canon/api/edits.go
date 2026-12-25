@@ -4,18 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 
 	"api/internal/canon/commit"
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/predicate"
-	"api/internal/canon/ent/revision"
 	"api/internal/canon/identity"
 	"api/internal/canon/perm"
 	"api/internal/canon/review"
+	"api/internal/canon/store"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -100,7 +99,7 @@ func (a *API) edits(h huma.API) {
 				if ch.Entity != "person_alias" || ch.AdoptID == 0 || json.Unmarshal(ch.Values["person_id"].Raw, &person) != nil {
 					continue
 				}
-				if cs, err = review.AdoptPerson(ctx, a.client, cs, strings.TrimPrefix(person, "ref:"), ch.AdoptID); err != nil {
+				if cs, err = review.AdoptPerson(ctx, a.db, cs, strings.TrimPrefix(person, "ref:"), ch.AdoptID); err != nil {
 					return nil, err
 				}
 			}
@@ -205,25 +204,27 @@ func candidateRefs(cs []identity.Candidate) []CandidateRef {
 }
 
 func (a *API) listRevisions(ctx context.Context, in *RevisionsInput) (*RevisionsOutput, error) {
-	var where []predicate.Revision
-	switch {
-	case in.Batch != "":
-		where = append(where, revision.Batch(in.Batch))
-	case in.Entity != "" && in.ID > 0 && in.Root:
-		where = append(where, revision.RootEntity(in.Entity), revision.RootID(in.ID))
-	case in.Entity != "" && in.ID > 0:
-		where = append(where, revision.Entity(in.Entity), revision.EntityID(in.ID))
-	default:
+	if in.Batch == "" && (in.Entity == "" || in.ID <= 0) {
 		return nil, huma.Error400BadRequest("give batch=, or entity= and id=")
 	}
+	before := int64(math.MaxInt64)
 	if in.Cursor != "" {
-		before, err := decodeCursor(in.Cursor)
-		if err != nil {
+		var err error
+		if before, err = decodeCursor(in.Cursor); err != nil {
 			return nil, err
 		}
-		where = append(where, revision.IDLT(before))
 	}
-	rows, err := a.client.Revision.Query().Where(where...).Order(ent.Desc(revision.FieldID)).Limit(in.Limit + 1).All(ctx)
+	limit := int64(in.Limit) + 1
+	var rows []store.Revision
+	var err error
+	switch {
+	case in.Batch != "":
+		rows, err = a.st.RevisionsOfBatch(ctx, in.Batch, before, limit)
+	case in.Root:
+		rows, err = a.st.RevisionsOfRoot(ctx, store.RevisionsOfRootParams{Entity: in.Entity, EntityID: in.ID, Before: before, MaxRows: limit})
+	default:
+		rows, err = a.st.RevisionsOfEntity(ctx, store.RevisionsOfEntityParams{Entity: in.Entity, EntityID: in.ID, Before: before, MaxRows: limit})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -238,12 +239,16 @@ func (a *API) listRevisions(ctx context.Context, in *RevisionsInput) (*Revisions
 		return nil, err
 	}
 	for _, r := range rows {
-		out.Body.Items = append(out.Body.Items, shapeRevision(r, undone[r.ID]))
+		item, err := shapeRevision(r, undone[r.ID])
+		if err != nil {
+			return nil, err
+		}
+		out.Body.Items = append(out.Body.Items, item)
 	}
 	return out, nil
 }
 
-func (a *API) undoneSet(ctx context.Context, rows []*ent.Revision) (map[int64]bool, error) {
+func (a *API) undoneSet(ctx context.Context, rows []store.Revision) (map[int64]bool, error) {
 	ids := make([]int64, len(rows))
 	for i, r := range rows {
 		ids[i] = r.ID
@@ -252,12 +257,12 @@ func (a *API) undoneSet(ctx context.Context, rows []*ent.Revision) (map[int64]bo
 	if len(ids) == 0 {
 		return out, nil
 	}
-	us, err := a.client.Revision.Query().Where(revision.UndoesIn(ids...)).All(ctx)
+	undone, err := a.st.UndoneAmong(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	for _, u := range us {
-		out[u.Undoes] = true
+	for _, n := range undone {
+		out[n] = true
 	}
 	return out, nil
 }

@@ -12,6 +12,7 @@ import (
 	"api/internal/canon/commit"
 	"api/internal/canon/identity"
 	"api/internal/canon/registry"
+	"api/internal/canon/store"
 )
 
 func TestEditingThroughTheFace(t *testing.T) {
@@ -109,7 +110,7 @@ func TestPatrolAndProgramModes(t *testing.T) {
 	client, _ := canontest.Client(t)
 	ctx := context.Background()
 	h, _ := New(client, Options{Verifier: fakeVerifier{"mod": {"moderator"}, "adm": {"admin"}}})
-	t.Cleanup(func() { _ = client.ProgramState.DeleteOneID("ln-pilot").Exec(ctx) })
+	t.Cleanup(func() { _, _ = client.Exec(ctx, `DELETE FROM canon.program_state WHERE id = 'ln-pilot'`) })
 	res, err := commit.New(client).Apply(ctx, commit.Changeset{Actor: commit.Actor{Kind: commit.ActorAgent, Key: "program:ln-pilot", Reviewer: "review:grok"}, Changes: []commit.Change{
 		{Ref: "w", Entity: "work", Values: map[string]commit.Value{"medium": v("novel")}},
 		{Entity: "work_title", Values: map[string]commit.Value{"work_id": v("ref:w"), "text": v(canontest.Title("の庭")), "lang": v("ja"), "kind": v("official")}},
@@ -191,8 +192,7 @@ func TestAPersonTakesOverALegacyNameWithItsPerson(t *testing.T) {
 		body := fmt.Sprintf(`{"note":"n","changes":[{"ref":"p","entity":"person","values":{}},{"ref":"a","entity":"person_alias","values":{"person_id":"ref:p","name":%q}%s}]}`, name, extra)
 		c := call(t, h, http.MethodPost, "/v3/catalog/commits", "mod", body, &p)
 		if c == http.StatusCreated {
-			a, _ := client.PersonAlias.Get(context.Background(), base+1)
-			if a != nil {
+			if a, err := store.New(client).PersonAliasByID(context.Background(), base+1); err == nil {
 				out.IDs = map[string]string{"a": id(a.ID), "p": id(a.PersonID)}
 			}
 		}

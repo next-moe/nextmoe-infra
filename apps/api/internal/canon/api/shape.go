@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"time"
 
-	"api/internal/canon/ent"
+	"api/internal/canon/store"
 )
 
 type Title struct {
@@ -132,16 +132,29 @@ func idp(n *int64) *string {
 	return &s
 }
 
-func shapeCredit(c *ent.Credit) Credit {
+func shapeCredit(c store.CreditsOfWorksRow) Credit {
 	out := Credit{ID: id(c.ID), Role: c.Role, WorkID: idp(c.WorkID), PartID: idp(c.PartID), ReleaseID: idp(c.ReleaseID), OrgID: idp(c.OrgID)}
-	if a := c.Edges.Alias; a != nil {
-		out.Alias = &AliasRef{ID: id(a.ID), Name: a.Name, Latin: a.Latin, PersonID: id(a.PersonID)}
+	if c.AliasID != nil {
+		out.Alias = &AliasRef{ID: id(*c.AliasID), Name: store.Text(c.AliasName), Latin: store.Text(c.AliasLatin), PersonID: store.Text(idp(c.AliasPersonID))}
 	}
-	if o := c.Edges.Org; o != nil {
-		out.Org = &OrgRef{ID: id(o.ID)}
-		if len(o.Edges.Names) > 0 {
-			out.Org.Name = o.Edges.Names[0].Text
-		}
+	if c.OrgID != nil {
+		out.Org = &OrgRef{ID: id(*c.OrgID), Name: c.OrgName}
+	}
+	return out
+}
+
+func groupBy[T any](rows []T, key func(T) int64) map[int64][]T {
+	out := map[int64][]T{}
+	for _, r := range rows {
+		out[key(r)] = append(out[key(r)], r)
+	}
+	return out
+}
+
+func idsOf[T any](rows []T, idOf func(T) int64) []int64 {
+	out := make([]int64, len(rows))
+	for i, r := range rows {
+		out[i] = idOf(r)
 	}
 	return out
 }

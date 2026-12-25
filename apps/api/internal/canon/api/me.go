@@ -2,17 +2,19 @@ package api
 
 import (
 	"context"
-	"database/sql"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"api/internal/canon/store"
 	"api/pkg/utils"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
 )
 
 // The library's work states live in catalog_user_work_state, which v2 also
@@ -109,16 +111,9 @@ func (a *API) viewer(ctx context.Context, header string) (*utils.TokenClaims, er
 // workExists is the WorkDirectory check (10 §3): a work is served by canon or
 // still by the legacy catalog.
 func (a *API) workExists(ctx context.Context, n int64) (bool, error) {
-	rows, err := a.client.QueryContext(ctx, `SELECT EXISTS (SELECT 1 FROM canon.work WHERE id = $1)
-		OR (to_regclass('public.catalog_work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.catalog_work WHERE id = $1 AND deleted_at IS NULL))`, n)
-	if err != nil {
-		return false, err
-	}
-	defer rows.Close()
 	var ok bool
-	if rows.Next() {
-		err = rows.Scan(&ok)
-	}
+	err := a.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM canon.work WHERE id = $1)
+		OR (to_regclass('public.catalog_work') IS NOT NULL AND EXISTS (SELECT 1 FROM public.catalog_work WHERE id = $1 AND deleted_at IS NULL))`, n).Scan(&ok)
 	return ok, err
 }
 
@@ -131,7 +126,7 @@ func (a *API) me(h huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			st, err := a.readState(ctx, a.client.QueryContext, uid, in.ID)
+			st, err := readState(ctx, a.db, uid, in.ID, "")
 			if err != nil {
 				return nil, err
 			}
@@ -182,20 +177,16 @@ func (a *API) me(h huma.API) {
 	a.progress(h)
 }
 
-type queryFn func(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+const forUpdate = " FOR UPDATE"
 
-func (a *API) readState(ctx context.Context, q queryFn, uid, work int64) (*WorkState, error) {
-	rows, err := q(ctx, `SELECT state, updated_at FROM public.catalog_user_work_state WHERE actor_uid = $1 AND work_id = $2`, uid, work)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	if !rows.Next() {
-		return nil, rows.Err()
-	}
+func readState(ctx context.Context, q store.DBTX, uid, work int64, lock string) (*WorkState, error) {
 	var code int16
 	st := WorkState{WorkID: id(work)}
-	if err := rows.Scan(&code, &st.UpdatedAt); err != nil {
+	err := q.QueryRow(ctx, `SELECT state, updated_at FROM public.catalog_user_work_state WHERE actor_uid = $1 AND work_id = $2`+lock, uid, work).Scan(&code, &st.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
 		return nil, err
 	}
 	st.State = stateName(code)
@@ -205,14 +196,12 @@ func (a *API) readState(ctx context.Context, q queryFn, uid, work int64) (*WorkS
 // writeState sets or (state "") removes one state. A write the client made
 // before seeing a newer server value loses, and gets that value back (F16).
 func (a *API) writeState(ctx context.Context, uid, work int64, state string, observed *time.Time) (*WorkState, error) {
-	tx, err := a.client.Tx(ctx)
+	tx, err := a.db.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
-	cur, err := a.readState(ctx, func(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
-		return tx.QueryContext(ctx, q+" FOR UPDATE", args...)
-	}, uid, work)
+	defer tx.Rollback(ctx)
+	cur, err := readState(ctx, tx, uid, work, forUpdate)
 	if err != nil {
 		return nil, err
 	}
@@ -223,26 +212,26 @@ func (a *API) writeState(ctx context.Context, uid, work int64, state string, obs
 	}
 	if state == "" {
 		if cur == nil {
-			return nil, tx.Commit()
+			return nil, tx.Commit(ctx)
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM public.catalog_user_work_state WHERE actor_uid = $1 AND work_id = $2`, uid, work); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM public.catalog_user_work_state WHERE actor_uid = $1 AND work_id = $2`, uid, work); err != nil {
 			return nil, err
 		}
-		if err := tx.LibraryTombstone.Create().SetActorUID(uid).SetKind("work_state").SetSubjectID(work).Exec(ctx); err != nil {
+		if err := store.New(tx).InsertTombstone(ctx, store.InsertTombstoneParams{ActorUID: uid, Kind: "work_state", SubjectID: work, DeletedAt: time.Now()}); err != nil {
 			return nil, err
 		}
-		return nil, tx.Commit()
+		return nil, tx.Commit(ctx)
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO public.catalog_user_work_state (actor_uid, work_id, state, created_at, updated_at)
+	if _, err := tx.Exec(ctx, `INSERT INTO public.catalog_user_work_state (actor_uid, work_id, state, created_at, updated_at)
 		VALUES ($1, $2, $3, now(), now())
 		ON CONFLICT (actor_uid, work_id) DO UPDATE SET state = EXCLUDED.state, updated_at = now()`, uid, work, stateCodes[state]); err != nil {
 		return nil, err
 	}
-	st, err := a.readState(ctx, tx.QueryContext, uid, work)
+	st, err := readState(ctx, tx, uid, work, "")
 	if err != nil {
 		return nil, err
 	}
-	return st, tx.Commit()
+	return st, tx.Commit(ctx)
 }
 
 func encodeMeCursor(at time.Time, kind string, n int64) string {

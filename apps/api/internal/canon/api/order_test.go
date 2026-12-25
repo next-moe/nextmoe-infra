@@ -3,13 +3,13 @@ package api
 import (
 	"testing"
 
-	"api/internal/canon/ent"
+	"api/internal/canon/store"
 )
 
 func TestOrderPartsPlacesUnnumberedByRelease(t *testing.T) {
 	f := func(v float64) *float64 { return &v }
 	s := func(v string) *string { return &v }
-	parts := []*ent.WorkPart{
+	parts := []store.WorkPart{
 		{ID: 1, Ordinal: f(3), Released: s("2025-09-10")},
 		{ID: 2, Ordinal: f(2), Released: s("2025-05-10")},
 		{ID: 3, Released: s("2025-01-10")},

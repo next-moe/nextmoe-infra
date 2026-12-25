@@ -6,8 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	libraryprogress "api/internal/canon/ent/librarypartprogress"
-	"api/internal/canon/ent/workpart"
+	"api/internal/canon/store"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -29,7 +28,7 @@ func (a *API) progress(h huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if ok, err := a.client.WorkPart.Query().Where(workpart.ID(in.ID)).Exist(ctx); err != nil || !ok {
+			if ok, err := a.st.PartExists(ctx, in.ID); err != nil || !ok {
 				if err != nil {
 					return nil, err
 				}
@@ -37,24 +36,24 @@ func (a *API) progress(h huma.API) {
 			}
 			out := &PartProgressOutput{Body: PartProgress{PartID: id(in.ID), State: in.Body.State, UpdatedAt: time.Now().UTC()}}
 			if in.Body.State == "none" {
-				tx, err := a.client.Tx(ctx)
+				tx, err := a.db.Begin(ctx)
 				if err != nil {
 					return nil, err
 				}
-				defer tx.Rollback()
-				n, err := tx.LibraryPartProgress.Delete().Where(libraryprogress.ActorUID(uid), libraryprogress.PartID(in.ID)).Exec(ctx)
+				defer tx.Rollback(ctx)
+				st := store.New(tx)
+				n, err := st.DeletePartProgress(ctx, uid, in.ID)
 				if err != nil {
 					return nil, err
 				}
 				if n > 0 {
-					if err := tx.LibraryTombstone.Create().SetActorUID(uid).SetKind("part_progress").SetSubjectID(in.ID).Exec(ctx); err != nil {
+					if err := st.InsertTombstone(ctx, store.InsertTombstoneParams{ActorUID: uid, Kind: "part_progress", SubjectID: in.ID, DeletedAt: time.Now()}); err != nil {
 						return nil, err
 					}
 				}
-				return out, tx.Commit()
+				return out, tx.Commit(ctx)
 			}
-			err = a.client.LibraryPartProgress.Create().SetActorUID(uid).SetPartID(in.ID).SetState(in.Body.State).
-				OnConflictColumns(libraryprogress.FieldActorUID, libraryprogress.FieldPartID).UpdateNewValues().Exec(ctx)
+			err = a.st.SetPartProgress(ctx, store.SetPartProgressParams{ActorUID: uid, PartID: in.ID, State: in.Body.State, UpdatedAt: time.Now()})
 			return out, err
 		})
 	huma.Register(h, huma.Operation{OperationID: "listMyChanges", Method: http.MethodGet, Path: "/v3/me/changes",
@@ -69,7 +68,7 @@ func (a *API) progress(h huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			rows, err := a.client.QueryContext(ctx, `SELECT kind, subject, state, at, id FROM (
+			rows, err := a.db.Query(ctx, `SELECT kind, subject, state, at, id FROM (
 				SELECT 'work_state' AS kind, work_id AS subject, state::text AS state, updated_at AS at, id FROM public.catalog_user_work_state WHERE actor_uid = $1
 				UNION ALL SELECT 'part_progress', part_id, state, updated_at, id FROM canon.library_part_progress WHERE actor_uid = $1
 				UNION ALL SELECT 'rating', work_id, NULL, changed_at, id FROM public.catalog_user_work_rating WHERE actor_uid = $1

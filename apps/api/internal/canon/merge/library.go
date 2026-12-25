@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"api/internal/canon/ent"
+	"github.com/jackc/pgx/v5"
 )
 
 // libraryTables are the user-state tables keyed by work_id that live with the
@@ -53,7 +53,7 @@ func libraryStatements(src, dst int64) []struct {
 
 // rehangLibrary snapshots the loser's user rows, applies the rules, then
 // records each row as moved (it now points at the survivor) or dropped.
-func rehangLibrary(ctx context.Context, tx *ent.Tx, src, dst int64) ([]Movement, error) {
+func rehangLibrary(ctx context.Context, tx pgx.Tx, src, dst int64) ([]Movement, error) {
 	var present bool
 	if err := one(ctx, tx, `SELECT to_regclass('public.catalog_user_work_state') IS NOT NULL`, nil, &present); err != nil {
 		return nil, err
@@ -63,22 +63,13 @@ func rehangLibrary(ctx context.Context, tx *ent.Tx, src, dst int64) ([]Movement,
 	}
 	before := map[string][]json.RawMessage{}
 	for _, t := range libraryTables {
-		rows, err := tx.QueryContext(ctx, `SELECT to_jsonb(t) FROM `+t+` t WHERE work_id = $1`, src)
-		if err != nil {
+		var err error
+		if before[t], err = all[json.RawMessage](ctx, tx, `SELECT to_jsonb(t) FROM `+t+` t WHERE work_id = $1`, src); err != nil {
 			return nil, fmt.Errorf("%s: %w", t, err)
 		}
-		for rows.Next() {
-			var b json.RawMessage
-			if err := rows.Scan(&b); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			before[t] = append(before[t], b)
-		}
-		rows.Close()
 	}
 	for _, s := range libraryStatements(src, dst) {
-		if _, err := tx.ExecContext(ctx, s.q, s.args...); err != nil {
+		if _, err := tx.Exec(ctx, s.q, s.args...); err != nil {
 			return nil, fmt.Errorf("library rehang: %w", err)
 		}
 	}

@@ -14,8 +14,8 @@ import (
 	"api/internal/canon/commit"
 	"api/internal/canon/contract"
 	"api/internal/canon/covers"
-	"api/internal/canon/ent/hostedimage"
 	"api/internal/canon/registry"
+	"api/internal/canon/store"
 	"api/internal/canon/takedown"
 	"api/pkg/imageclient"
 )
@@ -93,9 +93,9 @@ func TestCoversAreHostedOnceAndKeptReferenced(t *testing.T) {
 			t.Errorf("uploaded %s", f)
 		}
 	}
-	h, err := client.HostedImage.Query().Where(hostedimage.SourceHash(goodHash)).Only(ctx)
-	if err != nil || h.ImageHash != "hosted-"+goodHash[:16] || h.Width != 600 || h.Height != 850 {
-		t.Fatalf("hosted row %+v %v", h, err)
+	h := canontest.Only[store.HostedImage](t, client, `SELECT * FROM canon.hosted_image WHERE source_hash = $1`, goodHash)
+	if h.ImageHash != "hosted-"+goodHash[:16] || h.Width != 600 || h.Height != 850 {
+		t.Fatalf("hosted row %+v", h)
 	}
 	if !slices.Contains(im.pinged, h.ImageHash) {
 		t.Errorf("hosted cover not pinged: %v", im.pinged)

@@ -9,13 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/migrate"
-	"api/internal/canon/ent/redirect"
 	"api/internal/canon/identity"
+	"api/internal/canon/store"
 
-	entschema "entgo.io/ent/dialect/sql/schema"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Mergeable is every entity a merge may fold.
@@ -33,59 +33,6 @@ var (
 	ErrHeld = errors.New("the loser is held or taken down; resolve that first")
 )
 
-type ref struct {
-	table, column string
-	unique        bool
-	// peers are the other columns of a composite unique index holding the
-	// column: a loser row whose peers match a survivor row cannot move.
-	peers [][]string
-}
-
-func referencing(entity string) []ref {
-	var out []ref
-	for _, t := range migrate.Tables {
-		for _, fk := range t.ForeignKeys {
-			if fk.RefTable.Name != entity || len(fk.Columns) != 1 {
-				continue
-			}
-			c := fk.Columns[0]
-			out = append(out, ref{table: t.Name, column: c.Name, unique: c.Unique || uniqueIndex(t, c), peers: compositePeers(t, c)})
-		}
-	}
-	return out
-}
-
-func compositePeers(t *entschema.Table, c *entschema.Column) [][]string {
-	var out [][]string
-	for _, ix := range t.Indexes {
-		if !ix.Unique || len(ix.Columns) < 2 {
-			continue
-		}
-		var peers []string
-		has := false
-		for _, col := range ix.Columns {
-			if col.Name == c.Name {
-				has = true
-			} else {
-				peers = append(peers, col.Name)
-			}
-		}
-		if has {
-			out = append(out, peers)
-		}
-	}
-	return out
-}
-
-func uniqueIndex(t *entschema.Table, c *entschema.Column) bool {
-	for _, ix := range t.Indexes {
-		if ix.Unique && len(ix.Columns) == 1 && ix.Columns[0].Name == c.Name {
-			return true
-		}
-	}
-	return false
-}
-
 type Movement struct {
 	Table  string          `json:"table"`
 	Column string          `json:"column"`
@@ -93,18 +40,19 @@ type Movement struct {
 	Row    json.RawMessage `json:"row"`
 }
 
-func Merge(ctx context.Context, client *ent.Client, entity string, loser, survivor int64, by, reason string) (int, error) {
+func Merge(ctx context.Context, pool *pgxpool.Pool, entity string, loser, survivor int64, by, reason string) (int, error) {
 	if !Mergeable[entity] {
 		return 0, fmt.Errorf("%s is not mergeable", entity)
 	}
 	if loser == survivor {
 		return 0, ErrSame
 	}
-	tx, err := client.Tx(ctx)
+	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback()
+	defer tx.Rollback(ctx)
+	st := store.New(tx)
 	var loserRow json.RawMessage
 	if err := one(ctx, tx, `SELECT to_jsonb(t) FROM canon.`+entity+` t WHERE id = $1 FOR UPDATE`, []any{loser}, &loserRow); err != nil {
 		return 0, fmt.Errorf("loser %s %d: %w", entity, loser, err)
@@ -113,30 +61,22 @@ func Merge(ctx context.Context, client *ent.Client, entity string, loser, surviv
 	if err := one(ctx, tx, `SELECT 1 FROM canon.`+entity+` WHERE id = $1 FOR UPDATE`, []any{survivor}, &survivorOK); err != nil {
 		return 0, fmt.Errorf("survivor %s %d: %w", entity, survivor, err)
 	}
-	var held int
-	if err := one(ctx, tx, `SELECT count(*) FROM canon.hold WHERE entity = $1 AND entity_id = $2 AND released_at IS NULL`, []any{entity, loser}, &held); err != nil {
+	if held, err := st.IsHeld(ctx, entity, loser); err != nil {
 		return 0, err
-	}
-	if held > 0 {
+	} else if held {
 		return 0, ErrHeld
 	}
 
+	refs, err := referencing(ctx, tx, entity)
+	if err != nil {
+		return 0, err
+	}
 	var moves []Movement
-	for _, r := range referencing(entity) {
-		rows, err := tx.QueryContext(ctx, `SELECT to_jsonb(t) FROM canon.`+r.table+` t WHERE `+r.column+` = $1`, loser)
+	for _, r := range refs {
+		snaps, err := all[json.RawMessage](ctx, tx, `SELECT to_jsonb(t) FROM canon.`+r.table+` t WHERE `+r.column+` = $1`, loser)
 		if err != nil {
 			return 0, err
 		}
-		var snaps []json.RawMessage
-		for rows.Next() {
-			var b json.RawMessage
-			if err := rows.Scan(&b); err != nil {
-				rows.Close()
-				return 0, err
-			}
-			snaps = append(snaps, b)
-		}
-		rows.Close()
 		if len(snaps) == 0 {
 			continue
 		}
@@ -155,16 +95,16 @@ func Merge(ctx context.Context, client *ent.Client, entity string, loser, surviv
 			for _, p := range peers {
 				cond += " AND s." + p + " = l." + p
 			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM canon.`+r.table+` l WHERE l.`+r.column+` = $1
+			if _, err := tx.Exec(ctx, `DELETE FROM canon.`+r.table+` l WHERE l.`+r.column+` = $1
 				AND EXISTS (SELECT 1 FROM canon.`+r.table+` s WHERE s.`+r.column+` = $2`+cond+`)`, loser, survivor); err != nil {
 				return 0, fmt.Errorf("%s.%s peers: %w", r.table, r.column, err)
 			}
 		}
 		var err2 error
 		if action == "dropped" {
-			_, err2 = tx.ExecContext(ctx, `DELETE FROM canon.`+r.table+` WHERE `+r.column+` = $1`, loser)
+			_, err2 = tx.Exec(ctx, `DELETE FROM canon.`+r.table+` WHERE `+r.column+` = $1`, loser)
 		} else {
-			_, err2 = tx.ExecContext(ctx, `UPDATE canon.`+r.table+` SET `+r.column+` = $2 WHERE `+r.column+` = $1`, loser, survivor)
+			_, err2 = tx.Exec(ctx, `UPDATE canon.`+r.table+` SET `+r.column+` = $2 WHERE `+r.column+` = $1`, loser, survivor)
 		}
 		if err2 != nil {
 			return 0, fmt.Errorf("%s.%s: %w", r.table, r.column, err2)
@@ -188,7 +128,7 @@ func Merge(ctx context.Context, client *ent.Client, entity string, loser, surviv
 		}
 	}
 	for _, t := range polymorphic {
-		ids, err := ids(ctx, tx, `UPDATE canon.`+t+` SET entity_id = $3 WHERE entity = $1 AND entity_id = $2 RETURNING id`, entity, loser, survivor)
+		ids, err := all[int64](ctx, tx, `UPDATE canon.`+t+` SET entity_id = $3 WHERE entity = $1 AND entity_id = $2 RETURNING id`, entity, loser, survivor)
 		if err != nil {
 			return 0, err
 		}
@@ -196,7 +136,7 @@ func Merge(ctx context.Context, client *ent.Client, entity string, loser, surviv
 			moves = append(moves, Movement{Table: "canon." + t, Column: "entity_id", Action: "moved", Row: json.RawMessage(fmt.Sprintf(`{"id":%d}`, id))})
 		}
 	}
-	flattened, err := ids(ctx, tx, `UPDATE canon.redirect SET new_id = $3 WHERE entity = $1 AND new_id = $2 AND revoked_at IS NULL RETURNING id`, entity, loser, survivor)
+	flattened, err := st.RepointRedirects(ctx, survivor, entity, loser)
 	if err != nil {
 		return 0, err
 	}
@@ -210,7 +150,7 @@ func Merge(ctx context.Context, client *ent.Client, entity string, loser, surviv
 		}
 		moves = append(moves, lib...)
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM canon.`+entity+` WHERE id = $1`, loser); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM canon.`+entity+` WHERE id = $1`, loser); err != nil {
 		return 0, fmt.Errorf("delete loser: %w", err)
 	}
 	if err := identity.Forget(ctx, tx, entity, loser); err != nil {
@@ -220,72 +160,57 @@ func Merge(ctx context.Context, client *ent.Client, entity string, loser, surviv
 		return 0, err
 	}
 
-	var row map[string]any
-	_ = json.Unmarshal(loserRow, &row)
-	var mv []map[string]any
-	b, _ := json.Marshal(moves)
-	_ = json.Unmarshal(b, &mv)
-	rec, err := tx.MergeRecord.Create().SetEntity(entity).SetLoserID(loser).SetSurvivorID(survivor).SetBy(by).SetReason(reason).
-		SetLoserRow(row).SetMovements(mv).Save(ctx)
+	row, err := store.Loose(loserRow)
 	if err != nil {
 		return 0, err
 	}
-	if err := tx.Redirect.Create().SetEntity(entity).SetOldID(loser).SetNewID(survivor).SetMergeID(rec.ID).Exec(ctx); err != nil {
+	movements, err := store.Loose(moves)
+	if err != nil {
+		return 0, err
+	}
+	rec, err := st.InsertMergeRecord(ctx, store.InsertMergeRecordParams{Entity: entity, LoserID: loser, SurvivorID: survivor, By: by, Reason: reason,
+		LoserRow: row, Movements: movements, CreatedAt: time.Now()})
+	if err != nil {
+		return 0, err
+	}
+	if err := st.InsertRedirect(ctx, store.InsertRedirectParams{Entity: entity, OldID: loser, NewID: survivor, MergeID: rec, CreatedAt: time.Now()}); err != nil {
 		return 0, err
 	}
 	for _, x := range []struct {
 		id     int64
 		action string
 	}{{loser, "merged_into"}, {survivor, "absorbed"}} {
-		if err := tx.Revision.Create().SetEntity(entity).SetEntityID(x.id).SetRootEntity(entity).SetRootID(x.id).SetAction(x.action).SetActorKind("human").
-			SetActorKey(by).SetNote(reason).SetChanges(map[string]any{"merge_id": rec.ID, "loser": loser, "survivor": survivor}).Exec(ctx); err != nil {
+		if err := st.Record(ctx, store.InsertRevisionParams{Entity: entity, EntityID: x.id, RootEntity: entity, RootID: x.id, Action: x.action,
+			ActorKind: "human", ActorKey: by, Note: &reason}, map[string]any{"merge_id": rec, "loser": loser, "survivor": survivor}); err != nil {
 			return 0, err
 		}
 	}
-	return rec.ID, tx.Commit()
+	return rec, tx.Commit(ctx)
 }
 
 // Resolve follows a redirect; ok is false when id was never merged.
-func Resolve(ctx context.Context, client *ent.Client, entity string, id int64) (int64, bool, error) {
-	r, err := client.Redirect.Query().Where(redirect.Entity(entity), redirect.OldID(id), redirect.RevokedAtIsNil()).
-		Order(ent.Desc(redirect.FieldID)).First(ctx)
-	if ent.IsNotFound(err) {
+func Resolve(ctx context.Context, q store.DBTX, entity string, id int64) (int64, bool, error) {
+	to, err := store.New(q).RedirectedTo(ctx, entity, id)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, nil
 	}
-	if err != nil {
-		return 0, false, err
-	}
-	return r.NewID, true, nil
+	return to, err == nil, err
 }
 
-func ids(ctx context.Context, tx *ent.Tx, q string, args ...any) ([]int64, error) {
-	rows, err := tx.QueryContext(ctx, q, args...)
+func all[T any](ctx context.Context, tx pgx.Tx, q string, args ...any) ([]T, error) {
+	rows, err := tx.Query(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
+	return pgx.CollectRows(rows, pgx.RowTo[T])
 }
 
-func one(ctx context.Context, tx *ent.Tx, q string, args []any, dst any) error {
-	rows, err := tx.QueryContext(ctx, q, args...)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return err
-		}
+// one answers a missing row with database/sql's error, whose words the merge
+// endpoint gives the caller.
+func one(ctx context.Context, tx pgx.Tx, q string, args []any, dst any) error {
+	err := tx.QueryRow(ctx, q, args...).Scan(dst)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return sql.ErrNoRows
 	}
-	return rows.Scan(dst)
+	return err
 }

@@ -2,14 +2,16 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
-	"api/internal/canon/ent"
 	"api/internal/canon/perm"
 	"api/internal/canon/registry"
+	"api/internal/canon/store"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
 )
 
 type ProgramItem struct {
@@ -98,8 +100,8 @@ func (a *API) programs(h huma.API) {
 			if _, ok := registry.ProgramByKey(in.Key); !ok {
 				return nil, huma.Error404NotFound("program " + in.Key + " is not registered")
 			}
-			if err := a.client.ProgramState.Create().SetID(in.Key).SetMode(in.Body.Mode).SetSetBy(s.key).SetNote(in.Body.Note).
-				OnConflictColumns("id").UpdateNewValues().Exec(ctx); err != nil {
+			if err := a.st.SetProgramState(ctx, store.SetProgramStateParams{ID: in.Key, Mode: in.Body.Mode, SetBy: s.key, Note: in.Body.Note,
+				UpdatedAt: time.Now()}); err != nil {
 				return nil, err
 			}
 			out := &DoneOutput{}
@@ -121,16 +123,14 @@ func (a *API) programs(h huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			rows, err := a.client.QueryContext(ctx, `SELECT 1 FROM canon.revision WHERE batch = $1 AND actor_kind = 'agent' LIMIT 1`, in.Batch)
+			found, err := a.st.IsAgentCommit(ctx, in.Batch)
 			if err != nil {
 				return nil, err
 			}
-			found := rows.Next()
-			rows.Close()
 			if !found {
 				return nil, huma.Error404NotFound("no agent commit " + in.Batch)
 			}
-			if err := a.client.Patrol.Create().SetBatch(in.Batch).SetBy(s.key).OnConflictColumns("batch").Ignore().Exec(ctx); err != nil {
+			if err := a.st.MarkPatrolled(ctx, in.Batch, s.key, time.Now()); err != nil {
 				return nil, err
 			}
 			out := &DoneOutput{}
@@ -141,47 +141,30 @@ func (a *API) programs(h huma.API) {
 
 func (a *API) program(ctx context.Context, p registry.Program) (ProgramItem, error) {
 	item := ProgramItem{Key: p.Key, Medium: p.Medium, Doc: p.Doc, Mode: registry.ModeReview, Todos: map[string]int{}}
-	st, err := a.client.ProgramState.Get(ctx, p.Key)
+	st, err := a.st.ProgramStateByID(ctx, p.Key)
 	switch {
-	case ent.IsNotFound(err):
+	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
 		return item, err
 	default:
 		item.Mode, item.SetBy, item.Note, item.SetAt = st.Mode, st.SetBy, st.Note, &st.UpdatedAt
 	}
-	rows, err := a.client.QueryContext(ctx, `SELECT state, count(*) FROM canon.todo WHERE program = $1 GROUP BY state`, p.Key)
+	todos, err := a.st.TodosByState(ctx, p.Key)
 	if err != nil {
 		return item, err
 	}
-	for rows.Next() {
-		var state string
-		var n int
-		if err := rows.Scan(&state, &n); err != nil {
-			rows.Close()
-			return item, err
-		}
-		item.Todos[state] = n
+	for _, t := range todos {
+		item.Todos[t.State] = int(t.N)
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return item, err
-	}
-	rows, err = a.client.QueryContext(ctx, `WITH b AS (SELECT batch, max(created_at) AS at FROM canon.revision
-			WHERE actor_kind = 'agent' AND actor_key = $1 AND batch <> '' GROUP BY batch)
-		SELECT count(*), max(at),
-			count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM canon.patrol x WHERE x.batch = b.batch)),
-			count(*) FILTER (WHERE EXISTS (SELECT 1 FROM canon.revision r JOIN canon.revision u ON u.undoes = r.id
-				WHERE r.batch = b.batch AND u.actor_kind = 'human')) FROM b`, "program:"+p.Key)
+	c, err := a.st.CommitsOfAgent(ctx, "program:"+p.Key)
 	if err != nil {
 		return item, err
 	}
-	defer rows.Close()
-	if rows.Next() {
-		if err := rows.Scan(&item.Commits, &item.LastWrite, &item.Unpatrol, &item.Undone); err != nil {
-			return item, err
-		}
+	item.Commits, item.Unpatrol, item.Undone = int(c.Commits), int(c.Unpatrolled), int(c.Undone)
+	if at, ok := c.LastWrite.(time.Time); ok {
+		item.LastWrite = &at
 	}
-	return item, rows.Err()
+	return item, nil
 }
 
 func (a *API) unpatrolled(ctx context.Context, in *PatrolInput) (*PatrolOutput, error) {
@@ -193,41 +176,22 @@ func (a *API) unpatrolled(ctx context.Context, in *PatrolInput) (*PatrolOutput, 
 	if in.Program != "" {
 		actor = "program:" + in.Program
 	}
-	rows, err := a.client.QueryContext(ctx, `SELECT r.batch, min(r.id) FROM canon.revision r
-		WHERE r.actor_kind = 'agent' AND r.batch <> '' AND r.actor_key LIKE $1
-		AND NOT EXISTS (SELECT 1 FROM canon.patrol x WHERE x.batch = r.batch)
-		GROUP BY r.batch HAVING min(r.id) > $2 ORDER BY 2 LIMIT $3`, actor, after, in.Limit+1)
+	batches, err := a.st.UnpatrolledBatches(ctx, actor, after, int64(in.Limit)+1)
 	if err != nil {
-		return nil, err
-	}
-	var batches []string
-	last := map[string]int64{}
-	for rows.Next() {
-		var b string
-		var n int64
-		if err := rows.Scan(&b, &n); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		batches = append(batches, b)
-		last[b] = n
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	out := &PatrolOutput{}
 	out.Body.Items = []PatrolItem{}
 	if len(batches) > in.Limit {
 		batches = batches[:in.Limit]
-		out.Body.NextCursor = encodeCursor(last[batches[len(batches)-1]])
+		out.Body.NextCursor = encodeCursor(batches[len(batches)-1].FirstID)
 	}
 	for _, b := range batches {
-		revs, err := a.listRevisions(ctx, &RevisionsInput{Batch: b, Limit: 100})
+		revs, err := a.listRevisions(ctx, &RevisionsInput{Batch: b.Batch, Limit: 100})
 		if err != nil {
 			return nil, err
 		}
-		item := PatrolItem{Batch: b, Revisions: revs.Body.Items}
+		item := PatrolItem{Batch: b.Batch, Revisions: revs.Body.Items}
 		if len(item.Revisions) > 0 {
 			r := item.Revisions[0]
 			item.Program, item.ReviewedBy, item.At = r.ActorKey, r.ReviewedBy, r.At

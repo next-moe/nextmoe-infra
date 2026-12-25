@@ -13,14 +13,12 @@ import (
 	"time"
 
 	"api/internal/canon/api"
+	"api/internal/canon/canontest"
 	"api/internal/canon/commit"
-	canonent "api/internal/canon/ent"
 	"api/internal/platform/catalog/migrate"
 	"api/internal/testsupport/dbtest"
 	"api/pkg/utils"
 
-	"entgo.io/ent/dialect"
-	entsql "entgo.io/ent/dialect/sql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -57,7 +55,7 @@ func TestLibraryStateProgressAndFeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cdb.Close()
-	client := canonent.NewClient(canonent.Driver(entsql.OpenDB(dialect.Postgres, cdb)))
+	client := canontest.Open(t, dsn)
 	raw := func(v any) json.RawMessage { b, _ := json.Marshal(v); return b }
 	res, err := commit.New(client).Apply(ctx, commit.Changeset{Actor: commit.Actor{Kind: commit.ActorSystem, Key: "t"}, Changes: []commit.Change{
 		{Ref: "w", Entity: "work", Values: map[string]commit.Value{"medium": {Raw: raw("novel")}}},

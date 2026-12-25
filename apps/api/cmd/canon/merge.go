@@ -5,11 +5,12 @@ import (
 	"flag"
 	"fmt"
 
-	"api/internal/canon/ent"
 	"api/internal/canon/merge"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func runMerge(ctx context.Context, client *ent.Client, args []string) error {
+func runMerge(ctx context.Context, db *pgxpool.Pool, args []string) error {
 	fs := flag.NewFlagSet("merge", flag.ExitOnError)
 	entity := fs.String("entity", "", "work, work_part, release, person or org")
 	loser := fs.Int64("loser", 0, "id that will redirect")
@@ -22,7 +23,7 @@ func runMerge(ctx context.Context, client *ent.Client, args []string) error {
 	if *by == "" || *reason == "" {
 		return fmt.Errorf("merge needs -by and -reason")
 	}
-	id, err := merge.Merge(ctx, client, *entity, *loser, *survivor, *by, *reason)
+	id, err := merge.Merge(ctx, db, *entity, *loser, *survivor, *by, *reason)
 	if err != nil {
 		return err
 	}
@@ -30,12 +31,12 @@ func runMerge(ctx context.Context, client *ent.Client, args []string) error {
 	return nil
 }
 
-func runUnmerge(ctx context.Context, client *ent.Client, args []string) error {
+func runUnmerge(ctx context.Context, db *pgxpool.Pool, args []string) error {
 	fs := flag.NewFlagSet("unmerge", flag.ExitOnError)
 	id := fs.Int("merge", 0, "merge id")
 	by := fs.String("by", "", "who undoes it")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	return merge.Unmerge(ctx, client, *id, *by)
+	return merge.Unmerge(ctx, db, *id, *by)
 }

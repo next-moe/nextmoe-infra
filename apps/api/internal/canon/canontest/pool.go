@@ -10,9 +10,12 @@ import (
 	"math/rand/v2"
 	"strings"
 	"testing"
+	"time"
 
 	"api/internal/canon/contract"
-	"api/internal/canon/ent"
+	"api/internal/canon/store"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Pool is an ingest pool held in memory.
@@ -164,15 +167,12 @@ func ISBN() string {
 func Title(tail string) string { return "試験" + ISBN() + tail }
 
 // Mode sets a program's mode for one test.
-func Mode(t *testing.T, client *ent.Client, program, mode string) {
+func Mode(t *testing.T, pool *pgxpool.Pool, program, mode string) {
 	t.Helper()
-	ctx := context.Background()
-	set := func(m string) {
-		if err := client.ProgramState.Create().SetID(program).SetMode(m).SetSetBy("test").
-			OnConflictColumns("id").UpdateNewValues().Exec(ctx); err != nil {
-			t.Fatal(err)
-		}
+	if err := store.New(pool).SetProgramState(context.Background(), store.SetProgramStateParams{ID: program, Mode: mode, SetBy: "test", UpdatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
 	}
-	set(mode)
-	t.Cleanup(func() { _ = client.ProgramState.DeleteOneID(program).Exec(ctx) })
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM canon.program_state WHERE id = $1`, program)
+	})
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	_ "embed"
 	"strings"
+
+	"api/internal/canon/store"
 )
 
 // One group per line: the simplified, traditional and Japanese forms of a
@@ -44,15 +46,7 @@ func Search(ctx context.Context, q Querier, entity, medium, text string, limit i
 	if pattern == "" {
 		return nil, nil
 	}
-	rows, err := q.QueryContext(ctx, `SELECT entity_id FROM canon.identity_key
-		WHERE entity = $1 AND kind <> 'authority' AND key ~ $2 AND ($3 = '' OR medium = $3)
-		GROUP BY entity_id
-		ORDER BY min(CASE WHEN key ~ ('^(' || $2 || ')$') THEN 0 WHEN key ~ ('^(' || $2 || ')') THEN 1 ELSE 2 END), min(length(key)), entity_id
-		LIMIT $4`, entity, pattern, medium, limit)
-	if err != nil {
-		return nil, err
-	}
-	return scanIDs(rows)
+	return store.New(q).SearchNames(ctx, store.SearchNamesParams{Entity: entity, Pattern: pattern, Medium: medium, MaxRows: int64(limit)})
 }
 
 // searchPattern lets a name key's punctuation (「・」, "-") be left out; a title

@@ -11,11 +11,13 @@ import (
 
 	"api/internal/canon/canontest"
 	"api/internal/canon/commit"
-	"api/internal/canon/ent"
+	"api/internal/canon/store"
 	"api/pkg/llmask"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func newWork(t *testing.T, client *ent.Client, title string) int64 {
+func newWork(t *testing.T, client *pgxpool.Pool, title string) int64 {
 	t.Helper()
 	raw := func(v any) commit.Value { b, _ := json.Marshal(v); return commit.Value{Raw: b} }
 	res, err := commit.New(client).Apply(context.Background(), commit.Changeset{Actor: commit.Actor{Kind: commit.ActorSystem, Key: "t"}, Changes: []commit.Change{
@@ -79,7 +81,7 @@ func TestTitlesAreJudgedOnceAndAPersonsChoiceStands(t *testing.T) {
 	want := func(step string, m map[string]string) {
 		t.Helper()
 		for mark, class := range m {
-			if w, _ := client.Work.Get(ctx, ids[mark]); w.DisplaySafety != class {
+			if w, _ := store.New(client).WorkByID(ctx, ids[mark]); w.DisplaySafety != class {
 				t.Errorf("%s: %s is %s, want %s", step, mark, w.DisplaySafety, class)
 			}
 		}

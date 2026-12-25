@@ -4,8 +4,9 @@ package xref
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Sources maps a legacy catalog_source key to the public source name and the
@@ -30,20 +31,20 @@ func URL(source, external string) string {
 
 // ImportLegacy rebuilds the legacy-origin rows from public.catalog_external_ref:
 // exact, live work anchors of the four sources. Rows from other origins stay.
-func ImportLegacy(ctx context.Context, db *sql.DB) (int64, error) {
-	tx, err := db.BeginTx(ctx, nil)
+func ImportLegacy(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
+	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM canon.xref_link WHERE origin = 'legacy'`); err != nil {
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `DELETE FROM canon.xref_link WHERE origin = 'legacy'`); err != nil {
 		return 0, err
 	}
 	keys := make([]string, 0, len(Sources))
 	for k := range Sources {
 		keys = append(keys, k)
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO canon.xref_link (source, external_id, entity, entity_id, origin, imported_at)
+	res, err := tx.Exec(ctx, `INSERT INTO canon.xref_link (source, external_id, entity, entity_id, origin, imported_at)
 		SELECT DISTINCT ON (s.key, r.external_id) s.key, r.external_id, 'work', r.entity_id, 'legacy', now()
 		FROM public.catalog_external_ref r
 		JOIN public.catalog_source s ON s.id = r.source_id
@@ -53,6 +54,5 @@ func ImportLegacy(ctx context.Context, db *sql.DB) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	n, _ := res.RowsAffected()
-	return n, tx.Commit()
+	return res.RowsAffected(), tx.Commit(ctx)
 }

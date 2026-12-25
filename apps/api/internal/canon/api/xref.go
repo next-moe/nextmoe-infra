@@ -5,9 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/predicate"
-	"api/internal/canon/ent/xreflink"
+	"api/internal/canon/store"
 	"api/internal/canon/xref"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -39,32 +37,32 @@ func (a *API) xrefs(h huma.API) {
 		Description: "A read model outside canon (D22): VNDB, Bangumi, ErogameScape and HowLongToBeat ids mapped to catalog ids. The entity may still be served by v2.",
 		Tags:        []string{"xref"}, Errors: []int{http.StatusBadRequest}},
 		func(ctx context.Context, in *XrefInput) (*XrefOutput, error) {
-			q := a.client.XrefLink.Query()
+			var rows []store.XrefLink
+			var err error
 			switch {
 			case in.Refs != "":
 				refs := strings.Split(in.Refs, ",")
 				if len(refs) > maxBatch {
 					return nil, huma.Error400BadRequest("refs= takes at most 100")
 				}
-				var any []predicate.XrefLink
+				var sources, externals []string
 				for _, r := range refs {
 					src, ext, ok := strings.Cut(strings.TrimSpace(r), ":")
 					if !ok || ext == "" {
 						return nil, huma.Error400BadRequest("refs= wants source:external_id")
 					}
-					any = append(any, xreflink.And(xreflink.Source(src), xreflink.ExternalID(ext)))
+					sources, externals = append(sources, src), append(externals, ext)
 				}
-				q = q.Where(xreflink.Or(any...))
+				rows, err = a.st.XrefsByRefs(ctx, sources, externals, 4*maxBatch)
 			case in.Entity != "" && in.IDs != "":
-				ids, err := parseIDs(in.IDs)
-				if err != nil {
-					return nil, err
+				ids, perr := parseIDs(in.IDs)
+				if perr != nil {
+					return nil, perr
 				}
-				q = q.Where(xreflink.Entity(in.Entity), xreflink.EntityIDIn(ids...))
+				rows, err = a.st.XrefsByEntities(ctx, in.Entity, ids, 4*maxBatch)
 			default:
 				return nil, huma.Error400BadRequest("give refs= or entity= with ids=")
 			}
-			rows, err := q.Order(ent.Asc(xreflink.FieldSource), ent.Asc(xreflink.FieldExternalID)).Limit(4 * maxBatch).All(ctx)
 			if err != nil {
 				return nil, err
 			}

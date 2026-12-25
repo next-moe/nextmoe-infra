@@ -9,13 +9,13 @@ import (
 	"time"
 
 	"api/internal/canon/commit"
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/todo"
 	"api/internal/canon/perm"
 	"api/internal/canon/registry"
 	"api/internal/canon/review"
+	"api/internal/canon/store"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
 )
 
 type Todo struct {
@@ -113,8 +113,7 @@ func (a *API) todos(h huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			rows, err := a.client.Todo.Query().Where(todo.State(in.State), todo.KindIn(kinds...), todo.IDGT(int(after))).
-				Order(ent.Asc(todo.FieldID)).Limit(in.Limit + 1).All(ctx)
+			rows, err := a.st.TodosPage(ctx, store.TodosPageParams{State: in.State, Kinds: kinds, After: int(after), MaxRows: int64(in.Limit) + 1})
 			if err != nil {
 				return nil, err
 			}
@@ -124,14 +123,9 @@ func (a *API) todos(h huma.API) {
 				out.NextCursor = encodeCursor(int64(rows[len(rows)-1].ID))
 			}
 			for _, t := range rows {
-				item := Todo{ID: strconv.Itoa(t.ID), Kind: t.Kind, SubjectKey: t.SubjectKey, Program: t.Program, State: t.State,
-					Detail: t.Detail, Source: t.Source, Suggestion: t.Suggestion, Questions: t.Questions, Notes: t.Notes,
-					ResolvedBy: t.ResolvedBy, CreatedAt: t.CreatedAt}
-				if item.Questions == nil {
-					item.Questions = []map[string]any{}
-				}
-				if item.Notes == nil {
-					item.Notes = []map[string]any{}
+				item, err := shapeTodo(t)
+				if err != nil {
+					return nil, err
 				}
 				out.Items = append(out.Items, item)
 			}
@@ -144,8 +138,8 @@ func (a *API) todos(h huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			t, err := a.client.Todo.Get(ctx, in.ID)
-			if ent.IsNotFound(err) {
+			t, err := a.st.TodoByID(ctx, in.ID)
+			if errors.Is(err, pgx.ErrNoRows) {
 				return nil, huma.Error404NotFound("todo " + strconv.Itoa(in.ID) + " does not exist")
 			}
 			if err != nil {
@@ -154,7 +148,7 @@ func (a *API) todos(h huma.API) {
 			if p, ok := perm.ForTodo(t.Kind); !ok || !s.can(p) {
 				return nil, forbidden(p)
 			}
-			sheet, err := review.SheetOf(ctx, a.client, t)
+			sheet, err := review.SheetOf(ctx, a.db, t)
 			if err != nil {
 				return nil, err
 			}
@@ -180,7 +174,7 @@ func (a *API) todos(h huma.API) {
 				}
 				d.Answers[ref] = ans
 			}
-			ids, err := review.Accept(ctx, a.client, t.ID, review.Reviewer{Key: who, Human: true}, d)
+			ids, err := review.Accept(ctx, a.db, t.ID, review.Reviewer{Key: who, Human: true}, d)
 			if err := decisionError(err); err != nil {
 				return nil, err
 			}
@@ -198,7 +192,7 @@ func (a *API) todos(h huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if err := decisionError(review.Reject(ctx, a.client, t.ID, review.Reviewer{Key: who, Human: true}, in.Body.Note)); err != nil {
+			if err := decisionError(review.Reject(ctx, a.db, t.ID, review.Reviewer{Key: who, Human: true}, in.Body.Note)); err != nil {
 				return nil, err
 			}
 			out := &TodoResult{}
@@ -207,34 +201,56 @@ func (a *API) todos(h huma.API) {
 		})
 }
 
-func (a *API) decidable(ctx context.Context, header string, n int) (*ent.Todo, string, error) {
+func shapeTodo(t store.Todo) (Todo, error) {
+	out := Todo{ID: strconv.Itoa(t.ID), Kind: t.Kind, SubjectKey: t.SubjectKey, Program: t.Program, State: t.State,
+		Detail: t.Detail, Source: t.Source, ResolvedBy: store.Text(t.ResolvedBy), CreatedAt: t.CreatedAt}
+	var err error
+	if out.Suggestion, err = store.Decode[map[string]any](t.Suggestion); err != nil {
+		return out, err
+	}
+	if out.Questions, err = store.Decode[[]map[string]any](t.Questions); err != nil {
+		return out, err
+	}
+	if out.Notes, err = store.Decode[[]map[string]any](t.Notes); err != nil {
+		return out, err
+	}
+	if out.Questions == nil {
+		out.Questions = []map[string]any{}
+	}
+	if out.Notes == nil {
+		out.Notes = []map[string]any{}
+	}
+	return out, nil
+}
+
+func (a *API) decidable(ctx context.Context, header string, n int) (store.Todo, string, error) {
 	s, err := a.staffOf(ctx, header)
 	if err != nil {
-		return nil, "", err
+		return store.Todo{}, "", err
 	}
 	if len(s.todoKinds()) == 0 {
-		return nil, "", huma.Error403Forbidden("deciding a todo needs " + string(perm.TodoValue) + " or " + string(perm.TodoIdentity))
+		return store.Todo{}, "", huma.Error403Forbidden("deciding a todo needs " + string(perm.TodoValue) + " or " + string(perm.TodoIdentity))
 	}
 	t, err := a.openTodo(ctx, n)
 	if err != nil {
-		return nil, "", err
+		return store.Todo{}, "", err
 	}
 	if p, _ := perm.ForTodo(t.Kind); !s.can(p) {
-		return nil, "", forbidden(p)
+		return store.Todo{}, "", forbidden(p)
 	}
 	return t, s.key, nil
 }
 
-func (a *API) openTodo(ctx context.Context, n int) (*ent.Todo, error) {
-	t, err := a.client.Todo.Get(ctx, n)
-	if ent.IsNotFound(err) {
-		return nil, huma.Error404NotFound("todo " + strconv.Itoa(n) + " does not exist")
+func (a *API) openTodo(ctx context.Context, n int) (store.Todo, error) {
+	t, err := a.st.TodoByID(ctx, n)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return t, huma.Error404NotFound("todo " + strconv.Itoa(n) + " does not exist")
 	}
 	if err != nil {
-		return nil, err
+		return t, err
 	}
 	if t.State != "open" {
-		return nil, huma.Error409Conflict("todo " + strconv.Itoa(n) + " is already " + t.State)
+		return t, huma.Error409Conflict("todo " + strconv.Itoa(n) + " is already " + t.State)
 	}
 	return t, nil
 }

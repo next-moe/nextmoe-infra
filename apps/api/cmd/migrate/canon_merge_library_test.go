@@ -6,14 +6,12 @@ import (
 	"encoding/json"
 	"testing"
 
+	"api/internal/canon/canontest"
 	"api/internal/canon/commit"
-	canonent "api/internal/canon/ent"
 	"api/internal/canon/merge"
 	"api/internal/platform/catalog/migrate"
 	"api/internal/testsupport/dbtest"
 
-	"entgo.io/ent/dialect"
-	entsql "entgo.io/ent/dialect/sql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -40,7 +38,7 @@ func TestCanonWorkMergeFoldsUserState(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cdb.Close()
-	client := canonent.NewClient(canonent.Driver(entsql.OpenDB(dialect.Postgres, cdb)))
+	client := canontest.Open(t, dsn)
 	s := commit.New(client)
 	mk := func() int64 {
 		b, _ := json.Marshal("novel")

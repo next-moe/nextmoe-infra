@@ -3,15 +3,10 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sort"
 
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/credit"
-	"api/internal/canon/ent/orgname"
-	"api/internal/canon/ent/release"
-	"api/internal/canon/ent/releasecontent"
-	enttakedown "api/internal/canon/ent/takedown"
-	"api/internal/canon/ent/work"
+	"api/internal/canon/store"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -36,11 +31,11 @@ func (a *API) works(h huma.API) {
 	huma.Register(h, huma.Operation{OperationID: "getWork", Method: http.MethodGet, Path: "/v3/catalog/works/{id}",
 		Summary: "Get one work", Tags: []string{"works"}, Errors: []int{http.StatusNotFound, http.StatusGone}},
 		func(ctx context.Context, in *IDInput) (*WorkOutput, error) {
-			w, err := a.workQuery().Where(work.ID(in.ID)).Only(ctx)
+			w, err := a.st.WorkByID(ctx, in.ID)
 			if err := a.gone(ctx, "work", in.ID, err); err != nil {
 				return nil, err
 			}
-			out, err := a.shapeWorks(ctx, []*ent.Work{w})
+			out, err := a.shapeWorks(ctx, []store.Work{w})
 			if err != nil {
 				return nil, err
 			}
@@ -53,20 +48,16 @@ func (a *API) works(h huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			q := a.workQuery()
-			if in.Medium != "" {
-				q = q.Where(work.Medium(in.Medium))
-			}
+			var ws []store.Work
 			if ids != nil {
-				q = q.Where(work.IDIn(ids...))
+				ws, err = a.st.WorksByIDs(ctx, ids, in.Medium)
 			} else {
-				after, err := decodeCursor(in.Cursor)
-				if err != nil {
-					return nil, err
+				after, cerr := decodeCursor(in.Cursor)
+				if cerr != nil {
+					return nil, cerr
 				}
-				q = q.Where(work.IDGT(after)).Order(ent.Asc(work.FieldID)).Limit(in.Limit + 1)
+				ws, err = a.st.WorksPage(ctx, after, in.Medium, int64(in.Limit)+1)
 			}
-			ws, err := q.All(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -93,73 +84,68 @@ func (a *API) works(h huma.API) {
 		})
 }
 
-func (a *API) workQuery() *ent.WorkQuery {
-	return a.client.Work.Query().WithTitles().WithBook().WithParts().
-		WithCredits(func(q *ent.CreditQuery) {
-			q.WithAlias().WithOrg(func(o *ent.OrgQuery) {
-				o.WithNames(func(n *ent.OrgNameQuery) { n.Order(ent.Asc(orgname.FieldPosition), ent.Asc(orgname.FieldID)) })
-			}).Order(ent.Asc(credit.FieldPosition), ent.Asc(credit.FieldID))
-		})
-}
+func workIDs(ws []store.Work) []int64 { return idsOf(ws, func(w store.Work) int64 { return w.ID }) }
 
-func workIDs(ws []*ent.Work) []int64 {
-	out := make([]int64, len(ws))
-	for i, w := range ws {
-		out[i] = w.ID
+func (a *API) shapeWorks(ctx context.Context, ws []store.Work) ([]Work, error) {
+	ids := workIDs(ws)
+	titles, err := a.st.TitlesOfWorks(ctx, ids)
+	if err != nil {
+		return nil, err
 	}
-	return out
-}
-
-func (a *API) shapeWorks(ctx context.Context, ws []*ent.Work) ([]Work, error) {
-	contents, err := a.client.ReleaseContent.Query().Where(releasecontent.WorkIDIn(workIDs(ws)...)).
-		Order(ent.Asc(releasecontent.FieldReleaseID)).All(ctx)
+	books, err := a.st.BooksOfWorks(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	allParts, err := a.st.PartsOfWorks(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	credits, err := a.st.CreditsOfWorks(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	contents, err := a.st.PartReleasesOfWorks(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
 	byPart := map[int64][]int64{}
 	var relIDs []int64
 	for _, c := range contents {
-		if c.PartID != nil {
-			byPart[*c.PartID] = append(byPart[*c.PartID], c.ReleaseID)
-			relIDs = append(relIDs, c.ReleaseID)
-		}
+		byPart[c.PartID] = append(byPart[c.PartID], c.ReleaseID)
+		relIDs = append(relIDs, c.ReleaseID)
 	}
 	covers, err := a.partCovers(ctx, relIDs)
 	if err != nil {
 		return nil, err
 	}
-	silenced, err := a.client.Takedown.Query().Where(enttakedown.Scope("synopsis"), enttakedown.Entity("work"),
-		enttakedown.EntityIDIn(workIDs(ws)...), enttakedown.RestoredAtIsNil()).All(ctx)
+	quiet, err := a.st.SilencedSynopses(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	quiet := map[int64]bool{}
-	for _, t := range silenced {
-		quiet[t.EntityID] = true
-	}
+	titlesOf := groupBy(titles, func(t store.TitlesOfWorksRow) int64 { return t.WorkID })
+	bookOf := groupBy(books, func(b store.BooksOfWorksRow) int64 { return b.WorkID })
+	partsOf := groupBy(allParts, func(p store.WorkPart) int64 { return p.WorkID })
+	creditsOf := groupBy(credits, func(c store.CreditsOfWorksRow) int64 { return *c.WorkID })
 	out := make([]Work, 0, len(ws))
 	for _, w := range ws {
-		v := Work{ID: id(w.ID), Medium: w.Medium, Status: w.Status, ContentRating: w.ContentRating, DisplaySafety: w.DisplaySafety, Olang: w.Olang,
+		v := Work{ID: id(w.ID), Medium: w.Medium, Status: w.Status, ContentRating: w.ContentRating, DisplaySafety: w.DisplaySafety, Olang: store.Text(w.Olang),
 			Titles: []Title{}, Parts: []Part{}, Credits: []Credit{}, UpdatedAt: w.UpdatedAt}
-		titles := w.Edges.Titles
-		sort.SliceStable(titles, func(i, j int) bool { return titles[i].Position < titles[j].Position })
-		for _, t := range titles {
+		for _, t := range titlesOf[w.ID] {
 			v.Titles = append(v.Titles, Title{Text: t.Text, Lang: t.Lang, Kind: t.Kind})
 		}
-		if w.Synopsis != "" && !quiet[w.ID] {
-			v.Synopsis = &w.Synopsis
+		if store.Text(w.Synopsis) != "" && !slices.Contains(quiet, w.ID) {
+			v.Synopsis = w.Synopsis
 		}
-		if b := w.Edges.Book; b != nil {
+		for _, b := range bookOf[w.ID] {
 			v.Book = &BookWork{Category: b.Category}
 		}
-		parts := orderParts(w.Edges.Parts)
 		var fallback *Image
-		for _, p := range parts {
+		for _, p := range orderParts(partsOf[w.ID]) {
 			rel := []string{}
 			for _, r := range byPart[p.ID] {
 				rel = append(rel, id(r))
 				if c, ok := covers[r]; ok && v.Cover == nil {
-					if c.lang == w.Olang {
+					if c.lang == v.Olang {
 						v.Cover = c.image
 					} else if fallback == nil {
 						fallback = c.image
@@ -167,12 +153,12 @@ func (a *API) shapeWorks(ctx context.Context, ws []*ent.Work) ([]Work, error) {
 				}
 			}
 			v.Parts = append(v.Parts, Part{ID: id(p.ID), ParentID: idp(p.ParentID), Kind: p.Kind, Ordinal: p.Ordinal,
-				Label: p.Label, Subtitle: p.Subtitle, Released: p.Released, ReleaseIDs: rel})
+				Label: store.Text(p.Label), Subtitle: store.Text(p.Subtitle), Released: p.Released, ReleaseIDs: rel})
 		}
 		if v.Cover == nil {
 			v.Cover = fallback
 		}
-		for _, c := range w.Edges.Credits {
+		for _, c := range creditsOf[w.ID] {
 			v.Credits = append(v.Credits, shapeCredit(c))
 		}
 		out = append(out, v)
@@ -190,8 +176,7 @@ func (a *API) partCovers(ctx context.Context, relIDs []int64) (map[int64]partCov
 	if len(relIDs) == 0 || a.imageCDN == "" {
 		return out, nil
 	}
-	rs, err := a.client.Release.Query().Where(release.IDIn(relIDs...), release.CoverImageNEQ("")).
-		Select(release.FieldID, release.FieldLang, release.FieldCoverImage).All(ctx)
+	rs, err := a.st.CoversOfReleases(ctx, relIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -219,8 +204,8 @@ func (a *API) partCovers(ctx context.Context, relIDs []int64) (map[int64]partCov
 // orderParts puts numbered parts in ordinal order and each part that prints no
 // number before the first numbered part released after it (R4.4), so an
 // unnumbered first volume leads instead of trailing the series.
-func orderParts(parts []*ent.WorkPart) []*ent.WorkPart {
-	var numbered, loose []*ent.WorkPart
+func orderParts(parts []store.WorkPart) []store.WorkPart {
+	var numbered, loose []store.WorkPart
 	for _, p := range parts {
 		if p.Ordinal != nil {
 			numbered = append(numbered, p)
@@ -230,7 +215,7 @@ func orderParts(parts []*ent.WorkPart) []*ent.WorkPart {
 	}
 	sort.SliceStable(numbered, func(i, j int) bool { return *numbered[i].Ordinal < *numbered[j].Ordinal })
 	sort.SliceStable(loose, func(i, j int) bool { return releasedKey(loose[i]) < releasedKey(loose[j]) })
-	out := make([]*ent.WorkPart, 0, len(parts))
+	out := make([]store.WorkPart, 0, len(parts))
 	l := 0
 	for _, n := range numbered {
 		for l < len(loose) && releasedKey(loose[l]) <= releasedKey(n) {
@@ -242,7 +227,7 @@ func orderParts(parts []*ent.WorkPart) []*ent.WorkPart {
 	return append(out, loose[l:]...)
 }
 
-func releasedKey(p *ent.WorkPart) string {
+func releasedKey(p store.WorkPart) string {
 	if p.Released == nil || *p.Released == "unknown" {
 		return "~"
 	}

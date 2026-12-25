@@ -37,13 +37,8 @@ func TestAnImageIsTheCoverOfOneVolume(t *testing.T) {
 		return a[0]
 	}
 	first, second := book("a"), book("b")
-	sibling, err := client.Release.Create().SetLang("ja").SetFormat("paperback").Save(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := client.ReleaseContent.Create().SetReleaseID(sibling.ID).SetWorkID(first.IDs["work"]).SetPartID(first.IDs["part"]).Exec(ctx); err != nil {
-		t.Fatal(err)
-	}
+	sibling := canontest.Insert(t, client, "release", map[string]any{"lang": "ja", "format": "paperback"})
+	canontest.Insert(t, client, "release_content", map[string]any{"release_id": sibling, "work_id": first.IDs["work"], "part_id": first.IDs["part"]})
 
 	placeholder := "https://static.kadokawa.co.jp/common/img/noimage.png"
 	own := "https://cdn.kdkw.jp/cover_1000/322607/322607000101.webp"
@@ -57,7 +52,7 @@ func TestAnImageIsTheCoverOfOneVolume(t *testing.T) {
 	}
 	a, b := first.IDs["release.1"], second.IDs["release.1"]
 	cover(a, shared, 1)
-	cover(sibling.ID, shared, 1)
+	cover(sibling, shared, 1)
 	cover(b, shared, 1)
 	cover(b, mine, 2)
 	want := []struct{ result, code string }{{"written", ""}, {"written", ""}, {"refused", "COVER_SHARED"}, {"written", ""}}
@@ -73,9 +68,9 @@ func TestAnImageIsTheCoverOfOneVolume(t *testing.T) {
 	if d := got[2].Detail; !strings.Contains(d, "release "+strconv.FormatInt(a, 10)) {
 		t.Errorf("the refusal names the release holding it: %q", d)
 	}
-	for id, image := range map[int64]string{a: shared, sibling.ID: shared, b: mine} {
-		if r, _ := client.Release.Get(ctx, id); r.CoverImage != image {
-			t.Errorf("release %d cover_image = %q, want %q", id, r.CoverImage, image)
+	for id, image := range map[int64]string{a: shared, sibling: shared, b: mine} {
+		if c := canontest.One[string](t, client, `SELECT cover_image FROM canon.release WHERE id = $1`, id); c != image {
+			t.Errorf("release %d cover_image = %q, want %q", id, c, image)
 		}
 	}
 }

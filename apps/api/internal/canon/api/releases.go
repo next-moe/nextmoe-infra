@@ -3,13 +3,10 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
 
-	"api/internal/canon/ent"
-	"api/internal/canon/ent/bookrelease"
-	"api/internal/canon/ent/predicate"
-	"api/internal/canon/ent/release"
+	"api/internal/canon/store"
 
-	"entgo.io/ent/dialect/sql"
 	"github.com/danielgtaylor/huma/v2"
 )
 
@@ -38,46 +35,49 @@ func (a *API) releases(h huma.API) {
 	huma.Register(h, huma.Operation{OperationID: "getRelease", Method: http.MethodGet, Path: "/v3/catalog/releases/{id}",
 		Summary: "Get one release", Tags: []string{"releases"}, Errors: []int{http.StatusNotFound, http.StatusGone}},
 		func(ctx context.Context, in *IDInput) (*ReleaseOutput, error) {
-			r, err := a.releaseQuery().Where(release.ID(in.ID)).Only(ctx)
+			r, err := a.st.ReleaseByID(ctx, in.ID)
 			if err := a.gone(ctx, "release", in.ID, err); err != nil {
 				return nil, err
 			}
-			covers, err := a.hosted(ctx, []string{r.CoverImage})
+			out, err := a.shapeReleases(ctx, []store.Release{r})
 			if err != nil {
 				return nil, err
 			}
-			return &ReleaseOutput{Body: shapeRelease(r, covers)}, nil
+			return &ReleaseOutput{Body: out[0]}, nil
 		})
 	huma.Register(h, huma.Operation{OperationID: "listReleases", Method: http.MethodGet, Path: "/v3/catalog/releases",
 		Summary: "Find releases by ISBN, JAN, ids or release date", Tags: []string{"releases"}, Errors: []int{http.StatusBadRequest}},
 		func(ctx context.Context, in *ReleaseListInput) (*ReleaseListOutput, error) {
-			q := a.releaseQuery()
-			limit, ranged := maxBatch, false
+			var rs []store.Release
+			var err error
+			ranged := false
 			switch {
 			case in.ISBN != "":
-				q = q.Where(release.HasBookWith(bookrelease.Isbn13(digits(in.ISBN))))
+				rs, err = a.st.ReleasesByISBN(ctx, digits(in.ISBN), maxBatch)
 			case in.JAN != "":
-				q = q.Where(release.HasBookWith(bookrelease.Jan(digits(in.JAN))))
+				rs, err = a.st.ReleasesByJAN(ctx, digits(in.JAN), maxBatch)
 			case in.IDs != "":
-				ids, err := parseIDs(in.IDs)
-				if err != nil {
-					return nil, err
+				ids, perr := parseIDs(in.IDs)
+				if perr != nil {
+					return nil, perr
 				}
-				q = q.Where(release.IDIn(ids...))
+				rs, err = a.st.ReleasesByIDs(ctx, ids, maxBatch)
 			case in.ReleasedFrom != "" && in.ReleasedTo != "":
-				after, err := decodeCursor(in.Cursor)
-				if err != nil {
-					return nil, err
+				after, cerr := decodeCursor(in.Cursor)
+				if cerr != nil {
+					return nil, cerr
 				}
-				q = q.Where(release.IDGT(after), releasedWithin(in.ReleasedFrom, in.ReleasedTo)).Order(ent.Asc(release.FieldID))
-				if in.Medium != "" {
-					q = q.Where(ofMedium(in.Medium))
+				ranged = true
+				limit := int64(in.Limit) + 1
+				if in.Medium == "" {
+					rs, err = a.st.ReleasesWithin(ctx, store.ReleasesWithinParams{After: after, ReleasedFrom: in.ReleasedFrom, ReleasedTo: in.ReleasedTo, MaxRows: limit})
+				} else {
+					rs, err = a.st.ReleasesOfMediumWithin(ctx, store.ReleasesOfMediumWithinParams{After: after, ReleasedFrom: in.ReleasedFrom,
+						ReleasedTo: in.ReleasedTo, Medium: in.Medium, MaxRows: limit})
 				}
-				limit, ranged = in.Limit+1, true
 			default:
 				return nil, huma.Error400BadRequest("give isbn=, jan=, ids=, or released_from= and released_to=")
 			}
-			rs, err := q.Limit(limit).All(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -86,63 +86,53 @@ func (a *API) releases(h huma.API) {
 				rs = rs[:in.Limit]
 				next = encodeCursor(rs[len(rs)-1].ID)
 			}
-			ids := make([]int64, len(rs))
-			hashes := make([]string, len(rs))
-			for i, r := range rs {
-				ids[i], hashes[i] = r.ID, r.CoverImage
-			}
-			gone, err := a.goneSet(ctx, "release", ids)
+			gone, err := a.goneSet(ctx, "release", idsOf(rs, func(r store.Release) int64 { return r.ID }))
 			if err != nil {
 				return nil, err
 			}
-			covers, err := a.hosted(ctx, hashes)
+			rs = slices.DeleteFunc(rs, func(r store.Release) bool { return gone[r.ID] })
+			items, err := a.shapeReleases(ctx, rs)
 			if err != nil {
 				return nil, err
 			}
-			out := ReleaseList{Items: []Release{}, NextCursor: next}
-			for _, r := range rs {
-				if !gone[r.ID] {
-					out.Items = append(out.Items, shapeRelease(r, covers))
-				}
-			}
-			return &ReleaseListOutput{Body: out}, nil
+			return &ReleaseListOutput{Body: ReleaseList{Items: items, NextCursor: next}}, nil
 		})
 }
 
-// releasedWithin compares dates at the precision each is stated in: 「2016-12」
-// falls inside 2016-12-01 to 2016-12-31, which it would not as plain text.
-func releasedWithin(from, to string) predicate.Release {
-	return func(s *sql.Selector) {
-		c := s.C(release.FieldReleased)
-		s.Where(sql.P(func(b *sql.Builder) {
-			b.WriteString(c + " <> 'unknown' AND " + c + " >= left(").Arg(from).WriteString(", length(" + c + ")) AND left(" + c + ", length(").Arg(to).WriteString(")) <= ").Arg(to)
-		}))
+func (a *API) shapeReleases(ctx context.Context, rs []store.Release) ([]Release, error) {
+	ids := idsOf(rs, func(r store.Release) int64 { return r.ID })
+	hashes := make([]string, len(rs))
+	for i, r := range rs {
+		hashes[i] = store.Text(r.CoverImage)
 	}
-}
-
-func ofMedium(medium string) predicate.Release {
-	return func(s *sql.Selector) {
-		s.Where(sql.P(func(b *sql.Builder) {
-			b.WriteString("EXISTS (SELECT 1 FROM canon.release_content c JOIN canon.work w ON w.id = c.work_id WHERE c.release_id = " + s.C(release.FieldID) + " AND w.medium = ").Arg(medium).WriteString(")")
-		}))
+	covers, err := a.hosted(ctx, hashes)
+	if err != nil {
+		return nil, err
 	}
-}
-
-func (a *API) releaseQuery() *ent.ReleaseQuery {
-	return a.client.Release.Query().WithBook().WithContents()
-}
-
-func shapeRelease(r *ent.Release, covers map[string]*Image) Release {
-	out := Release{ID: id(r.ID), Lang: r.Lang, EditionKind: r.EditionKind, Format: r.Format, Released: r.Released,
-		ReleaseStatus: r.ReleaseStatus, OfficialURL: r.OfficialURL, Cover: covers[r.CoverImage], Contents: []Content{}, UpdatedAt: r.UpdatedAt}
-	if b := r.Edges.Book; b != nil {
-		out.Book = &BookRelease{ISBN13: b.Isbn13, JAN: b.Jan, LabelNumber: b.LabelNumber, Pages: b.Pages,
-			PublisherID: idp(b.PublisherID), LabelID: idp(b.LabelID)}
+	books, err := a.st.BooksOfReleases(ctx, ids)
+	if err != nil {
+		return nil, err
 	}
-	for _, c := range r.Edges.Contents {
-		out.Contents = append(out.Contents, Content{WorkID: id(c.WorkID), PartID: idp(c.PartID), Portion: c.Portion})
+	contents, err := a.st.ContentsOfReleases(ctx, ids)
+	if err != nil {
+		return nil, err
 	}
-	return out
+	bookOf := groupBy(books, func(b store.BooksOfReleasesRow) int64 { return b.ReleaseID })
+	contentsOf := groupBy(contents, func(c store.ContentsOfReleasesRow) int64 { return c.ReleaseID })
+	out := make([]Release, 0, len(rs))
+	for _, r := range rs {
+		v := Release{ID: id(r.ID), Lang: r.Lang, EditionKind: r.EditionKind, Format: r.Format, Released: r.Released, ReleaseStatus: r.ReleaseStatus,
+			OfficialURL: store.Text(r.OfficialURL), Cover: covers[store.Text(r.CoverImage)], Contents: []Content{}, UpdatedAt: r.UpdatedAt}
+		for _, b := range bookOf[r.ID] {
+			v.Book = &BookRelease{ISBN13: b.Isbn13, JAN: b.Jan, LabelNumber: store.Text(b.LabelNumber), Pages: b.Pages,
+				PublisherID: idp(b.PublisherID), LabelID: idp(b.LabelID)}
+		}
+		for _, c := range contentsOf[r.ID] {
+			v.Contents = append(v.Contents, Content{WorkID: id(c.WorkID), PartID: idp(c.PartID), Portion: c.Portion})
+		}
+		out = append(out, v)
+	}
+	return out, nil
 }
 
 func digits(s string) string {

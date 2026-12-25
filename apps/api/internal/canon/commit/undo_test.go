@@ -9,11 +9,8 @@ import (
 	"time"
 
 	"api/internal/canon/canontest"
-	"api/internal/canon/ent/identitykey"
-	"api/internal/canon/ent/programstate"
-	"api/internal/canon/ent/revision"
-	"api/internal/canon/ent/work"
 	"api/internal/canon/registry"
+	"api/internal/canon/store"
 )
 
 var person = Actor{Kind: ActorHuman, Key: "user:1"}
@@ -45,9 +42,9 @@ func TestUndoOfAnEditRestoresAndLocks(t *testing.T) {
 	if err := s.Undo(ctx, second.Batch, person, "wrong"); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := client.Work.Get(ctx, w)
-	if got.Status != "complete" || got.FieldState["status"].(map[string]any)["by"] != "human" {
-		t.Errorf("after the undo: %s %v", got.Status, got.FieldState["status"])
+	got, _ := store.New(client).WorkByID(ctx, w)
+	if got.Status != "complete" || canontest.State(t, got.FieldState, "status")["by"] != "human" {
+		t.Errorf("after the undo: %s %v", got.Status, canontest.State(t, got.FieldState, "status"))
 	}
 	if _, err := set(agent, "hiatus"); refusal(t, err).Code != "HUMAN_LOCKED" {
 		t.Errorf("an agent may not write back what a person undid: %v", err)
@@ -58,7 +55,7 @@ func TestUndoOfAnEditRestoresAndLocks(t *testing.T) {
 	if err := s.Undo(ctx, first.Batch, Actor{Kind: ActorSystem, Key: "op"}, "rollback"); err != nil {
 		t.Fatalf("with the later edit undone, the earlier one is free: %v", err)
 	}
-	if got, _ = client.Work.Get(ctx, w); got.Status != "ongoing" {
+	if got, _ = store.New(client).WorkByID(ctx, w); got.Status != "ongoing" {
 		t.Errorf("after both undos: %s", got.Status)
 	}
 }
@@ -77,15 +74,15 @@ func TestUndoOfACreateRemovesTheRowsAndTheirKeys(t *testing.T) {
 	if err := s.Undo(ctx, made.Batch, person, "not a light novel"); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := client.Work.Query().Where(work.ID(w)).Count(ctx); n != 0 {
+	if n := canontest.Count(t, client, `work WHERE id = $1`, w); n != 0 {
 		t.Error("the work is still there")
 	}
-	if n, _ := client.IdentityKey.Query().Where(identitykey.EntityID(w), identitykey.Entity("work")).Count(ctx); n != 0 {
+	if n := canontest.Count(t, client, `identity_key WHERE entity_id = $1 AND entity = $2`, w, "work"); n != 0 {
 		t.Errorf("%d identity keys of a removed work", n)
 	}
-	removed, err := client.Revision.Query().Where(revision.Entity("work"), revision.EntityID(w), revision.Action("remove")).Only(ctx)
-	if err != nil || removed.Changes["row"] == nil {
-		t.Errorf("the removal keeps the row: %+v %v", removed, err)
+	removed := canontest.Only[store.Revision](t, client, `SELECT * FROM canon.revision WHERE entity = $1 AND entity_id = $2 AND action = $3`, "work", w, "remove")
+	if canontest.JSON[map[string]any](t, removed.Changes)["row"] == nil {
+		t.Errorf("the removal keeps the row: %+v", removed)
 	}
 	if _, ok, _ := s.Prior(ctx, cs.Key); ok {
 		t.Error("the commit key would answer a replay with removed ids")
@@ -111,7 +108,7 @@ func TestUndoOfACreateRefusesWhatOthersBuiltOn(t *testing.T) {
 	if err := s.Undo(ctx, made.Batch, person, "x"); !errors.As(err, &c) {
 		t.Errorf("a later volume points at the work: %v", err)
 	}
-	if n, _ := client.Work.Query().Where(work.ID(w)).Count(ctx); n != 1 {
+	if n := canontest.Count(t, client, `work WHERE id = $1`, w); n != 1 {
 		t.Error("a refused undo removed something")
 	}
 }
@@ -145,10 +142,10 @@ func TestRollbackTakesBackAProgramsRunAndLocksNothing(t *testing.T) {
 	if err != nil || len(undone) != 3 || len(conflicts) != 1 {
 		t.Fatalf("rollback: %v %v %v", undone, conflicts, err)
 	}
-	if n, _ := client.Work.Query().Where(work.IDIn(loose...)).Count(ctx); n != 0 {
+	if n := canontest.Count(t, client, `work WHERE id = ANY($1)`, loose); n != 0 {
 		t.Errorf("%d works of the bad run are left", n)
 	}
-	if _, err := client.Work.Get(ctx, base.IDs["w"]); err != nil {
+	if _, err := store.New(client).WorkByID(ctx, base.IDs["w"]); err != nil {
 		t.Errorf("the work a person edited stays: %v", err)
 	}
 }
@@ -169,7 +166,7 @@ func TestAProgramPeopleKeepUndoingStops(t *testing.T) {
 		batches = append(batches, res.Batch)
 	}
 	mode := func() string {
-		p, err := client.ProgramState.Query().Where(programstate.ID(key)).Only(ctx)
+		p, err := store.New(client).ProgramStateByID(ctx, key)
 		if err != nil {
 			return ""
 		}
@@ -205,9 +202,9 @@ func TestUndoingAPersonsEditLocksNothing(t *testing.T) {
 	if err := s.Undo(ctx, edit.Batch, person, "slip"); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := client.Work.Get(ctx, w)
-	if _, locked := got.FieldState["olang"]; got.Olang != "" || locked {
-		t.Errorf("after the undo: %q %v", got.Olang, got.FieldState["olang"])
+	got, _ := store.New(client).WorkByID(ctx, w)
+	if _, locked := canontest.JSON[map[string]any](t, got.FieldState)["olang"]; store.Text(got.Olang) != "" || locked {
+		t.Errorf("after the undo: %q %v", store.Text(got.Olang), canontest.State(t, got.FieldState, "olang"))
 	}
 	if _, err := s.Apply(ctx, Changeset{Actor: agent, Changes: []Change{{Entity: "work", ID: w, Values: map[string]Value{"olang": official("ja")}}}}); err != nil {
 		t.Errorf("an agent may write it: %v", err)
