@@ -305,10 +305,10 @@ message by the same person returns the first.
 Reports are forwarded to trust's unified inbox under the site they were filed
 on, as subject kind `chat_message` (subject id = message id), with the snapshot
 in the context note. Chat relays for every site, so its trust client is a
-forwarder (in trust's `KUN_TRUST_FORWARDER_CLIENT_IDS`). Forwarding is switched
-on by giving chat those credentials, which must wait until `chat_message` is
-registered for each site: until then reports wait as `pending`. Trust refusing
-a report outright marks it `failed` and it is not retried. Moderators see only
+forwarder (in trust's `KUN_TRUST_FORWARDER_CLIENT_IDS`). Forwarding is on for
+kungal, moyu and letmoe since 2026-12-25; a report filed on a site that has not
+registered the kind is refused by trust and marked `failed`, which is not
+retried. Moderators see only
 reported snapshots; there is no face for reading anyone's conversations.
 
 Trust's decision comes back to `POST /trust/callback` on chat (internal only,

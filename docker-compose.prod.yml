@@ -753,11 +753,11 @@ services:
   # reads kun_galgame_infra (tokens, oauth_clients, user names, the
   # deleted-accounts feed) and kun_community (follows, blocks, trust level).
   # Public on api.nextmoe.dev/v2/chat; pushes go through centrifugo below.
-  # Report forwarding to trust stays off until the chat_message and chat_group
-  # subject kinds are registered for each site (callback http://chat:9285/trust/callback,
-  # secret = KUN_CHAT_TRUST_CALLBACK_SECRET): until then reports wait in
-  # chat_report. Chat forwards for every site, so its trust client must also be
-  # in trust's KUN_TRUST_FORWARDER_CLIENT_IDS.
+  # Reports go to trust (since 2026-12-25) as chat_message and chat_group, which
+  # each site has registered with callback http://chat:9285/trust/callback; a
+  # new site needs both rows, with chat's KUN_TRUST_CALLBACK_SECRET. Chat
+  # forwards for every site, so its trust client is in trust's
+  # KUN_TRUST_FORWARDER_CLIENT_IDS.
   chat:
     image: ghcr.io/next-moe/infra-chat:latest
     pull_policy: always
@@ -853,8 +853,9 @@ services:
       # `site` + this allowlist as the counterweight). Set 2026-07-16 (Tier0
       # power-on) to the community service's client id — the same value as the
       # community block's KUN_TRUST_CLIENT_ID, which the catalog block also uses
-      # since spec 2.49.0.
-      KUN_TRUST_FORWARDER_CLIENT_IDS: "ac2b8856594baed9c9ee6792eec082e3"
+      # since spec 2.49.0. The second is chat's own ("Chat Trust Forwarder",
+      # 2026-12-25), which reports for whichever site a report was filed on.
+      KUN_TRUST_FORWARDER_CLIENT_IDS: "ac2b8856594baed9c9ee6792eec082e3,7fec2e85cbdb943c106439c8f8229ced"
       # AI shadow-scoring pipeline (step 03; wired 2026-07-16 AI-tier power-on):
       # the scan worker scores pending trust_scan_result rows via the AI gateway's
       # moderate-text route over S2S Basic. The client is the purpose-built
