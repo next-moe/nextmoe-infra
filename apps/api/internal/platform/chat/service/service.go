@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"sort"
+	"sync"
 	"time"
 
 	"api/internal/platform/chat/model"
@@ -21,6 +22,11 @@ type Actor struct {
 	UserID int64
 	Site   string
 	Hosts  []string
+	// Groups is set by a client that asked for groups. One that did not is
+	// shown none: the clients of 1.2.0 throw on a group push.
+	Groups          bool
+	MayCreateGroups bool
+	MayModerate     bool
 }
 
 type Profile struct {
@@ -39,6 +45,10 @@ type Relationships interface {
 	BlockedEitherWay(ctx context.Context, a, b int64) (bool, error)
 	Follows(ctx context.Context, follower, followee int64) (bool, error)
 	TrustLevel(ctx context.Context, uid int64) (int16, error)
+	// BlockersOf and FollowersOf pick, from the given users, those who block uid
+	// and those who follow uid.
+	BlockersOf(ctx context.Context, uid int64, among []int64) (map[int64]bool, error)
+	FollowersOf(ctx context.Context, uid int64, among []int64) (map[int64]bool, error)
 }
 
 type ImageMeta struct {
@@ -72,10 +82,15 @@ var (
 type Delivery struct {
 	UserID int64
 	Data   any
+	// Groups keeps it from connections that do not handle groups.
+	Groups bool
 }
 
 type Publisher interface {
 	Publish(ctx context.Context, deliveries []Delivery)
+	PublishGroup(ctx context.Context, conversationID int64, data any)
+	Subscribe(ctx context.Context, conversationID int64, userIDs []int64)
+	Unsubscribe(ctx context.Context, conversationID int64, userIDs []int64)
 }
 
 type Counter interface {
@@ -92,6 +107,10 @@ type Service struct {
 	pub       Publisher
 	counter   Counter
 	now       func() time.Time
+	rosters   *rosters
+	bg        sync.WaitGroup
+
+	announcing [64]sync.Mutex
 }
 
 type Options struct {
@@ -107,7 +126,7 @@ type Options struct {
 
 func New(db *gorm.DB, o Options) *Service {
 	s := &Service{db: db, users: o.Users, rel: o.Relationships, images: o.Images, stickers: o.Stickers, pub: o.Publisher, counter: o.Counter, now: o.Now,
-		imageBase: o.ImageBaseURL}
+		imageBase: o.ImageBaseURL, rosters: newRosters()}
 	if s.now == nil {
 		s.now = time.Now
 	}

@@ -33,6 +33,7 @@ type Identity struct {
 	UID      int64
 	ClientID string
 	Scopes   []string
+	Roles    []string
 }
 
 type ClientInfo struct {
@@ -49,6 +50,9 @@ type Options struct {
 	// Access tokens outlive account deletion by up to their lifetime; a write
 	// in that window would land after the hourly purge and never be erased.
 	AccountActive func(ctx context.Context, uid int64) (bool, error)
+	// MayCreateGroups and MayModerate read the token's roles.
+	MayCreateGroups func(roles []string) bool
+	MayModerate     func(roles []string) bool
 }
 
 type ctxKey string
@@ -74,7 +78,7 @@ func Setup(app *fiber.App, opt Options) huma.API {
 	})
 	app.Use("/v2/chat", problem.RequestIDMiddleware, authenticate(opt))
 
-	cfg := huma.DefaultConfig("NextMoe Chat API", "1.2.0")
+	cfg := huma.DefaultConfig("NextMoe Chat API", "1.3.0")
 	cfg.OpenAPIPath = ""
 	cfg.DocsPath = ""
 	cfg.SchemasPath = ""
@@ -169,7 +173,9 @@ func authenticate(opt Options) fiber.Handler {
 				return fail(problem.CodeInvalidCredential, "the account behind this token has been deleted.")
 			}
 		}
-		actor := service.Actor{UserID: ident.UID, Site: ident.ClientID}
+		actor := service.Actor{UserID: ident.UID, Site: ident.ClientID,
+			MayCreateGroups: opt.MayCreateGroups != nil && opt.MayCreateGroups(ident.Roles),
+			MayModerate:     opt.MayModerate != nil && opt.MayModerate(ident.Roles)}
 		if opt.Client != nil && ident.ClientID != "" {
 			info, err := opt.Client(c.Context(), ident.ClientID)
 			if err != nil {
@@ -200,6 +206,8 @@ func fail(ctx context.Context, op string, err error) error {
 	var (
 		invalid   *service.InvalidError
 		notAccept *service.NotAcceptingError
+		refused   *service.NotPermittedError
+		slow      *service.SlowModeError
 		limited   *service.RateLimitError
 		p         *problem.Problem
 	)
@@ -216,6 +224,18 @@ func fail(ctx context.Context, op string, err error) error {
 		return stamp(ctx, problem.New(problem.CodeChatRequestLimit, "", "", ""))
 	case errors.Is(err, service.ErrEditWindow):
 		return stamp(ctx, problem.New(problem.CodeChatEditWindowClosed, "", "", ""))
+	case errors.As(err, &refused):
+		return stamp(ctx, problem.New(problem.CodeChatNotPermitted, "", "", refused.Reason))
+	case errors.As(err, &slow):
+		return &retryProblem{Problem: stamp(ctx, problem.New(problem.CodeChatSlowMode, "", "", "")), seconds: int(slow.RetryAfter.Seconds()) + 1}
+	case errors.Is(err, service.ErrGroupFull):
+		return stamp(ctx, problem.New(problem.CodeChatGroupFull, "", "", ""))
+	case errors.Is(err, service.ErrRestricted):
+		return stamp(ctx, problem.New(problem.CodeChatRestricted, "", "", ""))
+	case errors.Is(err, service.ErrBanned):
+		return stamp(ctx, problem.New(problem.CodeChatBanned, "", "", ""))
+	case errors.Is(err, service.ErrGroupSuspended):
+		return stamp(ctx, problem.New(problem.CodeChatGroupSuspended, "", "", ""))
 	case errors.Is(err, service.ErrNotPermitted):
 		return stamp(ctx, problem.New(problem.CodeChatNotPermitted, "", "", ""))
 	case errors.Is(err, service.ErrImagesDisabled):

@@ -2962,7 +2962,42 @@ export const searchIndex: SearchEntry[] = [
     "t": "无权操作",
     "s": "错误码 · 私信",
     "d": "CHAT_NOT_PERMITTED · HTTP 403",
-    "b": "CHAT_NOT_PERMITTED Not permitted The caller's place in the conversation does not allow this: deleting someone else's message for everyone, editing someone else's message, or pinning in a group as a plain member. 调用者在这段对话里的身份不允许这样做：替别人把消息对所有人删除、编辑别人的消息，或者在群里以普通成员身份置顶。 chat"
+    "b": "CHAT_NOT_PERMITTED Not permitted The caller's place in the conversation does not allow this: deleting someone else's message for everyone, editing someone else's message, or doing in a group what its settings or the caller's role do not allow. detail says which. 调用者在这个会话里的身份不允许这样做：为所有人删除别人的消息、编辑别人的消息，或者在群里做了群设置或自己的角色不允许的事。detail 会说明是哪一种。 chat"
+  },
+  {
+    "r": "/problems/chat/chat-group-full",
+    "t": "群已满",
+    "s": "错误码 · 私信",
+    "d": "CHAT_GROUP_FULL · HTTP 409",
+    "b": "CHAT_GROUP_FULL Group full The group already has 10,000 members, so nobody can join until someone leaves. 这个群已经有 10,000 名成员，要等有人退出才能再加入。 chat"
+  },
+  {
+    "r": "/problems/chat/chat-restricted",
+    "t": "在本群被禁言",
+    "s": "错误码 · 私信",
+    "d": "CHAT_RESTRICTED · HTTP 403",
+    "b": "CHAT_RESTRICTED Restricted in this group An administrator has stopped the caller from sending in this group. me.restricted_until says until when. 管理员禁止了调用者在这个群里发言。me.restricted_until 给出截止时间。 chat"
+  },
+  {
+    "r": "/problems/chat/chat-banned",
+    "t": "被本群封禁",
+    "s": "错误码 · 私信",
+    "d": "CHAT_BANNED · HTTP 403",
+    "b": "CHAT_BANNED Banned from this group The caller is banned from this group and cannot join it by any route until the ban ends or is lifted. 调用者被这个群封禁，在封禁到期或解除之前，用任何方式都不能加入。 chat"
+  },
+  {
+    "r": "/problems/chat/chat-slow-mode",
+    "t": "慢速模式",
+    "s": "错误码 · 私信",
+    "d": "CHAT_SLOW_MODE · HTTP 429",
+    "b": "CHAT_SLOW_MODE Slow mode The group limits how often a member may send. Retry-After says how many seconds to wait. 这个群限制成员的发言频率。Retry-After 给出还要等多少秒。 chat"
+  },
+  {
+    "r": "/problems/chat/chat-group-suspended",
+    "t": "群已停用",
+    "s": "错误码 · 私信",
+    "d": "CHAT_GROUP_SUSPENDED · HTTP 403",
+    "b": "CHAT_GROUP_SUSPENDED Group suspended The platform has suspended this group: members can read it and leave it, and nothing else. 平台停用了这个群：成员只能查看和退出，不能做别的。 chat"
   },
   {
     "r": "/docs/vocabularies/medium",

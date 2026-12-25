@@ -5,11 +5,13 @@ the Go code (`go run ./cmd/gen-openapi -chat`) and served live at
 `GET https://api.nextmoe.dev/v2/chat/openapi.json`. This page is the human
 companion: the rules the schema cannot say.
 
-Design record: `refs/plans/17-chat/00-design.md` (plan 17).
+Design record: `refs/plans/17-chat/00-design.md` and `01-groups.md` (plan 17).
+Sections 3 to 12 hold for direct conversations and groups alike unless they say
+otherwise; what is particular to groups is in §13.
 
 ## 1. What it is
 
-Direct messages (and, next, groups) shared by every NextMoe site and app. A
+Direct messages and groups shared by every NextMoe site and app. A
 conversation belongs to the people in it, not to a site: two users have one
 direct conversation, and it is the same one on kungal, moyu, letmoe and the
 App. Every message records the site it was sent from (`context.site` on a
@@ -54,7 +56,9 @@ The same as the rest of `/v2`:
 - errors are RFC 9457 problems. Chat's own codes live under
   `https://developer.nextmoe.dev/problems/chat/`: `CHAT_BLOCKED`,
   `CHAT_NOT_ACCEPTING`, `CHAT_REQUEST_LIMIT`, `CHAT_EDIT_WINDOW_CLOSED`,
-  `CHAT_NOT_PERMITTED`.
+  `CHAT_NOT_PERMITTED`, and for groups `CHAT_GROUP_FULL`, `CHAT_RESTRICTED`,
+  `CHAT_BANNED`, `CHAT_SLOW_MODE` (`429` with `Retry-After`),
+  `CHAT_GROUP_SUSPENDED`.
 - A conversation or message the caller cannot see answers `404`, whether or not
   it exists.
 
@@ -111,7 +115,7 @@ Settings (`GET` / `PATCH /v2/chat/settings`):
 |---|---|---|
 | `allow_incoming` | `all`, `following`, `none` | `following` |
 | `accept_requests` | boolean | `true` |
-| `allow_group_invites` | `all`, `following`, `none` | `following` (groups phase) |
+| `allow_group_invites` | `all`, `following`, `none` | `following` (§13.3) |
 
 When a direct conversation is created, the recipient's settings decide:
 
@@ -250,17 +254,27 @@ conversations they name, and the users involved.
 | `dialog` | the changed fields: `accepted`, `muted_until`, `archived`, `pinned_rank`, `marked_unread`, `draft` | the member |
 | `hide_messages` | `{seqs, unread_count}` | the member |
 | `clear_history` | `{through_seq, removed}` | the member |
-| `member` | `{user_id, action}`; `action: "deleted"` when an account is erased | the other members |
-| `conversation` | changed fields (groups phase) | every member |
+| `member` | `{user_id, action}`; `action: "deleted"` when an account is erased | the other person |
+| `group_joined` | `{accepted, by_user_id}`; `accepted: false` = only invited | the one who joined or was invited |
+| `group_left` | `{reason}`: `left`, `removed`, `banned`, `dissolved` | the one who is out |
+| `mention` | `{unread_mention_count, seq}`; without `seq` a mention was deleted | the one mentioned or answered |
+
+Everything else that happens in a group is in the group's own stream (§13.4).
+A kind the client does not know is skipped, its number counted.
 
 ## 8. Realtime
 
 `POST /v2/chat/realtime-token` → `{token, expires_at, url}`. Connect a
 Centrifugo client (official JS and Dart SDKs) to `url`
 (`wss://api.nextmoe.dev/connection/websocket`) with the token, and fetch a new
-one from the same endpoint when the SDK asks for a refresh (tokens last 15
-minutes). The connection is subscribed to the caller's own channel on the
-server side; the client never names a channel.
+one from the same endpoint when the SDK asks for a refresh. A token can open a
+connection for 60 seconds, and the connection then lasts 15 minutes unless
+refreshed (`expires_at`). Reconnecting with an older token answers `109 token
+expired`, on which the SDKs call `getToken` by themselves: give them `getToken`,
+and never keep a token to reconnect with. The connection is subscribed to the
+caller's own channel on the server side, and with `{"groups": true}` in the
+request to the channels of the caller's groups; the client never names a
+channel.
 
 Each push is one of:
 
@@ -313,6 +327,12 @@ message into. A removal is final: a later dismissal leaves `removed` in place,
 and a removal after a dismissal replaces it. Resolved reports are never
 forwarded again.
 
+A group itself is reported with `POST /conversations/{id}/report {reason, note?}`,
+for its name, description, photo or purpose, and again once a report was
+decided, since a group can change: subject kind `chat_group`
+(subject id = conversation id), same callback, and each site registers it the
+same way. Remove or hide suspends the group (§13.7); none dismisses.
+
 ## 10. Account deletion
 
 Chat consumes the deleted-accounts feed hourly (consumer `chat`). For each
@@ -323,11 +343,14 @@ removed, and it leaves its conversations; the others get `delete_messages` and
 The account's words are erased from every report snapshot, its own reports lose
 their note, and the quotes other messages took from its messages are removed.
 This differs from Telegram,
-which keeps a deleted account's messages; it matches community's purge.
+which keeps a deleted account's messages; it matches community's purge. A group
+whose owner is erased passes to its longest-serving administrator, or member if
+it has none.
 
 ## 11. Retention
 
-Messages are kept until deleted. The update stream keeps 30 days.
+Messages are kept until deleted. The update streams, a user's and a group's,
+keep 30 days; a group's admin log keeps 90.
 
 ## 12. History from kungal and moyu
 
@@ -372,3 +395,186 @@ official pack and it stands alone: no text, no album, no card. On 2026-11-08
 that matched 122 of them; the other 42 shared a message with text or an album,
 which a sticker message cannot carry, so they stay photos. It writes no
 updates: clients see the change the next time they load the history.
+
+## 13. Groups (since 1.3.0)
+
+Up to 10,000 members, and one set of rules at every size. Nothing about a group
+is screened by a machine: groups can only be seen signed in, and are kept in
+order by their administrators and by reports.
+
+### 13.1 Asking for groups
+
+A client that handles groups says so; one that does not is shown none, so an old
+app keeps working and simply lacks them.
+
+- `?groups=true` on `GET /state`, `/updates`, `/conversations` and
+  `/conversations/{id}`.
+- `{"groups": true}` in the body of `POST /realtime-token`.
+
+Without it groups are missing from lists and counts, a group's detail is `404`,
+and the connection gets no group pushes. The caller's own stream still carries
+`group_joined`, `group_left`, `mention` and `dialog` updates that name a group,
+because its numbers may not have gaps.
+
+### 13.2 The conversation
+
+`kind: "group"`, with `title`, `about`, `photo_url`, and a `group` object that is
+`null` on a direct conversation:
+
+- `visibility`: `private` (by invitation only) or `public` (listed in
+  `GET /groups`; anyone signed in can join, or ask to with
+  `join_requires_approval`). Only the owner changes it. **Making a group public
+  shows its history to whoever joins**, unless `history_visible_to_new_members`
+  is off: say so before saving.
+- `permissions`: what plain members may do. Administrators may do all of it.
+- `slow_mode_seconds`, `new_member_limits` (no photos or links in a member's first
+  10 minutes; on by default), `suspended`.
+- `features.typing` and `features.read_by`: off above 100 members. Show the
+  controls by these flags, never by counting members.
+
+`members` in the detail lists only the owner and the administrators. `me` adds
+`notification_level`, `unread_mention_count`, `restricted_until`, `next_send_at`.
+`peer_read_seq` is always 0: there is no double tick in a group.
+
+`GET /conversations/{id}/members` pages the members, and with `q` finds up to 20
+by name for completing a mention. Offer the senders already on screen first and
+ask the server for the rest.
+
+### 13.3 Getting in and out
+
+- Creating (`POST /conversations`) needs `may_create_group` from
+  `GET /state?groups=true`; hide the entry point otherwise. It follows the
+  permission `chat.group_create`, which creators and above hold. One person can
+  own 20 groups and be in 200.
+- Inviting (`member_ids`, `POST /conversations/{id}/members`) answers for each
+  person: `added`; `invited`, when their `allow_group_invites` does not let the
+  caller add them, and the group then waits in their message requests until they
+  `accept` or `clear-history {"remove": true}`; or `refused`. Someone only
+  invited is not counted, and cannot read the group.
+- Links: `POST /conversations/{id}/invite-links` answers a `code`, never an
+  address: each site builds its own, since a group opens on every site.
+  `GET /invites/{code}` previews and `POST /invites/{code}/join` joins. Both need
+  a signed-in user.
+- Joining answers `joined`, or `requested` when an administrator decides. The
+  administrators' connections get
+  `{"type": "group_join_requests", "conversation_id", "count"}`; the one let in
+  gets `group_joined`. A refusal is not told.
+- On `group_joined` with `accepted: true`, fetch the conversation once. Open
+  connections are already subscribed.
+- On `group_left`, drop the conversation. Its `reason` is what to tell the user.
+  From then on every call about the group is `404`.
+- The owner cannot leave: they hand the group over (`PUT …/owner`) or dissolve it
+  (`DELETE /conversations/{id}`), which erases its messages and cannot be undone.
+
+### 13.4 The group's update stream
+
+Each group has a stream of its own, numbered from 1 with no gaps, position in
+`group.last_update_seq`. `GET /conversations/{id}/updates?after=` reads it. A
+realtime push carries the same objects, one or several:
+
+```json
+{"type": "group_updates", "conversation_id": "12",
+ "updates": [{"object": "group_update", "update_seq": 881, "kind": "new_message",
+              "data": {"seq": 640}, "message": {…}, "last_message": null,
+              "omitted": false, "created_at": "…"}],
+ "users": […]}
+```
+
+**An update carries all it takes to apply it. Applying one never makes a
+request**, neither `/state` nor the conversation: in a group of thousands one
+message would come back as thousands of requests.
+
+| kind | data | also carries |
+|---|---|---|
+| `new_message`, `edit_message` | `{seq}` | `message` |
+| `delete_messages` | `{seqs}`, at most 100 | `last_message`: the group's newest message now |
+| `message_reactions` | `{seq, user_id, reaction}`; `reaction: null` = taken back | `reactions`: the counts now |
+| `pinned_messages` | `{seqs, pinned}` | `message`: the pinned one |
+| `member` | `{user_id, action, role, member_count}`, and `group` when `features` changed; `action`: `joined`, `left`, `removed`, `role_changed`, `deleted` | |
+| `conversation` | what changed of `title`, `about`, `photo_image_hash` + `photo_url`, `member_count`, `group` (whole); or `{deleted: true}` | |
+
+- A push goes to everybody unchanged. `reacted` in it is always false: the caller
+  reacted when `data.user_id` is theirs. The sender's `client_message_id` is in
+  it, so a pending copy can be matched.
+- `message` is `null` when it has been deleted since.
+- Above 200 members nobody's joining or leaving is announced, in the stream or by
+  a service message; `conversation {member_count}` comes at most every 10
+  seconds.
+
+### 13.5 What a client does
+
+1. Per group, remember the last `update_seq` applied.
+2. **The open group**: apply an update when it is the next one. On a gap wait half
+   a second, then a random 0 to 3 seconds, then read the stream from the last one
+   applied. The random part matters: a lost push is missed by everyone at once.
+3. **Any other group**: take the newest update for the preview and the counts, and
+   let gaps be. The server may send such a client only some of the updates.
+4. Read the group's stream when it is opened, every 60 seconds while it is open,
+   and after reconnecting. `too_long`: drop the loaded messages and load the
+   newest page.
+5. The badge: `GET /state?groups=true` answers `groups`, one entry per group with
+   what a list row needs. Count from there: a new `message` by someone else adds
+   one to `unread_count`; `mention` and `group_read` carry the new numbers. A
+   group lights the badge when it is not muted and has an unread mention, a manual
+   mark, or, with `notification_level: "all"`, anything unread. Ask for `/state`
+   again only on opening the page, on reconnecting, and at most once a minute on
+   returning to it. A group that is not in a loaded list page is shown from its
+   entry too.
+6. After reconnecting, read the caller's own stream, `/state` and the first page of
+   the inbox, a random 0 to 5 seconds later.
+7. Report reading at most every 15 seconds per group, and when leaving it, hiding
+   the page or closing it. The caller's other connections get
+   `{"type": "group_read", "conversation_id", "last_read_seq", "unread_count",
+   "unread_mention_count"}`, which has no number and is not in any stream.
+8. The mention button: `GET …/mentions` lists where, `POST …/mentions/read` clears
+   single ones. Reading past a mention clears it as well.
+
+A test every client should have: feed it 100 group updates of all kinds and
+assert that it made no request.
+
+### 13.6 Members who cannot see the history
+
+With `history_visible_to_new_members` off, someone who joins sees nothing older
+than their `visible_from_seq`. A push is shared by all, so it leaves out any
+message older than the strictest member's: the update has `omitted: true` and no
+message, and a reply has `reply_to.omitted: true`, no text and no `reply_quote`.
+Reading the stream or the messages leaves out only what the caller may not see.
+
+On `omitted`, in this order:
+
+1. older than the caller's `visible_from_seq`: say it is from before they joined;
+2. a reply preview, a pin or the newest message that is already loaded: use that;
+3. otherwise, and for an edit: only in the open group and for a message that is
+   loaded or on screen, fetch it (`GET …/messages?around_seq=`) after a random 0
+   to 3 seconds, several at once.
+
+The setting concerns people who join from then on. Members keep what they had, in
+both directions. In a group whose history was always open nothing is ever
+omitted.
+
+### 13.7 Keeping order
+
+| who | may |
+|---|---|
+| owner | everything, and alone: roles, visibility, handing over, dissolving, acting on administrators |
+| administrator (at most 20) | delete anyone's message, pin, restrict, remove, ban, decide requests, links, settings; exempt from slow mode and permissions |
+| member | what `permissions` allow, and delete their own messages |
+
+- `PATCH …/members/{user_id} {restricted, restricted_until}` stops someone from
+  sending, reacting and renaming; they get a `dialog {restricted_until}` update.
+  It outlasts leaving and coming back.
+- `POST …/bans` removes someone and keeps them out by every route; `delete_hours`
+  (up to 168) also deletes what they sent lately.
+- Every such act is in `GET …/admin-log`, for administrators.
+- Platform staff holding `chat.group_moderate` can suspend a group
+  (`PUT /groups/{id}/suspension`), as a decided report does. A suspended group can
+  be read and left, nothing else, and is not listed. Neither lets anyone read a
+  group they are not in.
+- A group message can only be deleted for everyone; hiding one from oneself alone
+  (`for_everyone: false`) is `422`. Clearing one's own history works.
+- A person who blocked the sender is not told of their mentions. The messages
+  themselves are not filtered: collapse them on the client.
+- Limits: 20 messages a second in a group, 20 mentions in a message, 50 calls a
+  day that invite people (creating a group with `member_ids` included), 30 joins
+  an hour, 60 changes to a group in 10 minutes and 10 for a plain member.
+

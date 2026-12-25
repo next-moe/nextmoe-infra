@@ -89,6 +89,11 @@ const (
 	CodeChatRequestLimit             = "CHAT_REQUEST_LIMIT"
 	CodeChatEditWindowClosed         = "CHAT_EDIT_WINDOW_CLOSED"
 	CodeChatNotPermitted             = "CHAT_NOT_PERMITTED"
+	CodeChatGroupFull                = "CHAT_GROUP_FULL"
+	CodeChatRestricted               = "CHAT_RESTRICTED"
+	CodeChatBanned                   = "CHAT_BANNED"
+	CodeChatSlowMode                 = "CHAT_SLOW_MODE"
+	CodeChatGroupSuspended           = "CHAT_GROUP_SUSPENDED"
 )
 
 const (
@@ -171,7 +176,12 @@ var Codes = []Def{
 	{CodeChatNotAccepting, DomainChat, http.StatusForbidden, "Not accepting messages", "The recipient's settings do not let the caller reach their inbox or send a message request, or the caller's account is too new to send requests. detail says which."},
 	{CodeChatRequestLimit, DomainChat, http.StatusForbidden, "Message request limit", "The recipient has not accepted the conversation yet. Until they do, the caller may send at most 3 plain-text messages, with no links and no media."},
 	{CodeChatEditWindowClosed, DomainChat, http.StatusConflict, "Edit window closed", "A message can be edited for 48 hours after it was sent."},
-	{CodeChatNotPermitted, DomainChat, http.StatusForbidden, "Not permitted", "The caller's place in the conversation does not allow this: deleting someone else's message for everyone, editing someone else's message, or pinning in a group as a plain member."},
+	{CodeChatNotPermitted, DomainChat, http.StatusForbidden, "Not permitted", "The caller's place in the conversation does not allow this: deleting someone else's message for everyone, editing someone else's message, or doing in a group what its settings or the caller's role do not allow. detail says which."},
+	{CodeChatGroupFull, DomainChat, http.StatusConflict, "Group full", "The group already has 10,000 members, so nobody can join until someone leaves."},
+	{CodeChatRestricted, DomainChat, http.StatusForbidden, "Restricted in this group", "An administrator has stopped the caller from sending in this group. me.restricted_until says until when."},
+	{CodeChatBanned, DomainChat, http.StatusForbidden, "Banned from this group", "The caller is banned from this group and cannot join it by any route until the ban ends or is lifted."},
+	{CodeChatSlowMode, DomainChat, http.StatusTooManyRequests, "Slow mode", "The group limits how often a member may send. Retry-After says how many seconds to wait."},
+	{CodeChatGroupSuspended, DomainChat, http.StatusForbidden, "Group suspended", "The platform has suspended this group: members can read it and leave it, and nothing else."},
 }
 
 var Reasons = []ReasonDef{

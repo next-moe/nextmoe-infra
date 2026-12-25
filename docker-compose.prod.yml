@@ -753,8 +753,8 @@ services:
   # reads kun_galgame_infra (tokens, oauth_clients, user names, the
   # deleted-accounts feed) and kun_community (follows, blocks, trust level).
   # Public on api.nextmoe.dev/v2/chat; pushes go through centrifugo below.
-  # Report forwarding to trust stays off until the chat_message subject kind
-  # is registered for each site (callback http://chat:9285/trust/callback,
+  # Report forwarding to trust stays off until the chat_message and chat_group
+  # subject kinds are registered for each site (callback http://chat:9285/trust/callback,
   # secret = KUN_CHAT_TRUST_CALLBACK_SECRET): until then reports wait in
   # chat_report. Chat forwards for every site, so its trust client must also be
   # in trust's KUN_TRUST_FORWARDER_CLIENT_IDS.
@@ -817,7 +817,10 @@ services:
       CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${KUN_CHAT_REALTIME_TOKEN_SECRET:-}
       CENTRIFUGO_HTTP_API_KEY: ${KUN_CHAT_CENTRIFUGO_API_KEY:-}
       CENTRIFUGO_CLIENT_ALLOWED_ORIGINS: "https://www.kungal.com https://kungal.com https://www.moyu.moe https://moyu.moe https://www.letmoe.com https://letmoe.com"
-      CENTRIFUGO_CHANNEL_NAMESPACES: '[{"name":"user"}]'
+      CENTRIFUGO_CHANNEL_NAMESPACES: '[{"name":"user"},{"name":"group"}]'
+      # A person can be in 200 groups, each one channel. At the default of 128
+      # a connection whose token names more is never accepted.
+      CENTRIFUGO_CLIENT_CHANNEL_LIMIT: "256"
       CENTRIFUGO_HEALTH_ENABLED: "true"
     expose: ["8000"]
     labels:

@@ -157,6 +157,11 @@ func (v *visibility) sees(uid int64, m model.ChatMessage) bool {
 		m.Seq >= mem.VisibleFromSeq && m.Seq > mem.ClearedThroughSeq && !v.hidden[[2]int64{uid, m.ID}]
 }
 
+func (v *visibility) beforeJoining(uid int64, m model.ChatMessage) bool {
+	mem, ok := v.members[[2]int64{m.ConversationID, uid}]
+	return ok && m.Seq < mem.VisibleFromSeq
+}
+
 func unavailablePreview(r model.ChatMessage) *dto.ReplyPreview {
 	return &dto.ReplyPreview{Seq: r.Seq, SenderID: dto.ID(r.SenderID), Deleted: true, Entities: []dto.Entity{}}
 }
@@ -232,9 +237,13 @@ func (s *Service) hydrate(db *gorm.DB, viewer int64, msgs []model.ChatMessage) (
 		var reply *dto.ReplyPreview
 		if m.ReplyToSeq != nil {
 			if r, ok := replies[seqKey{m.ConversationID, *m.ReplyToSeq}]; ok {
-				if vis.sees(viewer, r) {
+				switch {
+				case vis.beforeJoining(viewer, r):
+					reply = withheldPreview(r)
+					m.ReplyQuote = nil
+				case vis.sees(viewer, r):
 					reply = replyPreview(r)
-				} else {
+				default:
 					reply = unavailablePreview(r)
 				}
 			}
@@ -257,6 +266,7 @@ func dialogView(m model.ChatMember) dto.DialogState {
 		Role: m.Role, Accepted: m.AcceptedAt != nil, LastReadSeq: m.LastReadSeq, UnreadCount: m.UnreadCount,
 		MarkedUnread: m.MarkedUnread, ClearedThroughSeq: m.ClearedThroughSeq, VisibleFromSeq: m.VisibleFromSeq,
 		MutedUntil: m.MutedUntil, Archived: m.ArchivedAt != nil, PinnedRank: m.PinnedRank, Draft: draftView(m.Draft),
+		NotificationLevel: model.NotifyAll,
 	}
 }
 
@@ -282,11 +292,14 @@ func peerReadSeqs(db *gorm.DB, viewer int64, convs []model.ChatConversation) (ma
 	if len(convs) == 0 {
 		return out, nil
 	}
-	ids := make([]int64, len(convs))
-	kind := map[int64]string{}
-	for i, c := range convs {
-		ids[i] = c.ID
-		kind[c.ID] = c.Kind
+	var ids []int64
+	for _, c := range convs {
+		if c.Kind == model.KindDirect {
+			ids = append(ids, c.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
 	}
 	var rows []peerRead
 	if err := db.Raw(`
@@ -299,7 +312,7 @@ func peerReadSeqs(db *gorm.DB, viewer int64, convs []model.ChatConversation) (ma
 		return nil, err
 	}
 	for _, r := range rows {
-		if kind[r.ConversationID] == model.KindDirect && !r.AllAccepted {
+		if !r.AllAccepted {
 			out[r.ConversationID] = 0
 			continue
 		}
@@ -336,14 +349,26 @@ func lastVisible(db *gorm.DB, viewer int64, ids []int64) (map[int64]model.ChatMe
 type dialogRow struct {
 	Member model.ChatMember
 	Conv   model.ChatConversation
+	Group  *model.ChatGroup
+	at     time.Time
 }
 
 func (s *Service) conversationViews(db *gorm.DB, viewer int64, rows []dialogRow) ([]dto.Conversation, []int64, error) {
 	convs := make([]model.ChatConversation, len(rows))
-	ids := make([]int64, len(rows))
+	ids := make([]int64, 0, len(rows))
+	var groupIDs []int64
 	for i, r := range rows {
 		convs[i] = r.Conv
-		ids[i] = r.Conv.ID
+		if r.Group != nil {
+			groupIDs = append(groupIDs, r.Conv.ID)
+		}
+		if !invitedOnly(r) {
+			ids = append(ids, r.Conv.ID)
+		}
+	}
+	counts, err := groupCounts(db, viewer, groupIDs)
+	if err != nil {
+		return nil, nil, err
 	}
 	reads, err := peerReadSeqs(db, viewer, convs)
 	if err != nil {
@@ -379,9 +404,10 @@ func (s *Service) conversationViews(db *gorm.DB, viewer int64, rows []dialogRow)
 			PeerReadSeq: reads[c.ID], CreatedAt: c.CreatedAt, Me: dialogView(r.Member),
 			LastMessage: byConv[c.ID],
 		}
-		if c.PhotoImageHash != nil {
-			u := s.imageURL(*c.PhotoImageHash)
-			out[i].PhotoURL = &u
+		out[i].PhotoURL = s.photoURL(c)
+		if r.Group != nil {
+			out[i].Group = groupView(c, *r.Group)
+			out[i].Me = groupDialogView(r.Member, c, *r.Group, counts[c.ID], s.now())
 		}
 		if peer != nil {
 			userIDs = append(userIDs, *peer)

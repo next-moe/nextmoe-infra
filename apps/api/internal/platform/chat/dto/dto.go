@@ -73,6 +73,7 @@ type ReplyPreview struct {
 	Entities  []Entity `json:"entities" doc:"only the entities that fall entirely inside text"`
 	MediaType *string  `json:"media_type" enum:"photo,sticker"`
 	Deleted   bool     `json:"deleted" doc:"the replied message is gone for the caller: deleted for everyone, or hidden or cleared by the caller; text is empty"`
+	Omitted   bool     `json:"omitted" doc:"the replied message is older than what some member of the group may read, or than what the caller may read, so its text is left out"`
 }
 
 type Quote struct {
@@ -145,6 +146,11 @@ type DialogState struct {
 	Archived          bool       `json:"archived"`
 	PinnedRank        *int16     `json:"pinned_rank" doc:"null = not pinned; a higher rank sits higher"`
 	Draft             *Draft     `json:"draft"`
+
+	NotificationLevel  string     `json:"notification_level" enum:"all,mentions" doc:"what counts toward the badge and notifies; always all in a direct conversation"`
+	UnreadMentionCount int32      `json:"unread_mention_count" doc:"group only: unread messages that mention or answer the caller"`
+	RestrictedUntil    *time.Time `json:"restricted_until" doc:"group only: until when an administrator has stopped the caller from sending; 9999-12-31 = until lifted"`
+	NextSendAt         *time.Time `json:"next_send_at" doc:"group only: when slow mode next lets the caller send; null = now"`
 }
 
 type Conversation struct {
@@ -158,21 +164,23 @@ type Conversation struct {
 	PeerID         *string     `json:"peer_id" doc:"direct only: the other person"`
 	MemberCount    int32       `json:"member_count"`
 	LastSeq        int64       `json:"last_seq"`
-	PeerReadSeq    int64       `json:"peer_read_seq" doc:"how far the others have read: direct = the peer's position (0 while the caller's request is pending), group = the furthest any other member has read"`
+	PeerReadSeq    int64       `json:"peer_read_seq" doc:"how far the others have read: direct = the peer's position (0 while the caller's request is pending), always 0 for a group (see GET /v2/chat/messages/{id}/read-by)"`
 	CreatedAt      time.Time   `json:"created_at"`
 	Me             DialogState `json:"me"`
 	LastMessage    *Message    `json:"last_message" doc:"the newest message the caller can see"`
+	Group          *GroupInfo  `json:"group" doc:"null for a direct conversation"`
 }
 
 type Member struct {
-	UserID   string    `json:"user_id"`
-	Role     string    `json:"role" enum:"owner,admin,member"`
-	JoinedAt time.Time `json:"joined_at"`
+	UserID          string     `json:"user_id"`
+	Role            string     `json:"role" enum:"owner,admin,member"`
+	JoinedAt        time.Time  `json:"joined_at"`
+	RestrictedUntil *time.Time `json:"restricted_until" doc:"until when an administrator has stopped them from sending; a time in the past no longer applies"`
 }
 
 type ConversationDetail struct {
 	Conversation
-	Members        []Member  `json:"members"`
+	Members        []Member  `json:"members" doc:"a group lists only its owner and administrators here; page the rest with GET /v2/chat/conversations/{id}/members"`
 	PinnedSeqs     []int64   `json:"pinned_seqs" doc:"pinned messages, most recently pinned first"`
 	PinnedMessages []Message `json:"pinned_messages" doc:"the pinned messages themselves, in the order of pinned_seqs, as the caller sees them"`
 }
@@ -188,7 +196,7 @@ type User struct {
 type Update struct {
 	Object         string          `json:"object" enum:"update"`
 	UpdateSeq      int64           `json:"update_seq" doc:"position in the caller's own update stream, from 1 with no gaps"`
-	Kind           string          `json:"kind" enum:"new_message,edit_message,delete_messages,read_inbox,read_outbox,message_reactions,pinned_messages,dialog,hide_messages,clear_history,member,conversation"`
+	Kind           string          `json:"kind" enum:"new_message,edit_message,delete_messages,read_inbox,read_outbox,message_reactions,pinned_messages,dialog,hide_messages,clear_history,member,conversation,group_joined,group_left,mention"`
 	ConversationID string          `json:"conversation_id"`
 	Data           json.RawMessage `json:"data" doc:"kind-specific; see the chat contract"`
 	CreatedAt      time.Time       `json:"created_at"`
@@ -200,6 +208,9 @@ type State struct {
 	UnreadConversationCount int64  `json:"unread_conversation_count" doc:"accepted, unmuted conversations with anything unread"`
 	UnreadMessageCount      int64  `json:"unread_message_count" doc:"unread messages across accepted, unmuted conversations"`
 	RequestCount            int64  `json:"request_count" doc:"conversations waiting in message requests"`
+
+	MayCreateGroup bool         `json:"may_create_group" doc:"whether to offer the caller a way to create a group; only answered with groups=true"`
+	Groups         []GroupState `json:"groups,omitzero" doc:"with groups=true: every group the caller is in, so that a client can keep its unread badge right by itself while group messages arrive"`
 }
 
 type Settings struct {
