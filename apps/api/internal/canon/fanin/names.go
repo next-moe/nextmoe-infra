@@ -92,6 +92,9 @@ func titled(titles []string, ex verify.Excerpt) bool {
 	for _, t := range titles {
 		want = append(want, identity.TitleKeys(t)...)
 	}
+	if sameSeriesNamed(ex.Lines, want) {
+		return true
+	}
 	for _, l := range ex.Lines {
 		r := romanVolumes(l)
 		for _, form := range []string{l, withoutRuby(l), r, withoutRuby(r)} {
@@ -176,6 +179,26 @@ func lineTitled(l string, want []string) bool {
 func seriesNamed(line string, want []string) bool {
 	head, ok := strings.CutSuffix(identity.TitleKey(line), "シリーズ")
 	return ok && slices.Contains(want, head)
+}
+
+// sameSeriesNamed reads the 「同じシリーズの作品」 list of a KADOKAWA product
+// page, which names no series: the name is what every title in the list has,
+// 「影執事マルク」 of 「影執事マルクの手違い」 and 「影執事マルクの迎撃」. Each title
+// stands there twice, as its image's text and as its link.
+func sameSeriesNamed(lines []string, want []string) bool {
+	at := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "同じシリーズの作品") })
+	if at < 0 {
+		return false
+	}
+	var titles []string
+	for i := at + 1; i < len(lines); i++ {
+		if k := identity.TitleKey(lines[i]); lines[i] == lines[i-1] && !slices.Contains(titles, k) {
+			titles = append(titles, k)
+		}
+	}
+	return len(titles) > 1 && slices.ContainsFunc(want, func(w string) bool {
+		return utf8.RuneCountInString(w) >= 4 && !slices.ContainsFunc(titles, func(k string) bool { return !strings.Contains(k, w) })
+	})
 }
 
 var rubyRe = regexp.MustCompile(`( ?)\([\p{Hiragana}\p{Katakana}ー・]+\)`)

@@ -110,6 +110,36 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 			want:   true,
 		},
 		{
+			name:   "what every title of a same-series list has",
+			titles: []string{"影執事マルク"},
+			lines:  []string{"同じシリーズの作品", "同じシリーズの作品一覧", "影執事マルクの手違い", "影執事マルクの手違い", "手島 史詞", "影執事マルクの迎撃", "影執事マルクの迎撃", "手島 史詞 他"},
+			want:   true,
+		},
+		{
+			name:   "a name one title of the list lacks",
+			titles: []string{"影執事マルクの手"},
+			lines:  []string{"同じシリーズの作品", "同じシリーズの作品一覧", "影執事マルクの手違い", "影執事マルクの手違い", "手島 史詞", "影執事マルクの迎撃", "影執事マルクの迎撃", "手島 史詞 他"},
+			want:   false,
+		},
+		{
+			name:   "a same-series list of one title",
+			titles: []string{"影執事マルク"},
+			lines:  []string{"同じシリーズの作品", "同じシリーズの作品一覧", "影執事マルクの手違い", "影執事マルクの手違い", "手島 史詞"},
+			want:   false,
+		},
+		{
+			name:   "titles outside a same-series list",
+			titles: []string{"影執事マルク"},
+			lines:  []string{"影執事マルクの手違い", "影執事マルクの手違い", "手島 史詞", "影執事マルクの迎撃", "影執事マルクの迎撃", "手島 史詞 他"},
+			want:   false,
+		},
+		{
+			name:   "too short to be a series name",
+			titles: []string{"マルク"},
+			lines:  []string{"同じシリーズの作品", "同じシリーズの作品一覧", "影執事マルクの手違い", "影執事マルクの手違い", "手島 史詞", "影執事マルクの迎撃", "影執事マルクの迎撃", "手島 史詞 他"},
+			want:   false,
+		},
+		{
 			name:   "another series in the list",
 			titles: []string{"ブギーポップ"},
 			lines:  []string{"『ブギーポップ・クロス』シリーズ"},
