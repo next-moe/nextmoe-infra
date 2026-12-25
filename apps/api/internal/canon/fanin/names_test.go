@@ -391,6 +391,68 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 			lines:  []string{"誰殺了勇者 賢者之章"},
 			want:   false,
 		},
+		{
+			name:   "a first volume's special edition",
+			titles: []string{"惡之默示錄─黑社會帝王，即使死了也會支配異世界─"},
+			lines:  []string{"惡之默示錄─黑社會帝王，即使死了也會支配異世界─（首刷限定版）"},
+			want:   true,
+		},
+		{
+			name:   "an appendix edition",
+			titles: []string{"領民ゼロ領主の勘違いハーレム。"},
+			lines:  []string{"原文書名： 領民ゼロ領主の勘違いハーレム。"},
+			want:   true,
+		},
+		{
+			name:   "a bracket that is no edition",
+			titles: []string{"惡之默示錄"},
+			lines:  []string{"惡之默示錄（黑社會帝王）"},
+			want:   false,
+		},
+		{
+			name:   "a title in the other script",
+			titles: []string{"織田信奈の野望 全国版"},
+			part:   partNamed{label: "外伝", subtitle: "邪気眼竜政宗"},
+			lines:  []string{"織田信奈の野望 全國版 外伝 邪気眼竜政宗"},
+			want:   true,
+		},
+		{
+			name:   "a side story in the other script",
+			titles: []string{"無頭騎士異聞錄 DuRaRaRa!!"},
+			part:   partNamed{label: "外伝！？"},
+			lines:  []string{"無頭騎士異聞錄 DuRaRaRa!!外傳!?"},
+			want:   true,
+		},
+		{
+			name:   "a volume counted in lessons",
+			titles: []string{"冰川老師想交個宅宅男友"},
+			lines:  []string{"冰川老師想交個宅宅男友 第一堂課"},
+			want:   true,
+		},
+		{
+			name:   "a blurb that numbers the book in its series",
+			titles: []string{"涼宮春日"},
+			lines:  []string{"超人氣校園小說，涼宮春日系列第六彈！"},
+			want:   true,
+		},
+		{
+			name:   "a blurb that calls the book one of a series",
+			titles: []string{"屠龍者布倫希爾德"},
+			lines:  []string{"《屠龍者布倫希爾德》系列作！"},
+			want:   true,
+		},
+		{
+			name:   "an illustrator's list of works",
+			titles: []string{"屠龍者布倫希爾德"},
+			lines:  []string{"代表作有《屠龍者布倫希爾德》系列等。"},
+			want:   false,
+		},
+		{
+			name:   "a longer series in a blurb",
+			titles: []string{"布倫希爾德的"},
+			lines:  []string{"《屠龍者布倫希爾德》系列作！"},
+			want:   false,
+		},
 	}
 	for _, tc := range cases {
 		if got := titled(tc.titles, tc.part, verify.Excerpt{Lines: tc.lines}); got != tc.want {

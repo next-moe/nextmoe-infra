@@ -89,7 +89,9 @@ var (
 	// Shogakukan's page JSON names the series in a field of its own, and its
 	// title line runs 「人生 えくすとら」 straight on with no number to stop at.
 	seriesFieldRe = regexp.MustCompile(`^"series_name"\s*:\s*"([^"]+)"`)
-	bareVolRe     = regexp.MustCompile(`第?[0-9]+(?:\.[0-9]+)?[巻卷集]?`)
+	// 「冰川老師想交個宅宅男友 第一堂課」 is volume 1.
+	chineseVolRe = regexp.MustCompile(`^第[一二三四五六七八九十百]+(?:堂課|課|節|話|章|集|冊)`)
+	bareVolRe    = regexp.MustCompile(`第?[0-9]+(?:\.[0-9]+)?[巻卷集]?`)
 )
 
 // titled compares title keys, not strings: an edition's page prints the
@@ -104,14 +106,39 @@ func titled(titles []string, part partNamed, ex verify.Excerpt) bool {
 	}
 	for _, l := range ex.Lines {
 		r := romanVolumes(l)
-		for _, form := range []string{l, withoutRuby(l), r, withoutRuby(r)} {
-			if lineTitled(form, want) || spansTitle(form, titles) || seriesNamed(form, want) ||
-				registryNamed(form, want) || labelled(form, titles, part.label) || subtitled(form, titles, part.subtitle) {
+		for _, form := range []string{l, withoutRuby(l), r, withoutRuby(r), withoutEditionMark(l)} {
+			if formTitled(form, titles, want, part) {
 				return true
 			}
 		}
+		// A translation prints the same words in its own characters:
+		// 「織田信奈の野望 全國版 外伝 …」 for 全国版.
+		if fold := identity.FoldScript; formTitled(fold(l), folded(titles), folded(want), partNamed{fold(part.label), fold(part.subtitle)}) {
+			return true
+		}
 	}
 	return false
+}
+
+func formTitled(form string, titles, want []string, part partNamed) bool {
+	return lineTitled(form, want) || spansTitle(form, titles) || seriesNamed(form, want) ||
+		registryNamed(form, want) || labelled(form, titles, part.label) || subtitled(form, titles, part.subtitle)
+}
+
+func folded(in []string) []string {
+	out := make([]string, len(in))
+	for i, s := range in {
+		out[i] = identity.FoldScript(s)
+	}
+	return out
+}
+
+var editionMarkRe = regexp.MustCompile(`\s*\([^()]*(?:限定|特裝|特装|首刷|初回|同梱|附錄|附録)[^()]*\)\s*$`)
+
+// withoutEditionMark drops what Tongli prints after the title of a first
+// volume's special edition: 「…成為異世界最強 …不能沒有我（首刷限定版）」.
+func withoutEditionMark(line string) string {
+	return editionMarkRe.ReplaceAllString(norm.NFKC.String(line), "")
 }
 
 // romanVolumes writes a Roman numeral character as its number. NFKC turns
@@ -186,7 +213,7 @@ func lineTitled(l string, want []string) bool {
 // 「『ブギーポップ』シリーズ」, the only place those series are named.
 func seriesNamed(line string, want []string) bool {
 	head, ok := strings.CutSuffix(identity.TitleKey(line), "シリーズ")
-	return ok && slices.Contains(want, head) || numberedInSeries(line, want)
+	return ok && slices.Contains(want, head) || numberedInSeries(line, want) || announcedInSeries(line, want)
 }
 
 var numberedInSeriesRe = regexp.MustCompile(`^(.+)系列\s*\([0-9]+(?:\.[0-9]+)?\)`)
@@ -202,6 +229,20 @@ func numberedInSeries(line string, want []string) bool {
 	head := identity.TitleKey(m[1])
 	return slices.ContainsFunc(want, func(w string) bool {
 		return head == w || utf8.RuneCountInString(w) >= 4 && strings.HasSuffix(head, w)
+	})
+}
+
+var announcedInSeriesRe = regexp.MustCompile(`([^\s,，。!?、:：;；]+)系列(?:作|第[0-9一二三四五六七八九十百]+[彈集部作]|最新[作彈集刊])`)
+
+// announcedInSeries reads a blurb that places this book in its series,
+// 「涼宮春日系列第六彈！」, 「《屠龍者布倫希爾德》系列作！」. An illustrator's list of
+// works says 「《…》系列」 with no number and no 作, and is not that.
+func announcedInSeries(line string, want []string) bool {
+	return slices.ContainsFunc(announcedInSeriesRe.FindAllStringSubmatch(norm.NFKC.String(line), -1), func(m []string) bool {
+		head := identity.TitleKey(m[1])
+		return slices.ContainsFunc(want, func(w string) bool {
+			return utf8.RuneCountInString(w) >= 4 && strings.HasSuffix(head, w)
+		})
 	})
 }
 
@@ -330,7 +371,7 @@ func volumeBounded(line, title string) bool {
 			return true
 		}
 		loc := embeddedVolRe.FindStringIndex(rest)
-		return loc != nil && loc[0] == 0
+		return loc != nil && loc[0] == 0 || chineseVolRe.MatchString(rest)
 	}
 	// Punctuation is gone from the key, so 「しました 2 ～前世の…」 reads 「2前」
 	// as a split-part mark and the bare number has to be tried as well.
