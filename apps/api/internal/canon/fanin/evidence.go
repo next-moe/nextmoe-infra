@@ -108,11 +108,6 @@ func (r *run) check(ctx context.Context, p registry.Property, c contract.Candida
 		if names, err = r.names(ctx, p.Ref, val); err != nil {
 			return out, refuse("SNAPSHOT_MISSING", "%v", err)
 		}
-		if p.Ref == "work" && r.partLabel != "" {
-			for _, n := range names[:len(names):len(names)] {
-				names = append(names, n+r.partLabel)
-			}
-		}
 	}
 	if len(c.Evidence) == 0 {
 		return out, refuse("EXCERPT_NOT_ON_PAGE", "no evidence cited")
@@ -126,7 +121,7 @@ func (r *run) check(ctx context.Context, p registry.Property, c contract.Candida
 		entailed := false
 		switch {
 		case p.Named && p.Ref == "work":
-			entailed = titled(names, ex)
+			entailed = titled(names, r.partLabel, ex)
 		case p.Named:
 			entailed = verify.Names(names, ex, rec != nil)
 		case rec != nil:

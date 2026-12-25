@@ -95,8 +95,9 @@ var (
 )
 
 // titled compares title keys, not strings: an edition's page prints the
-// series title with the volume and the subtitle run into it.
-func titled(titles []string, ex verify.Excerpt) bool {
+// series title with the volume and the subtitle run into it. label is the
+// proven label of the part in hand, or empty.
+func titled(titles []string, label string, ex verify.Excerpt) bool {
 	var want []string
 	for _, t := range titles {
 		want = append(want, identity.TitleKeys(t)...)
@@ -107,7 +108,8 @@ func titled(titles []string, ex verify.Excerpt) bool {
 	for _, l := range ex.Lines {
 		r := romanVolumes(l)
 		for _, form := range []string{l, withoutRuby(l), r, withoutRuby(r)} {
-			if lineTitled(form, want) || spansTitle(form, titles) || seriesNamed(form, want) {
+			if lineTitled(form, want) || spansTitle(form, titles) || seriesNamed(form, want) ||
+				registryNamed(form, want) || label != "" && labelled(form, titles, label) {
 				return true
 			}
 		}
@@ -188,6 +190,51 @@ func lineTitled(l string, want []string) bool {
 func seriesNamed(line string, want []string) bool {
 	head, ok := strings.CutSuffix(identity.TitleKey(line), "シリーズ")
 	return ok && slices.Contains(want, head)
+}
+
+// labelled reads a title with its volume's label run into it and anything
+// after: 「敗北女角太多了！SSS」, 「８６―エイティシックス―Ep.12 ねんどろいど…」. More of
+// a number or a Latin word after the label is another volume's.
+func labelled(line string, titles []string, label string) bool {
+	lk := identity.TitleKey(line)
+	return slices.ContainsFunc(titles, func(t string) bool {
+		rest, ok := strings.CutPrefix(lk, identity.TitleKey(t+label))
+		if !ok || identity.TitleKey(label) == "" {
+			return false
+		}
+		last, _ := utf8.DecodeLastRuneInString(identity.TitleKey(label))
+		next, _ := utf8.DecodeRuneInString(rest)
+		return !unicode.IsDigit(next) && !(isLatin(last) && isLatin(next))
+	})
+}
+
+func isLatin(r rune) bool { return r >= 'a' && r <= 'z' }
+
+var seriesStatementRe = regexp.MustCompile(`;\s*\S+\.\s+(.+)$`)
+
+// registryNamed reads the ways the national library places a series beside a
+// volume's own name: before a second " : " (「A&A : アンドロイド・アンド・
+// エイリアン : 未知との…」), after one with the number (「ずっと、スタンド・バイ・
+// ミー : フルメタル・パニック! 12」), or in the series statement (「富士見
+// ファンタジア文庫 ; や-2-3-2. バーガント反英雄譚」).
+func registryNamed(line string, want []string) bool {
+	l := norm.NFKC.String(line)
+	if m := seriesStatementRe.FindStringSubmatch(l); m != nil && slices.Contains(want, identity.TitleKey(m[1])) {
+		return true
+	}
+	parts := strings.Split(l, " : ")
+	for i := 1; i < len(parts); i++ {
+		if slices.Contains(want, identity.TitleKey(strings.Join(parts[:i], ""))) {
+			return true
+		}
+		tail := identity.TitleKey(parts[i])
+		if slices.ContainsFunc(want, func(w string) bool {
+			return utf8.RuneCountInString(w) >= 4 && tail != w && volumeBounded(tail, w)
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // sameSeriesNamed reads the 「同じシリーズの作品」 list of a KADOKAWA product

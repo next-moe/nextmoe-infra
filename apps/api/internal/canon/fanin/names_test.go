@@ -10,6 +10,7 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 	cases := []struct {
 		name   string
 		titles []string
+		label  string
 		lines  []string
 		want   bool
 	}{
@@ -259,9 +260,74 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 			lines:  []string{"ソードアート・オンライン28 ユナイタル・リングVII"},
 			want:   false,
 		},
+		{
+			name:   "a label then a premium's name",
+			titles: []string{"８６―エイティシックス―"},
+			label:  "Ep.12",
+			lines:  []string{"８６―エイティシックス―Ep.12 ねんどろいどヴラディレーナ・ミリーゼ ブラッディレジーナVer.付き特装版"},
+			want:   true,
+		},
+		{
+			name:   "a premium's name after another volume's label",
+			titles: []string{"８６―エイティシックス―"},
+			label:  "Ep.1",
+			lines:  []string{"８６―エイティシックス―Ep.12 ねんどろいどヴラディレーナ・ミリーゼ ブラッディレジーナVer.付き特装版"},
+			want:   false,
+		},
+		{
+			name:   "a label with nothing between it and the title",
+			titles: []string{"デート・ア・ライブ"},
+			label:  "アンコール",
+			lines:  []string{"デート・ア・ライブアンコール"},
+			want:   true,
+		},
+		{
+			name:   "the same label's next volume",
+			titles: []string{"デート・ア・ライブ"},
+			label:  "アンコール",
+			lines:  []string{"デート・ア・ライブアンコール2"},
+			want:   false,
+		},
+		{
+			name:   "a shorter Latin label",
+			titles: []string{"敗北女角太多了！"},
+			label:  "SS",
+			lines:  []string{"敗北女角太多了！SSS"},
+			want:   false,
+		},
+		{
+			name:   "a title NDL splits before its own subtitle",
+			titles: []string{"Ａ＆Ａ アンドロイド・アンド・エイリアン"},
+			lines:  []string{"A(エー)&A(エー) : アンドロイド・アンド・エイリアン : 未知との遭遇まさかの境遇"},
+			want:   true,
+		},
+		{
+			name:   "NDL's volume name before the series and its number",
+			titles: []string{"フルメタル・パニック！"},
+			lines:  []string{"ずっと、スタンド・バイ・ミー : フルメタル・パニック! 12"},
+			want:   true,
+		},
+		{
+			name:   "a subtitle that is another work's whole name",
+			titles: []string{"フルメタル・パニック！"},
+			lines:  []string{"ずっと、スタンド・バイ・ミー : フルメタル・パニック!"},
+			want:   false,
+		},
+		{
+			name:   "NDL's series statement",
+			titles: []string{"バーガント反英雄譚"},
+			lines:  []string{"富士見ファンタジア文庫 ; や-2-3-2. バーガント反英雄譚"},
+			want:   true,
+		},
+		{
+			name:   "a longer series in NDL's statement",
+			titles: []string{"バーガント"},
+			lines:  []string{"富士見ファンタジア文庫 ; や-2-3-2. バーガント反英雄譚"},
+			want:   false,
+		},
 	}
 	for _, tc := range cases {
-		if got := titled(tc.titles, verify.Excerpt{Lines: tc.lines}); got != tc.want {
+		if got := titled(tc.titles, tc.label, verify.Excerpt{Lines: tc.lines}); got != tc.want {
 			t.Errorf("%s: titled(%v, %v) = %v, want %v", tc.name, tc.titles, tc.lines, got, tc.want)
 		}
 	}
