@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"strings"
 	"testing"
 
 	"api/internal/canon/canontest"
@@ -337,6 +338,39 @@ func TestARefreshedRecordIsArchivedAsItsOwnVersion(t *testing.T) {
 	for _, v := range versions {
 		if v.ID == cited && v.Fields["date"] != "2025.8.8" {
 			t.Errorf("the cited version says %v", v.Fields["date"])
+		}
+	}
+}
+
+func TestATitleRunIntoItsPartsLabelNamesTheWork(t *testing.T) {
+	client, _ := canontest.Client(t)
+	canontest.Mode(t, client, "ln-pilot", registry.ModeAuto)
+	ctx := context.Background()
+	for _, c := range []struct {
+		label      string
+		line       int
+		want, says string
+	}{{"SSS", 1, "written", ""}, {"SS", 5, "refused", "c.work_id: "}} {
+		code, title := canontest.ISBN(), canontest.Title("太多了！")
+		pool := canontest.NewPool()
+		pool.NotFound = ErrNotFound
+		page := pool.AddSnapshot("https://www.kadokawa.co.jp/product/322508000515/", title+"SSS", "發售日：2025年08月08日", "ISBN："+code, title, "SS", "電撃文庫")
+		on := func(v any, line int) contract.Candidate {
+			return contract.Candidate{Value: canontest.Val(v), Evidence: []contract.Evidence{{SnapshotID: page.Hash, LineFrom: line, LineTo: line}}}
+		}
+		pool.Changeset("l1",
+			canontest.New("w", "work", props{"medium": {Value: canontest.Val("novel")}}),
+			canontest.New("t", "work_title", props{"work_id": canontest.Ref("w"), "text": on(title, 4), "lang": on("ja", 4), "kind": on("official", 4)}),
+			canontest.New("p", "work_part", props{"work_id": canontest.Ref("w"), "kind": on("volume", 1), "label": on(c.label, c.line)}),
+			canontest.New("r", "release", props{"lang": on("ja", 1), "format": on("paperback", 6), "released": on("2025-08-08", 2)}),
+			canontest.New("b", "book_release", props{"release_id": canontest.Ref("r"), "isbn13": on(code, 3)}),
+			canontest.New("c", "release_content", props{"release_id": canontest.Ref("r"), "work_id": on("ref:w", 1), "part_id": canontest.Ref("p")}),
+		)
+		if _, err := New(fresh("test"), pool, client).RunOnce(ctx, 10); err != nil {
+			t.Fatal(err)
+		}
+		if a := pool.Take(); len(a) != 1 || a[0].Result != c.want || !strings.HasPrefix(a[0].Detail, c.says) {
+			t.Errorf("label %s: %+v", c.label, a)
 		}
 	}
 }

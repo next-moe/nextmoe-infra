@@ -44,6 +44,8 @@ type run struct {
 	// row is the changeset being checked; its own entities are named by their
 	// properties, not by canon.
 	row *contract.Changeset
+	// partLabel is the label of the part whose work_id is being checked.
+	partLabel string
 	// broken is a pool failure met while checking; a refusal built on it would
 	// be a verdict on evidence nobody read.
 	broken error
@@ -105,6 +107,11 @@ func (r *run) check(ctx context.Context, p registry.Property, c contract.Candida
 		var err error
 		if names, err = r.names(ctx, p.Ref, val); err != nil {
 			return out, refuse("SNAPSHOT_MISSING", "%v", err)
+		}
+		if p.Ref == "work" && r.partLabel != "" {
+			for _, n := range names[:len(names):len(names)] {
+				names = append(names, n+r.partLabel)
+			}
 		}
 	}
 	if len(c.Evidence) == 0 {

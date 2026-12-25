@@ -66,6 +66,10 @@ func (f *Fanin) prepare(ctx context.Context, r *run, row contract.OutboxRow) (*i
 			if ne.Entity == "work_part" && key == "ordinal" {
 				continue
 			}
+			r.partLabel = ""
+			if ne.Entity == "release_content" && key == "work_id" {
+				r.partLabel = r.labelOf(ne.Properties["part_id"])
+			}
 			v, ck, rf := f.property(ctx, r, ne.Entity, key, c)
 			if rf != nil {
 				rf.detail = ne.Ref + "." + key + ": " + rf.detail

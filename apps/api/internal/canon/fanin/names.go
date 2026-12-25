@@ -51,6 +51,15 @@ func (r *run) names(ctx context.Context, entity string, val any) ([]string, erro
 	return out, rows.Err()
 }
 
+// labelOf is the label the changeset gives the part a volume holds. A page
+// that prints 「敗北女角太多了！SSS」 names the work and that part.
+func (r *run) labelOf(part contract.Candidate) string {
+	if labels := r.rowNames("work_part", "", "label", strings.TrimPrefix(unquoted(part), "ref:")); len(labels) == 1 {
+		return labels[0]
+	}
+	return ""
+}
+
 func (r *run) rowNames(entity, parent, property, ref string) []string {
 	if r.row == nil {
 		return nil
