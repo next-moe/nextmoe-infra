@@ -514,7 +514,9 @@ message would come back as thousands of requests.
    newest page.
 5. The badge: `GET /state?groups=true` answers `groups`, one entry per group with
    what a list row needs. Count from there: a new `message` by someone else adds
-   one to `unread_count`; `mention` and `group_read` carry the new numbers. A
+   to `unread_count` how far its `seq` is past the last one known, which is one
+   unless updates were let go; the next `/state` puts right what joining notices
+   and deletions made of it. `mention` and `group_read` carry the new numbers. A
    group lights the badge when it is not muted and has an unread mention, a manual
    mark, or, with `notification_level: "all"`, anything unread. Ask for `/state`
    again only on opening the page, on reconnecting, and at most once a minute on
