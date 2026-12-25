@@ -51,13 +51,19 @@ func (r *run) names(ctx context.Context, entity string, val any) ([]string, erro
 	return out, rows.Err()
 }
 
-// labelOf is the label the changeset gives the part a volume holds. A page
-// that prints 「敗北女角太多了！SSS」 names the work and that part.
-func (r *run) labelOf(part contract.Candidate) string {
-	if labels := r.rowNames("work_part", "", "label", strings.TrimPrefix(unquoted(part), "ref:")); len(labels) == 1 {
-		return labels[0]
+// partNamed is the label and subtitle the changeset gives the part a volume
+// holds, each proven on its own evidence.
+type partNamed struct{ label, subtitle string }
+
+func (r *run) partOf(part contract.Candidate) partNamed {
+	ref := strings.TrimPrefix(unquoted(part), "ref:")
+	one := func(property string) string {
+		if v := r.rowNames("work_part", "", property, ref); len(v) == 1 {
+			return v[0]
+		}
+		return ""
 	}
-	return ""
+	return partNamed{one("label"), one("subtitle")}
 }
 
 func (r *run) rowNames(entity, parent, property, ref string) []string {
@@ -95,9 +101,8 @@ var (
 )
 
 // titled compares title keys, not strings: an edition's page prints the
-// series title with the volume and the subtitle run into it. label is the
-// proven label of the part in hand, or empty.
-func titled(titles []string, label string, ex verify.Excerpt) bool {
+// series title with the volume and the subtitle run into it.
+func titled(titles []string, part partNamed, ex verify.Excerpt) bool {
 	var want []string
 	for _, t := range titles {
 		want = append(want, identity.TitleKeys(t)...)
@@ -109,7 +114,7 @@ func titled(titles []string, label string, ex verify.Excerpt) bool {
 		r := romanVolumes(l)
 		for _, form := range []string{l, withoutRuby(l), r, withoutRuby(r)} {
 			if lineTitled(form, want) || spansTitle(form, titles) || seriesNamed(form, want) ||
-				registryNamed(form, want) || label != "" && labelled(form, titles, label) {
+				registryNamed(form, want) || labelled(form, titles, part.label) || subtitled(form, titles, part.subtitle) {
 				return true
 			}
 		}
@@ -206,6 +211,30 @@ func labelled(line string, titles []string, label string) bool {
 		next, _ := utf8.DecodeRuneInString(rest)
 		return !unicode.IsDigit(next) && !(isLatin(last) && isLatin(next))
 	})
+}
+
+// subtitled reads a line that is the title and the part's subtitle and nothing
+// else, parted by a space (「されど罪人は竜と踊る Ａｓｓａｕｌｔ」) or in the
+// national library's order (「影の皇子 : タザリア王国物語」). Run together they
+// would let 「魔王」 name 「魔王学院の…」.
+func subtitled(line string, titles []string, subtitle string) bool {
+	sub := identity.TitleKey(subtitle)
+	if sub == "" {
+		return false
+	}
+	named := func(s string) bool {
+		return slices.ContainsFunc(titles, func(t string) bool { return identity.TitleKey(s) == identity.TitleKey(t) })
+	}
+	l := norm.NFKC.String(line)
+	if head, tail, ok := strings.Cut(l, " : "); ok && identity.TitleKey(head) == sub && named(tail) {
+		return true
+	}
+	for i, r := range l {
+		if r == ' ' && identity.TitleKey(l[i:]) == sub && named(l[:i]) {
+			return true
+		}
+	}
+	return false
 }
 
 func isLatin(r rune) bool { return r >= 'a' && r <= 'z' }

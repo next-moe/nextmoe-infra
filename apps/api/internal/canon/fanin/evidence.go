@@ -44,8 +44,8 @@ type run struct {
 	// row is the changeset being checked; its own entities are named by their
 	// properties, not by canon.
 	row *contract.Changeset
-	// partLabel is the label of the part whose work_id is being checked.
-	partLabel string
+	// part is the part whose work_id is being checked.
+	part partNamed
 	// broken is a pool failure met while checking; a refusal built on it would
 	// be a verdict on evidence nobody read.
 	broken error
@@ -121,7 +121,7 @@ func (r *run) check(ctx context.Context, p registry.Property, c contract.Candida
 		entailed := false
 		switch {
 		case p.Named && p.Ref == "work":
-			entailed = titled(names, r.partLabel, ex)
+			entailed = titled(names, r.part, ex)
 		case p.Named:
 			entailed = verify.Names(names, ex, rec != nil)
 		case rec != nil:

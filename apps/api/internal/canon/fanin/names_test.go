@@ -10,7 +10,7 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 	cases := []struct {
 		name   string
 		titles []string
-		label  string
+		part   partNamed
 		lines  []string
 		want   bool
 	}{
@@ -263,35 +263,35 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 		{
 			name:   "a label then a premium's name",
 			titles: []string{"８６―エイティシックス―"},
-			label:  "Ep.12",
+			part:   partNamed{label: "Ep.12"},
 			lines:  []string{"８６―エイティシックス―Ep.12 ねんどろいどヴラディレーナ・ミリーゼ ブラッディレジーナVer.付き特装版"},
 			want:   true,
 		},
 		{
 			name:   "a premium's name after another volume's label",
 			titles: []string{"８６―エイティシックス―"},
-			label:  "Ep.1",
+			part:   partNamed{label: "Ep.1"},
 			lines:  []string{"８６―エイティシックス―Ep.12 ねんどろいどヴラディレーナ・ミリーゼ ブラッディレジーナVer.付き特装版"},
 			want:   false,
 		},
 		{
 			name:   "a label with nothing between it and the title",
 			titles: []string{"デート・ア・ライブ"},
-			label:  "アンコール",
+			part:   partNamed{label: "アンコール"},
 			lines:  []string{"デート・ア・ライブアンコール"},
 			want:   true,
 		},
 		{
 			name:   "the same label's next volume",
 			titles: []string{"デート・ア・ライブ"},
-			label:  "アンコール",
+			part:   partNamed{label: "アンコール"},
 			lines:  []string{"デート・ア・ライブアンコール2"},
 			want:   false,
 		},
 		{
 			name:   "a shorter Latin label",
 			titles: []string{"敗北女角太多了！"},
-			label:  "SS",
+			part:   partNamed{label: "SS"},
 			lines:  []string{"敗北女角太多了！SSS"},
 			want:   false,
 		},
@@ -325,9 +325,37 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 			lines:  []string{"富士見ファンタジア文庫 ; や-2-3-2. バーガント反英雄譚"},
 			want:   false,
 		},
+		{
+			name:   "the title, a space and the subtitle",
+			titles: []string{"されど罪人は竜と踊る"},
+			part:   partNamed{subtitle: "Ａｓｓａｕｌｔ"},
+			lines:  []string{"されど罪人は竜と踊る Ａｓｓａｕｌｔ"},
+			want:   true,
+		},
+		{
+			name:   "the subtitle before the title in the registry",
+			titles: []string{"タザリア王国物語"},
+			part:   partNamed{subtitle: "影の皇子"},
+			lines:  []string{"影の皇子 : タザリア王国物語"},
+			want:   true,
+		},
+		{
+			name:   "the title and the subtitle run together",
+			titles: []string{"魔王"},
+			part:   partNamed{subtitle: "学院の不適合者"},
+			lines:  []string{"魔王学院の不適合者"},
+			want:   false,
+		},
+		{
+			name:   "more after the subtitle",
+			titles: []string{"されど罪人は竜と踊る"},
+			part:   partNamed{subtitle: "Ａｓｓａｕｌｔ"},
+			lines:  []string{"されど罪人は竜と踊る Ａｓｓａｕｌｔ Ｌｉｎｅ"},
+			want:   false,
+		},
 	}
 	for _, tc := range cases {
-		if got := titled(tc.titles, tc.label, verify.Excerpt{Lines: tc.lines}); got != tc.want {
+		if got := titled(tc.titles, tc.part, verify.Excerpt{Lines: tc.lines}); got != tc.want {
 			t.Errorf("%s: titled(%v, %v) = %v, want %v", tc.name, tc.titles, tc.lines, got, tc.want)
 		}
 	}
