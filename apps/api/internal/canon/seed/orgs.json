@@ -70,5 +70,6 @@
   {"key": "applibot", "kind": "company", "names": [{"text": "アプリボット", "lang": "ja"}]},
   {"key": "candy-voice", "kind": "brand", "legacy_id": 4974, "names": [{"text": "CANDY VOICE", "lang": "ja"}]},
   {"key": "acacia", "kind": "company", "legacy_id": 14250, "names": [{"text": "Acacia", "lang": "ja"}]},
-  {"key": "fifs", "kind": "circle", "legacy_id": 37206, "names": [{"text": "FiFS", "lang": "ja"}]}
+  {"key": "fifs", "kind": "circle", "legacy_id": 37206, "names": [{"text": "FiFS", "lang": "ja"}]},
+  {"key": "aic", "kind": "company", "legacy_id": 36750, "names": [{"text": "AIC", "lang": "ja"}]}
 ]
