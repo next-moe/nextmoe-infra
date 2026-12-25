@@ -80,6 +80,18 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 			want:   true,
 		},
 		{
+			name:   "a reading before NDL's subtitle mark",
+			titles: []string{"鍵開けキリエと封緘師"},
+			lines:  []string{"鍵開けキリエと封緘師(シギルムス) : 小箱は開くのを待っている"},
+			want:   true,
+		},
+		{
+			name:   "a spaced reading before NDL's subtitle mark",
+			titles: []string{"鍵開けキリエと封緘師"},
+			lines:  []string{"鍵開けキリエと封緘師 (シギルムス) : 小箱は開くのを待っている"},
+			want:   true,
+		},
+		{
 			name:   "keeps a kana subtitle after a space",
 			titles: []string{"ひだまり"},
 			lines:  []string{"ひだまり (スケッチ) 2"},

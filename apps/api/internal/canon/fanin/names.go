@@ -178,13 +178,14 @@ func seriesNamed(line string, want []string) bool {
 	return ok && slices.Contains(want, head)
 }
 
-var rubyRe = regexp.MustCompile(`( ?)\([\p{Hiragana}\p{Katakana}ー・]+\)( ?)`)
+var rubyRe = regexp.MustCompile(`( ?)\([\p{Hiragana}\p{Katakana}ー・]+\)`)
 
 // withoutRuby drops a reading NDL prints in brackets right after the word it
 // glosses: 「創約とある魔術の禁書目録(インデックス) 10」 names
 // 「創約とある魔術の禁書目録」. A bracket after a number is a subtitle, not a
 // reading, and so is one after a space unless a kanji comes before it: NDL also
-// prints 「棺姫 (ひつぎ) のチャイカ」.
+// prints 「棺姫 (ひつぎ) のチャイカ」. The space after it stays: taking it left
+// 「鍵開けキリエと封緘師(シギルムス) : 小箱は…」 without the " : " that ends the name.
 func withoutRuby(line string) string {
 	l := norm.NFKC.String(line)
 	var b strings.Builder
