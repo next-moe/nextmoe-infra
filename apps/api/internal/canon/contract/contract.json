@@ -1,5 +1,5 @@
 {
-  "version": "0.6.8",
+  "version": "0.6.9",
   "entities": [
     {
       "name": "book_release",
@@ -1083,7 +1083,8 @@
           "entailed_by": [
             "限定版",
             "特装版",
-            "特裝版"
+            "特裝版",
+            "同梱版"
           ]
         },
         {
@@ -2050,7 +2051,7 @@
         },
         "contract_version": {
           "enum": [
-            "0.6.8"
+            "0.6.9"
           ],
           "type": "string"
         },

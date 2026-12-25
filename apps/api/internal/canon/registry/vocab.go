@@ -40,7 +40,7 @@ var Vocabularies = []Vocabulary{
 	}},
 	{Name: "edition_kind", Terms: []Term{
 		{Key: "standard"},
-		{Key: "limited", EntailedBy: []string{"限定版", "特装版", "特裝版"}},
+		{Key: "limited", EntailedBy: []string{"限定版", "特装版", "特裝版", "同梱版"}},
 		{Key: "reprint", EntailedBy: []string{"新装版", "新裝版", "復刻"}},
 	}},
 	{Name: "format", Terms: []Term{
