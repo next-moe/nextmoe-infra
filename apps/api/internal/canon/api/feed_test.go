@@ -59,3 +59,39 @@ func TestFeedSearchAndETag(t *testing.T) {
 		t.Errorf("etag %q → %d (%d bytes)", tag, rec2.Code, rec2.Body.Len())
 	}
 }
+
+func TestSearchReadsWidthScriptAndNames(t *testing.T) {
+	client, _ := canontest.Client(t)
+	ctx := context.Background()
+	h, _ := New(client)
+	tag := fmt.Sprint(rand.Int64())
+	res, err := commit.New(client).Apply(ctx, commit.Changeset{Actor: commit.Actor{Kind: commit.ActorSystem, Key: "t"}, Changes: []commit.Change{
+		{Ref: "long", Entity: "work", Values: map[string]commit.Value{"medium": v("novel")}},
+		{Entity: "work_title", Values: map[string]commit.Value{"work_id": v("ref:long"), "text": v("続・刀劍Ｒｅ：" + tag), "lang": v("ja"), "kind": v("official")}},
+		{Ref: "whole", Entity: "work", Values: map[string]commit.Value{"medium": v("novel")}},
+		{Entity: "work_title", Values: map[string]commit.Value{"work_id": v("ref:whole"), "text": v("刀剣Ｒｅ：" + tag), "lang": v("ja"), "kind": v("official")}},
+		{Ref: "manga", Entity: "work", Values: map[string]commit.Value{"medium": v("manga")}},
+		{Entity: "work_title", Values: map[string]commit.Value{"work_id": v("ref:manga"), "text": v("刀剣Ｒｅ：" + tag), "lang": v("ja"), "kind": v("official")}},
+		{Ref: "p", Entity: "person", Values: map[string]commit.Value{}},
+		{Entity: "person_alias", Values: map[string]commit.Value{"person_id": v("ref:p"), "name": v("澤・Ｋｅｎ" + tag), "lang": v("ja")}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var works WorkList
+	get(t, h, "/v3/catalog/search?medium=novel&q="+url.QueryEscape("刀剑re:"+tag), &works)
+	if len(works.Items) != 2 || works.Items[0].ID != id(res.IDs["whole"]) || works.Items[1].ID != id(res.IDs["long"]) {
+		t.Errorf("works %+v", works.Items)
+	}
+
+	var persons PersonList
+	get(t, h, "/v3/catalog/persons?q="+url.QueryEscape("泽ken"+tag), &persons)
+	if len(persons.Items) != 1 || persons.Items[0].ID != id(res.IDs["p"]) {
+		t.Errorf("persons %+v", persons.Items)
+	}
+	get(t, h, "/v3/catalog/persons?q="+url.QueryEscape("！？"), &persons)
+	if len(persons.Items) != 0 {
+		t.Errorf("symbols alone found %d persons", len(persons.Items))
+	}
+}

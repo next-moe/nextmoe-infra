@@ -3,14 +3,12 @@ package api
 import (
 	"context"
 	"net/http"
-	"strings"
 	"time"
 
 	"api/internal/canon/ent"
-	"api/internal/canon/ent/predicate"
 	"api/internal/canon/ent/revision"
 	"api/internal/canon/ent/work"
-	"api/internal/canon/ent/worktitle"
+	"api/internal/canon/identity"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -67,53 +65,22 @@ func (a *API) feed(h huma.API) {
 			return &ChangesOutput{Body: out}, nil
 		})
 	huma.Register(h, huma.Operation{OperationID: "searchWorks", Method: http.MethodGet, Path: "/v3/catalog/search",
-		Summary: "Search works by title", Tags: []string{"works"}, Errors: []int{http.StatusBadRequest}},
+		Summary: "Search works by title", Description: "Matches any part of any title. Width, case, spacing and punctuation do not matter, nor whether a character is written in its simplified, traditional or Japanese form.",
+		Tags: []string{"works"}, Errors: []int{http.StatusBadRequest}},
 		func(ctx context.Context, in *SearchInput) (*WorkListOutput, error) {
-			q := strings.TrimSpace(in.Q)
-			titles := a.client.WorkTitle.Query().Where(worktitle.TextContainsFold(q)).Limit(in.Limit * 5)
-			ts, err := titles.All(ctx)
+			ids, err := identity.Search(ctx, a.client, "work", in.Medium, in.Q, 2*in.Limit)
 			if err != nil {
 				return nil, err
 			}
-			rank := map[int64]int{}
-			for _, t := range ts {
-				score := 2
-				switch {
-				case strings.EqualFold(t.Text, q):
-					score = 0
-				case strings.HasPrefix(strings.ToLower(t.Text), strings.ToLower(q)):
-					score = 1
-				}
-				if s, ok := rank[t.WorkID]; !ok || score < s {
-					rank[t.WorkID] = score
-				}
-			}
-			ids := make([]int64, 0, len(rank))
-			for w := range rank {
-				ids = append(ids, w)
-			}
-			preds := []predicate.Work{work.IDIn(ids...)}
-			if in.Medium != "" {
-				preds = append(preds, work.Medium(in.Medium))
-			}
-			ws, err := a.workQuery().Where(preds...).All(ctx)
+			ws, err := a.workQuery().Where(work.IDIn(ids...)).All(ctx)
 			if err != nil {
 				return nil, err
 			}
-			gone, err := a.goneSet(ctx, "work", workIDs(ws))
+			gone, err := a.goneSet(ctx, "work", ids)
 			if err != nil {
 				return nil, err
 			}
-			visible := ws[:0]
-			for _, w := range ws {
-				if !gone[w.ID] {
-					visible = append(visible, w)
-				}
-			}
-			sortByRank(visible, rank)
-			if len(visible) > in.Limit {
-				visible = visible[:in.Limit]
-			}
+			visible := inOrder(ws, ids, gone, in.Limit, func(w *ent.Work) int64 { return w.ID })
 			items, err := a.shapeWorks(ctx, visible)
 			if err != nil {
 				return nil, err
@@ -122,10 +89,16 @@ func (a *API) feed(h huma.API) {
 		})
 }
 
-func sortByRank(ws []*ent.Work, rank map[int64]int) {
-	for i := 1; i < len(ws); i++ {
-		for j := i; j > 0 && (rank[ws[j].ID] < rank[ws[j-1].ID] || rank[ws[j].ID] == rank[ws[j-1].ID] && ws[j].ID < ws[j-1].ID); j-- {
-			ws[j], ws[j-1] = ws[j-1], ws[j]
+func inOrder[T any](rows []T, ids []int64, gone map[int64]bool, limit int, idOf func(T) int64) []T {
+	byID := make(map[int64]T, len(rows))
+	for _, r := range rows {
+		byID[idOf(r)] = r
+	}
+	out := []T{}
+	for _, n := range ids {
+		if r, ok := byID[n]; ok && !gone[n] && len(out) < limit {
+			out = append(out, r)
 		}
 	}
+	return out
 }

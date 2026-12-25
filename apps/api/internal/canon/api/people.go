@@ -3,12 +3,15 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
+	"strings"
 
 	"api/internal/canon/ent"
 	"api/internal/canon/ent/credit"
 	"api/internal/canon/ent/org"
 	"api/internal/canon/ent/person"
 	"api/internal/canon/ent/personalias"
+	"api/internal/canon/identity"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -18,6 +21,8 @@ type PersonOutput struct{ Body Person }
 type PersonListInput struct {
 	AliasIDs string `query:"alias_ids" doc:"Alias ids, which include every legacy credit-name id (D19); at most 100."`
 	IDs      string `query:"ids"`
+	Q        string `query:"q" maxLength:"200" doc:"Words of any of the person's names, matched as GET /v3/catalog/search matches titles; best match first."`
+	Limit    int    `query:"limit" minimum:"1" maximum:"50" default:"20" doc:"Only for q=."`
 }
 
 type PersonList struct {
@@ -53,7 +58,7 @@ func (a *API) people(h huma.API) {
 			return &PersonOutput{Body: shapePerson(p)}, nil
 		})
 	huma.Register(h, huma.Operation{OperationID: "listPersons", Method: http.MethodGet, Path: "/v3/catalog/persons",
-		Summary: "Resolve persons by alias ids or ids", Tags: []string{"persons"}, Errors: []int{http.StatusBadRequest}},
+		Summary: "Resolve persons by alias ids or ids, or search them by name", Tags: []string{"persons"}, Errors: []int{http.StatusBadRequest}},
 		func(ctx context.Context, in *PersonListInput) (*PersonListOutput, error) {
 			q := a.personQuery()
 			switch {
@@ -69,8 +74,10 @@ func (a *API) people(h huma.API) {
 					return nil, err
 				}
 				q = q.Where(person.IDIn(ids...))
+			case strings.TrimSpace(in.Q) != "":
+				return a.searchPersons(ctx, in.Q, in.Limit)
 			default:
-				return nil, huma.Error400BadRequest("give alias_ids= or ids=")
+				return nil, huma.Error400BadRequest("give alias_ids=, ids= or q=")
 			}
 			ps, err := q.Limit(maxBatch).All(ctx)
 			if err != nil {
@@ -153,6 +160,38 @@ func shapeOrg(o *ent.Org) Org {
 		out.Names = append(out.Names, OrgName{Text: n.Text, Lang: n.Lang})
 	}
 	return out
+}
+
+func (a *API) searchPersons(ctx context.Context, q string, limit int) (*PersonListOutput, error) {
+	aliases, err := identity.Search(ctx, a.client, "person_alias", "", q, 2*limit)
+	if err != nil {
+		return nil, err
+	}
+	ps, err := a.personQuery().Where(person.HasAliasesWith(personalias.IDIn(aliases...))).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	owner := map[int64]int64{}
+	for _, p := range ps {
+		for _, al := range p.Edges.Aliases {
+			owner[al.ID] = p.ID
+		}
+	}
+	var ids []int64
+	for _, al := range aliases {
+		if p := owner[al]; p != 0 && !slices.Contains(ids, p) {
+			ids = append(ids, p)
+		}
+	}
+	gone, err := a.goneSet(ctx, "person", ids)
+	if err != nil {
+		return nil, err
+	}
+	out := PersonList{Items: []Person{}}
+	for _, p := range inOrder(ps, ids, gone, limit, func(p *ent.Person) int64 { return p.ID }) {
+		out.Items = append(out.Items, shapePerson(p))
+	}
+	return &PersonListOutput{Body: out}, nil
 }
 
 func (a *API) personQuery() *ent.PersonQuery {

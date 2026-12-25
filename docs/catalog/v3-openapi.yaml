@@ -2639,6 +2639,25 @@ paths:
           name: ids
           schema:
             type: string
+        - description: Words of any of the person's names, matched as GET /v3/catalog/search matches titles; best match first.
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Words of any of the person's names, matched as GET /v3/catalog/search matches titles; best match first.
+            maxLength: 200
+            type: string
+        - description: Only for q=.
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 20
+            description: Only for q=.
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
       responses:
         "200":
           content:
@@ -2664,7 +2683,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
-      summary: Resolve persons by alias ids or ids
+      summary: Resolve persons by alias ids or ids, or search them by name
       tags:
         - persons
   /v3/catalog/persons/{id}:
@@ -3122,6 +3141,7 @@ paths:
         - editing
   /v3/catalog/search:
     get:
+      description: Matches any part of any title. Width, case, spacing and punctuation do not matter, nor whether a character is written in its simplified, traditional or Japanese form.
       operationId: searchWorks
       parameters:
         - explode: false
