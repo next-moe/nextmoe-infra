@@ -73,5 +73,10 @@
   {"key": "fifs", "kind": "circle", "legacy_id": 37206, "names": [{"text": "FiFS", "lang": "ja"}]},
   {"key": "aic", "kind": "company", "legacy_id": 36750, "names": [{"text": "AIC", "lang": "ja"}]},
   {"key": "eastfish-studio", "kind": "company", "names": [{"text": "イーストフィッシュスタジオ", "lang": "ja"}]},
-  {"key": "tomytec", "kind": "company", "names": [{"text": "トミーテック", "lang": "ja"}]}
+  {"key": "tomytec", "kind": "company", "names": [{"text": "トミーテック", "lang": "ja"}]},
+  {"key": "fujimi-shobo", "kind": "company", "legacy_id": 38004, "names": [{"text": "富士見書房", "lang": "ja"}]},
+  {"key": "media-works", "kind": "company", "legacy_id": 37267, "names": [{"text": "メディアワークス", "lang": "ja"}]},
+  {"key": "ascii-media-works", "kind": "company", "legacy_id": 37786, "names": [{"text": "アスキー・メディアワークス", "lang": "ja"}]},
+  {"key": "kadokawa-shoten", "kind": "company", "legacy_id": 37330, "names": [{"text": "角川書店", "lang": "ja"}]},
+  {"key": "kadokawa-group-publishing", "kind": "company", "names": [{"text": "角川グループパブリッシング", "lang": "ja"}]}
 ]
