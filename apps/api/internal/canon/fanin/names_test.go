@@ -68,6 +68,42 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 			want:   true,
 		},
 		{
+			name:   "reads past a reading set off by spaces",
+			titles: []string{"棺姫のチャイカ"},
+			lines:  []string{"棺姫 (ひつぎ) のチャイカ IV"},
+			want:   true,
+		},
+		{
+			name:   "reads past a reading set off by a space before the volume",
+			titles: []string{"精霊使いの剣舞"},
+			lines:  []string{"精霊使いの剣舞 (ブレイドダンス) 5"},
+			want:   true,
+		},
+		{
+			name:   "keeps a kana subtitle after a space",
+			titles: []string{"ひだまり"},
+			lines:  []string{"ひだまり (スケッチ) 2"},
+			want:   false,
+		},
+		{
+			name:   "a series list's entry",
+			titles: []string{"青春ブタ野郎"},
+			lines:  []string{"青春ブタ野郎シリーズ"},
+			want:   true,
+		},
+		{
+			name:   "a series list's entry in brackets",
+			titles: []string{"ブギーポップ"},
+			lines:  []string{"『ブギーポップ』シリーズ"},
+			want:   true,
+		},
+		{
+			name:   "another series in the list",
+			titles: []string{"ブギーポップ"},
+			lines:  []string{"『ブギーポップ・クロス』シリーズ"},
+			want:   false,
+		},
+		{
 			name:   "keeps a bracketed subtitle after the volume",
 			titles: []string{"されど罪人は竜と踊る"},
 			lines:  []string{"されど罪人は竜と踊る(ドラッケン) 18 (ダイヤモンドダスト)"},

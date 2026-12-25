@@ -95,7 +95,7 @@ func titled(titles []string, ex verify.Excerpt) bool {
 	for _, l := range ex.Lines {
 		r := romanVolumes(l)
 		for _, form := range []string{l, withoutRuby(l), r, withoutRuby(r)} {
-			if lineTitled(form, want) || spansTitle(form, titles) {
+			if lineTitled(form, want) || spansTitle(form, titles) || seriesNamed(form, want) {
 				return true
 			}
 		}
@@ -171,19 +171,27 @@ func lineTitled(l string, want []string) bool {
 	return false
 }
 
-var rubyRe = regexp.MustCompile(`\([\p{Hiragana}\p{Katakana}ー・]+\)`)
+// seriesNamed reads KADOKAWA's list of series, 「青春ブタ野郎シリーズ」 and
+// 「『ブギーポップ』シリーズ」, the only place those series are named.
+func seriesNamed(line string, want []string) bool {
+	head, ok := strings.CutSuffix(identity.TitleKey(line), "シリーズ")
+	return ok && slices.Contains(want, head)
+}
+
+var rubyRe = regexp.MustCompile(`( ?)\([\p{Hiragana}\p{Katakana}ー・]+\)( ?)`)
 
 // withoutRuby drops a reading NDL prints in brackets right after the word it
 // glosses: 「創約とある魔術の禁書目録(インデックス) 10」 names
-// 「創約とある魔術の禁書目録」. A bracket after a space or a number is a
-// subtitle, not a reading.
+// 「創約とある魔術の禁書目録」. A bracket after a number is a subtitle, not a
+// reading, and so is one after a space unless a kanji comes before it: NDL also
+// prints 「棺姫 (ひつぎ) のチャイカ」.
 func withoutRuby(line string) string {
 	l := norm.NFKC.String(line)
 	var b strings.Builder
 	last := 0
-	for _, m := range rubyRe.FindAllStringIndex(l, -1) {
+	for _, m := range rubyRe.FindAllStringSubmatchIndex(l, -1) {
 		before, _ := utf8.DecodeLastRuneInString(l[:m[0]])
-		if !unicode.IsLetter(before) {
+		if !unicode.IsLetter(before) || m[3] > m[2] && !unicode.Is(unicode.Han, before) {
 			continue
 		}
 		b.WriteString(l[last:m[0]])
