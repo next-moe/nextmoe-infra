@@ -6,8 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"api/internal/canon/ent/migrate"
-	"api/internal/canon/ent/schema"
+	"api/internal/canon/model"
 	"api/internal/canon/registry"
 )
 
@@ -33,18 +32,6 @@ func TestContractIsCurrent(t *testing.T) {
 	}
 	if !bytes.Equal(got, want) {
 		t.Fatal("contract.json is stale; run go test ./internal/canon/contract -run TestContractIsCurrent -update, and bump Version when a published field changes")
-	}
-}
-
-func TestEveryEntSchemaIsListed(t *testing.T) {
-	listed := map[string]bool{}
-	for _, s := range schema.Entities {
-		listed[tableName(s)] = true
-	}
-	for _, tbl := range migrate.Tables {
-		if !listed[tbl.Name] {
-			t.Errorf("table %s has an ent schema missing from schema.Entities", tbl.Name)
-		}
 	}
 }
 
@@ -87,11 +74,11 @@ func TestAVocabDefaultIsNeverAPageReading(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defaults := map[string]any{}
-	for _, tbl := range migrate.Tables {
-		for _, col := range tbl.Columns {
-			if col.Default != nil {
-				defaults[tbl.Name+"."+col.Name] = col.Default
+	defaults := map[string]string{}
+	for _, e := range model.Entities {
+		for _, col := range e.Columns {
+			if col.Default != "" {
+				defaults[e.Name+"."+col.Name] = col.Default
 			}
 		}
 	}
@@ -111,9 +98,9 @@ func TestAVocabDefaultIsNeverAPageReading(t *testing.T) {
 			}
 			switch {
 			case term == nil:
-				t.Errorf("%s.%s defaults to %v, not a %s term", e.Name, p.Key, d, p.Vocab)
+				t.Errorf("%s.%s defaults to %s, not a %s term", e.Name, p.Key, d, p.Vocab)
 			case len(term.EntailedBy) > 0:
-				t.Errorf("%s.%s defaults to %v, a term pages print", e.Name, p.Key, d)
+				t.Errorf("%s.%s defaults to %s, a term pages print", e.Name, p.Key, d)
 			}
 			checked++
 		}

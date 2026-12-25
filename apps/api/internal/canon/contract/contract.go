@@ -1,33 +1,20 @@
-// Package contract builds the ingest contract (plan 05 §16) from the registry
-// annotations on the canon ent schema. contract.json is its committed output;
+// Package contract builds the ingest contract (plan 05 §16) from the declarations
+// in internal/canon/model. contract.json is its committed output;
 // the ingest repository syncs that file and never edits it.
 package contract
 
 import (
 	"encoding/json"
-	"fmt"
 	"reflect"
 	"sort"
 
-	"api/internal/canon/ent/schema"
+	"api/internal/canon/model"
 	"api/internal/canon/registry"
 
-	"entgo.io/ent"
-	"entgo.io/ent/dialect/entsql"
 	"github.com/danielgtaylor/huma/v2"
 )
 
 const Version = "0.6.9"
-
-// internalTables are canon's own bookkeeping; ingest never writes them.
-var internalTables = map[string]bool{
-	"revision": true, "evidence_snapshot": true, "evidence_record": true, "commit_key": true, "fanin_cursor": true,
-	"todo": true, "hold": true, "takedown": true, "xref_link": true,
-	"redirect": true, "merge_record": true,
-	"library_part_progress": true, "library_tombstone": true,
-	"identity_key": true, "program_state": true, "patrol": true, "title_verdict": true,
-	"hosted_image": true,
-}
 
 type Property struct {
 	Key      string `json:"key"`
@@ -54,14 +41,8 @@ type Contract struct {
 
 func Build() (Contract, error) {
 	c := Contract{Version: Version, Vocabularies: registry.Vocabularies, RefusalCodes: registry.RefusalCodes}
-	for _, s := range schema.Entities {
-		e, err := entity(s)
-		if err != nil {
-			return c, err
-		}
-		if !internalTables[e.Name] {
-			c.Entities = append(c.Entities, e)
-		}
+	for _, e := range model.Entities {
+		c.Entities = append(c.Entities, entity(e))
 	}
 	sort.Slice(c.Entities, func(i, j int) bool { return c.Entities[i].Name < c.Entities[j].Name })
 
@@ -93,38 +74,15 @@ func Build() (Contract, error) {
 	return c, nil
 }
 
-func entity(s ent.Interface) (Entity, error) {
-	e := Entity{Name: tableName(s)}
-	if e.Name == "" {
-		return e, fmt.Errorf("%T has no entsql.Table annotation", s)
-	}
-	for _, f := range s.Fields() {
-		d := f.Descriptor()
-		for _, a := range d.Annotations {
-			p, ok := a.(registry.Property)
-			if !ok || !p.Agent {
-				continue
-			}
-			e.Properties = append(e.Properties, Property{Key: d.Name, Optional: d.Optional, Property: p})
+// entity leaves out what ingest may not write: canon's own columns.
+func entity(m model.Entity) Entity {
+	e := Entity{Name: m.Name}
+	for _, c := range m.Columns {
+		if c.Property.Agent {
+			e.Properties = append(e.Properties, Property{Key: c.Name, Optional: c.Optional, Property: c.Property})
 		}
 	}
-	return e, nil
-}
-
-func tableName(s ent.Interface) string {
-	for _, a := range s.Annotations() {
-		switch t := a.(type) {
-		case entsql.Annotation:
-			if t.Table != "" {
-				return t.Table
-			}
-		case *entsql.Annotation:
-			if t.Table != "" {
-				return t.Table
-			}
-		}
-	}
-	return ""
+	return e
 }
 
 func pinEnums(defs map[string]*huma.Schema) {
@@ -158,16 +116,12 @@ func Marshal(c Contract) ([]byte, error) {
 // included; the commit service validates every write against it.
 func Index() map[string]map[string]registry.Property {
 	out := map[string]map[string]registry.Property{}
-	for _, s := range schema.Entities {
+	for _, e := range model.Entities {
 		props := map[string]registry.Property{}
-		for _, f := range s.Fields() {
-			for _, a := range f.Descriptor().Annotations {
-				if p, ok := a.(registry.Property); ok {
-					props[f.Descriptor().Name] = p
-				}
-			}
+		for _, c := range e.Columns {
+			props[c.Name] = c.Property
 		}
-		out[tableName(s)] = props
+		out[e.Name] = props
 	}
 	return out
 }
