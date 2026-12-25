@@ -19,7 +19,7 @@
   {"key": "overlap-bunko", "kind": "label", "parent": "overlap", "names": [{"text": "オーバーラップ文庫", "lang": "ja"}]},
   {"key": "chingwin-bunko", "kind": "label", "parent": "chingwin", "names": [{"text": "青文文庫", "lang": "zh-Hant"}]},
   {"key": "type-moon", "kind": "company", "legacy_id": 16, "names": [{"text": "TYPE-MOON", "lang": "ja"}]},
-  {"key": "nitroplus", "kind": "company", "legacy_id": 10442, "names": [{"text": "ニトロプラス", "lang": "ja"}]},
+  {"key": "nitroplus", "kind": "company", "legacy_id": 10442, "names": [{"text": "ニトロプラス", "lang": "ja"}, {"text": "Nitroplus", "lang": "ja"}]},
   {"key": "5pb", "kind": "company", "legacy_id": 66, "names": [{"text": "5pb.", "lang": "ja"}]},
   {"key": "mages", "kind": "company", "legacy_id": 167, "names": [{"text": "MAGES.", "lang": "ja"}]},
   {"key": "chunsoft", "kind": "company", "legacy_id": 13681, "names": [{"text": "チュンソフト", "lang": "ja"}]},
@@ -62,5 +62,13 @@
   {"key": "xenotoon", "kind": "company", "names": [{"text": "Xenotoon", "lang": "ja"}]},
   {"key": "anima", "kind": "company", "names": [{"text": "ANIMA", "lang": "ja"}]},
   {"key": "aihasto", "kind": "circle", "legacy_id": 38555, "names": [{"text": "AIHASTO", "lang": "ja"}]},
-  {"key": "indieark", "kind": "company", "legacy_id": 47308, "names": [{"text": "IndieArk", "lang": "ja"}]}
+  {"key": "indieark", "kind": "company", "legacy_id": 47308, "names": [{"text": "IndieArk", "lang": "ja"}]},
+  {"key": "a-1-pictures", "kind": "company", "legacy_id": 37101, "names": [{"text": "A-1 Pictures", "lang": "ja"}]},
+  {"key": "silver-link", "kind": "company", "legacy_id": 84, "names": [{"text": "SILVER LINK.", "lang": "ja"}]},
+  {"key": "brains-base", "kind": "company", "legacy_id": 36888, "names": [{"text": "ブレインズ・ベース", "lang": "ja"}]},
+  {"key": "engi", "kind": "company", "names": [{"text": "ENGI", "lang": "ja"}]},
+  {"key": "applibot", "kind": "company", "names": [{"text": "アプリボット", "lang": "ja"}]},
+  {"key": "candy-voice", "kind": "brand", "legacy_id": 4974, "names": [{"text": "CANDY VOICE", "lang": "ja"}]},
+  {"key": "acacia", "kind": "company", "legacy_id": 14250, "names": [{"text": "Acacia", "lang": "ja"}]},
+  {"key": "fifs", "kind": "circle", "legacy_id": 37206, "names": [{"text": "FiFS", "lang": "ja"}]}
 ]
