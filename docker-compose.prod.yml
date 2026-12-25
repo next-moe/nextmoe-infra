@@ -424,7 +424,30 @@ services:
     environment:
       <<: *infra-env
       KUN_IMAGE_SERVICE_HOST: 0.0.0.0
+    # In-cluster consumers reach it at http://image:9278 over dokploy-network. A
+    # site whose backend runs on another server uses the public path routed below.
     expose: ["9278"]
+    labels:
+      # Same rules as the artifact S2S face below: labels replace Dokploy's,
+      # credentials ride on every request, so there is no http twin.
+      #
+      # ONLY upload and reference-ping are routed, by exact path. /image/stats
+      # must never be public (docs/image_service/03-api-design.md), and /metrics
+      # and /healthz carry no authentication at all. Both routed paths sit behind
+      # ClientAuth: a client with image_enabled and image_site_key, which only
+      # `ren` or SQL can set.
+      #
+      # The service has no /api/v1 of its own, unlike artifact and community, so
+      # the prefix is stripped here.
+      traefik.enable: "true"
+      traefik.docker.network: dokploy-network
+      traefik.http.routers.infra-image-s2s.rule: Host(`api.nextmoe.dev`) && (Path(`/api/v1/image/upload`) || Path(`/api/v1/image/reference-ping`))
+      traefik.http.routers.infra-image-s2s.entrypoints: websecure
+      traefik.http.routers.infra-image-s2s.tls.certresolver: letsencrypt
+      traefik.http.routers.infra-image-s2s.middlewares: infra-image-s2s-strip
+      traefik.http.routers.infra-image-s2s.service: infra-image-s2s
+      traefik.http.middlewares.infra-image-s2s-strip.stripprefix.prefixes: /api/v1
+      traefik.http.services.infra-image-s2s.loadbalancer.server.port: "9278"
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
