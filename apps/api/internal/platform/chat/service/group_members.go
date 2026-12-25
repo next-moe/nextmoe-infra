@@ -58,10 +58,24 @@ func (g *groupTx) seat(uid int64, role string, accepted bool) error {
 		m.AcceptedAt = &g.now
 		*g.conv.MaxVisibleFromSeq = max(*g.conv.MaxVisibleFromSeq, from)
 	}
+	// restricted_until and last_sent_at stay as they were: a member who was
+	// stopped from sending must not be free again by leaving and coming back.
 	return g.tx.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "conversation_id"}, {Name: "user_id"}},
-		UpdateAll: true,
+		Columns: []clause.Column{{Name: "conversation_id"}, {Name: "user_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"role", "joined_at", "visible_from_seq", "left_at", "accepted_at", "last_read_seq",
+			"unread_count", "marked_unread", "cleared_through_seq", "last_message_at", "muted_until", "archived_at", "pinned_rank",
+			"draft", "notification_level", "updated_at"}),
 	}).Create(&m).Error
+}
+
+func (g *groupTx) bannedAmong(uids []int64) ([]int64, error) {
+	if len(uids) == 0 {
+		return nil, nil
+	}
+	var out []int64
+	err := g.tx.Model(&model.ChatBan{}).
+		Where("conversation_id = ? AND user_id IN ? AND (expires_at IS NULL OR expires_at > ?)", g.conv.ID, uids, g.now).Pluck("user_id", &out).Error
+	return out, err
 }
 
 type entry struct {
@@ -78,11 +92,9 @@ func (g *groupTx) admit(s *Service, ctx context.Context, uid int64, e entry) err
 	if g.conv.MemberCount >= maxGroupMembers {
 		return ErrGroupFull
 	}
-	var bans []model.ChatBan
-	if err := g.tx.Where("conversation_id = ? AND user_id = ?", g.conv.ID, uid).Limit(1).Find(&bans).Error; err != nil {
+	if banned, err := g.bannedAmong([]int64{uid}); err != nil {
 		return err
-	}
-	if len(bans) > 0 && (bans[0].ExpiresAt == nil || bans[0].ExpiresAt.After(g.now)) {
+	} else if len(banned) > 0 {
 		return ErrBanned
 	}
 	var joined int64
@@ -179,6 +191,10 @@ func (g *groupTx) vacate(uid int64) error {
 	if err := g.tx.Where("conversation_id = ? AND user_id = ?", g.conv.ID, uid).Delete(&model.ChatUnreadMention{}).Error; err != nil {
 		return err
 	}
+	return g.revokeLinksOf(uid)
+}
+
+func (g *groupTx) revokeLinksOf(uid int64) error {
 	return g.tx.Model(&model.ChatInviteLink{}).Where("conversation_id = ? AND creator_id = ? AND revoked_at IS NULL", g.conv.ID, uid).
 		Update("revoked_at", g.now).Error
 }
@@ -259,6 +275,10 @@ func (g *groupTx) bring(s *Service, ctx context.Context, a Actor, ids []int64, s
 			return nil, err
 		}
 	}
+	banned, err := g.bannedAmong(ids)
+	if err != nil {
+		return nil, err
+	}
 	in := map[int64]*model.ChatMember{}
 	for i := range there {
 		in[there[i].UserID] = &there[i]
@@ -269,13 +289,13 @@ func (g *groupTx) bring(s *Service, ctx context.Context, a Actor, ids []int64, s
 		switch {
 		case in[id] != nil && in[id].AcceptedAt != nil:
 			st = InviteAdded
+		case slices.Contains(banned, id):
+			st = InviteRefused
 		case in[id] != nil:
 			st = InviteInvited
 		case st == InviteAdded:
 			switch err := g.admit(s, ctx, id, entry{by: a.UserID, site: a.Site, action: "members_added"}); {
 			case err == nil:
-			case err == ErrBanned:
-				st = InviteRefused
 			case isNotPermitted(err):
 				st = InviteRefused
 			default:
@@ -292,6 +312,10 @@ func (g *groupTx) bring(s *Service, ctx context.Context, a Actor, ids []int64, s
 	return out, nil
 }
 
+func (s *Service) allowInvite(ctx context.Context, uid int64) error {
+	return s.allow(ctx, "group-invite:"+itoa(uid), inviteCallsPerDay, 24*time.Hour)
+}
+
 func (s *Service) AddMembers(ctx context.Context, a Actor, conversationID int64, userIDs []int64) ([]InviteResult, error) {
 	ids, err := checkUserIDs(userIDs)
 	if err != nil {
@@ -300,7 +324,7 @@ func (s *Service) AddMembers(ctx context.Context, a Actor, conversationID int64,
 	if len(ids) == 0 {
 		return nil, &InvalidError{Field: "user_ids", Reason: "names nobody"}
 	}
-	if err := s.allow(ctx, "group-invite:"+itoa(a.UserID), inviteCallsPerDay, 24*time.Hour); err != nil {
+	if err := s.allowInvite(ctx, a.UserID); err != nil {
 		return nil, err
 	}
 	status, err := s.sortInvitees(ctx, a.UserID, ids)
@@ -444,13 +468,12 @@ func (s *Service) UpdateMember(ctx context.Context, a Actor, conversationID, uid
 			}
 			switch *p.Role {
 			case model.RoleMember:
-			case model.RoleAdmin:
-				var admins int64
-				if err := g.tx.Model(&model.ChatMember{}).Where("conversation_id = ? AND role = ? AND left_at IS NULL", g.conv.ID, model.RoleAdmin).Count(&admins).Error; err != nil {
+				if err := g.revokeLinksOf(uid); err != nil {
 					return err
 				}
-				if admins >= maxGroupAdmins {
-					return notPermitted("a group can have at most 20 administrators")
+			case model.RoleAdmin:
+				if err := g.roomForAdmin(); err != nil {
+					return err
 				}
 				set["restricted_until"], m.RestrictedUntil = nil, nil
 			default:
@@ -493,6 +516,33 @@ func (s *Service) UpdateMember(ctx context.Context, a Actor, conversationID, uid
 	return &out, nil
 }
 
+func (g *groupTx) roomForAdmin() error {
+	var admins int64
+	if err := g.tx.Model(&model.ChatMember{}).Where("conversation_id = ? AND role = ? AND left_at IS NULL", g.conv.ID, model.RoleAdmin).Count(&admins).Error; err != nil {
+		return err
+	}
+	if admins >= maxGroupAdmins {
+		return notPermitted("a group can have at most 20 administrators")
+	}
+	return nil
+}
+
+// roomToOwn holds the person's chat_user row, or two groups at once would each
+// count the ones they own before the other's.
+func roomToOwn(tx *gorm.DB, uid int64, now time.Time) error {
+	if err := lockChatUser(tx, uid, now); err != nil {
+		return err
+	}
+	var owned int64
+	if err := tx.Model(&model.ChatMember{}).Where("user_id = ? AND role = ? AND left_at IS NULL", uid, model.RoleOwner).Count(&owned).Error; err != nil {
+		return err
+	}
+	if owned >= maxOwnedGroups {
+		return notPermitted("a person can own at most 20 groups")
+	}
+	return nil
+}
+
 func (s *Service) TransferGroup(ctx context.Context, a Actor, conversationID, uid int64) error {
 	g, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
 		if err := g.requireOwner(); err != nil {
@@ -507,6 +557,14 @@ func (s *Service) TransferGroup(ctx context.Context, a Actor, conversationID, ui
 		}
 		if m == nil {
 			return ErrNotFound
+		}
+		if m.Role != model.RoleAdmin {
+			if err := g.roomForAdmin(); err != nil {
+				return err
+			}
+		}
+		if err := roomToOwn(g.tx, uid, g.now); err != nil {
+			return err
 		}
 		if err := g.setOwner(uid, &a.UserID); err != nil {
 			return err

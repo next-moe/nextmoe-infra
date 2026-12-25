@@ -148,8 +148,6 @@ type ChatGroupReport struct {
 	Resolution         *string        `gorm:"check:chk_chat_group_report_resolution,resolution IN ('removed','dismissed');column:resolution" json:"resolution"`
 	TrustDispositionID *int64         `gorm:"column:trust_disposition_id" json:"trust_disposition_id"`
 	ResolvedAt         *time.Time     `gorm:"column:resolved_at" json:"resolved_at"`
-
-	Conversation *ChatConversation `gorm:"foreignKey:ConversationID;constraint:OnDelete:CASCADE" json:"-"`
 }
 
 func (ChatGroupReport) TableName() string { return "chat_group_report" }

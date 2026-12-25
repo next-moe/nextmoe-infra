@@ -163,7 +163,9 @@ func (s *Service) UpdateDialog(ctx context.Context, a Actor, conversationID int6
 			var at *time.Time
 			if *p.Archived {
 				at = &now
-				if me.ArchivedAt != nil {
+				// A group comes back to the inbox without its archived_at being
+				// cleared, so archiving it again has to move the time.
+				if me.ArchivedAt != nil && conv.Kind == model.KindDirect {
 					at = me.ArchivedAt
 				}
 			}

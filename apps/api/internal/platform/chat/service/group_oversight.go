@@ -78,7 +78,13 @@ func (s *Service) ReportGroup(ctx context.Context, a Actor, conversationID int64
 		if err := db.Where("reporter_id = ? AND conversation_id = ?", a.UserID, conversationID).Take(&existing).Error; err != nil {
 			return nil, err
 		}
-		return &ReportResult{ReportID: existing.ID}, nil
+		// The group may have become something else since moderators decided.
+		reopened := db.Model(&model.ChatGroupReport{}).Where("id = ? AND resolution IS NOT NULL", existing.ID).Updates(map[string]any{
+			"reason": row.Reason, "note": row.Note, "snapshot": row.Snapshot, "origin_site": row.OriginSite, "status": model.ReportPending,
+			"trust_review_item_id": nil, "forward_attempts": 0, "forward_error": nil, "created_at": row.CreatedAt, "forwarded_at": nil,
+			"resolution": nil, "trust_disposition_id": nil, "resolved_at": nil,
+		})
+		return &ReportResult{ReportID: existing.ID, Created: reopened.RowsAffected > 0}, reopened.Error
 	}
 	return &ReportResult{ReportID: row.ID, Created: true}, nil
 }
@@ -211,7 +217,7 @@ func (s *Service) purgeFromGroup(ctx context.Context, conversationID, uid int64)
 		g.unsubscribe = append(g.unsubscribe, uid)
 		if g.conv.MemberCount == 0 {
 			empty = true
-			return nil
+			return g.tx.Model(&model.ChatConversation{}).Where("id = ?", g.conv.ID).Update("deleted_at", g.now).Error
 		}
 		if g.conv.MemberCount > noticeGroupSize {
 			s.noticeCount(ctx, g)
@@ -236,7 +242,7 @@ func (s *Service) purgeFromGroup(ctx context.Context, conversationID, uid int64)
 	}
 	s.rosters.changed(g)
 	if empty {
-		return s.db.WithContext(ctx).Delete(&model.ChatConversation{}, conversationID).Error
+		return s.finishDissolving(ctx, conversationID)
 	}
 	return nil
 }

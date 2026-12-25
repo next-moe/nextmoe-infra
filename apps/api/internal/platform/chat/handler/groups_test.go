@@ -215,7 +215,7 @@ func TestAClientWithoutGroupsGetsNone(t *testing.T) {
 	if got := channels(""); len(got) != 1 {
 		t.Fatalf("the clients of 1.2.0 throw on a group push, so their token must not name the group: %v", got)
 	}
-	if got := channels(`{"groups":true}`); len(got) != 2 || got[1] != "group:"+id {
+	if got := channels(`{"groups":true}`); len(got) != 3 || got[1] != "user:2:groups" || got[2] != "group:"+id {
 		t.Fatalf("channels: %v", got)
 	}
 }

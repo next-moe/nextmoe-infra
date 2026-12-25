@@ -185,7 +185,7 @@ func TestTokenOpensAConnectionForAMinuteAndKeepsItLonger(t *testing.T) {
 	if claims["sub"] != "groups:3" {
 		t.Errorf("sub %v", claims["sub"])
 	}
-	if got := claims["channels"].([]any); len(got) != 3 || got[0] != "user:3" || got[1] != "group:7" || got[2] != "group:9" {
+	if got := claims["channels"].([]any); len(got) != 4 || got[0] != "user:3" || got[1] != "user:3:groups" || got[2] != "group:7" || got[3] != "group:9" {
 		t.Errorf("channels %v", got)
 	}
 }
@@ -203,6 +203,10 @@ func TestAClientWithoutGroupsIsAnotherUserToCentrifugo(t *testing.T) {
 			t.Fatal(err)
 		}
 		return claims["sub"]
+	}
+	private := commands([]job{{deliveries: []service.Delivery{{UserID: 3}, {UserID: 3, Groups: true}}}})
+	if private[0].Publish.Channel != "user:3" || private[1].Publish.Channel != "user:3:groups" {
+		t.Errorf("a client without groups throws on group_read: %+v %+v", private[0].Publish, private[1].Publish)
 	}
 	joined := commands([]job{{group: 7, subscribe: []int64{3}}})[0].Subscribe.User
 	if sub(nil) == joined || sub([]int64{}) != joined {

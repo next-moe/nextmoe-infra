@@ -91,7 +91,7 @@ func (s *Service) publishGroupRead(ctx context.Context, uid, conversationID int6
 	if s.pub == nil {
 		return
 	}
-	s.pub.Publish(context.WithoutCancel(ctx), []Delivery{{UserID: uid, Data: map[string]any{
+	s.pub.Publish(context.WithoutCancel(ctx), []Delivery{{UserID: uid, Groups: true, Data: map[string]any{
 		"type": "group_read", "conversation_id": dto.ID(conversationID), "last_read_seq": res.LastReadSeq,
 		"unread_count": res.UnreadCount, "unread_mention_count": res.UnreadMentionCount,
 	}}})

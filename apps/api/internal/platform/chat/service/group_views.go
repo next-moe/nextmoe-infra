@@ -19,6 +19,10 @@ type GroupPush struct {
 	Users          []dto.User        `json:"users"`
 }
 
+func (p GroupPush) Fits(next GroupPush) bool {
+	return len(p.Updates)+len(next.Updates) <= maxUpdatesInPush
+}
+
 func (p GroupPush) Join(next GroupPush) GroupPush {
 	p.Updates = slices.Concat(p.Updates, next.Updates)
 	p.Users = slices.Clone(p.Users)
@@ -44,12 +48,20 @@ func (s *Service) publishGroupEvents(ctx context.Context, g *groupTx) {
 	if len(g.events) == 0 {
 		return
 	}
-	views, users, err := s.groupUpdateViews(ctx, s.db.WithContext(ctx), g.conv.ID, g.events, groupReader{visibleFrom: *g.conv.MaxVisibleFromSeq})
-	if err != nil {
-		slog.Warn("chat group push: hydrate", "conversation_id", g.conv.ID, "err", err)
+	db := s.db.WithContext(ctx)
+	var from []int64
+	if err := db.Model(&model.ChatConversation{}).Where("id = ?", g.conv.ID).Pluck("max_visible_from_seq", &from).Error; err != nil || len(from) == 0 {
+		slog.Warn("chat group push: visibility", "conversation_id", g.conv.ID, "err", err)
 		return
 	}
-	s.pub.PublishGroup(ctx, g.conv.ID, GroupPush{Type: "group_updates", ConversationID: dto.ID(g.conv.ID), Updates: views, Users: users})
+	for part := range slices.Chunk(g.events, maxUpdatesInPush) {
+		views, users, err := s.groupUpdateViews(ctx, db, g.conv.ID, part, groupReader{visibleFrom: from[0]})
+		if err != nil {
+			slog.Warn("chat group push: hydrate", "conversation_id", g.conv.ID, "err", err)
+			return
+		}
+		s.pub.PublishGroup(ctx, g.conv.ID, GroupPush{Type: "group_updates", ConversationID: dto.ID(g.conv.ID), Updates: views, Users: users})
+	}
 }
 
 type groupUpdateRefs struct {

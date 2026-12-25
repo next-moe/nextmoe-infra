@@ -14,7 +14,14 @@ import (
 	"gorm.io/gorm"
 )
 
-const dissolveBatch = 500
+const (
+	dissolveBatch = 500
+	eraseBatch    = 5000
+
+	groupEditsPerWindow  = 60
+	memberEditsPerWindow = 10
+	groupEditWindow      = 10 * time.Minute
+)
 
 type GroupInput struct {
 	Title                *string
@@ -147,6 +154,11 @@ func (s *Service) CreateGroup(ctx context.Context, a Actor, in GroupInput, membe
 		return nil, nil, err
 	}
 	ids = slices.DeleteFunc(ids, func(id int64) bool { return id == a.UserID })
+	if len(ids) > 0 {
+		if err := s.allowInvite(ctx, a.UserID); err != nil {
+			return nil, nil, err
+		}
+	}
 	if err := s.checkGroupPhoto(ctx, in.PhotoImageHash); err != nil {
 		return nil, nil, err
 	}
@@ -161,16 +173,8 @@ func (s *Service) CreateGroup(ctx context.Context, a Actor, in GroupInput, membe
 	)
 	err = s.withRetry(ctx, func(tx *gorm.DB) error {
 		now := s.now()
-		// Two creations at once would each count the groups before the other's.
-		if err := lockChatUser(tx, a.UserID, now); err != nil {
+		if err := roomToOwn(tx, a.UserID, now); err != nil {
 			return err
-		}
-		var owned int64
-		if err := tx.Model(&model.ChatMember{}).Where("user_id = ? AND role = ? AND left_at IS NULL", a.UserID, model.RoleOwner).Count(&owned).Error; err != nil {
-			return err
-		}
-		if owned >= maxOwnedGroups {
-			return notPermitted("a person can own at most 20 groups")
 		}
 		conv := &model.ChatConversation{Kind: model.KindGroup, CreatorID: a.UserID, OriginSite: a.Site,
 			LastUpdateSeq: new(int64), MaxVisibleFromSeq: new(int64), CreatedAt: now, UpdatedAt: now}
@@ -219,6 +223,9 @@ func (s *Service) UpdateGroup(ctx context.Context, a Actor, conversationID int64
 	if in == (GroupInput{}) {
 		return nil, &InvalidError{Field: "body", Reason: "changes nothing"}
 	}
+	if err := s.allow(ctx, "group-edit:"+itoa(a.UserID), groupEditsPerWindow, groupEditWindow); err != nil {
+		return nil, err
+	}
 	if err := s.checkGroupPhoto(ctx, in.PhotoImageHash); err != nil {
 		return nil, err
 	}
@@ -228,6 +235,14 @@ func (s *Service) UpdateGroup(ctx context.Context, a Actor, conversationID int64
 		}
 		if !isAdmin(g.me) && !(g.group.MembersCanEditInfo && in.infoOnly()) {
 			return notPermitted("only the group's owner and administrators can do this")
+		}
+		if g.me.RestrictedUntil != nil && g.me.RestrictedUntil.After(g.now) {
+			return ErrRestricted
+		}
+		if !isAdmin(g.me) {
+			if err := s.allow(ctx, "group-member-edit:"+itoa(a.UserID), memberEditsPerWindow, groupEditWindow); err != nil {
+				return err
+			}
 		}
 		if in.Visibility != nil && *in.Visibility != g.group.Visibility && g.me.Role != model.RoleOwner {
 			return notPermitted("only the owner can make a group public or private")
@@ -291,13 +306,11 @@ func (s *Service) background(fn func(ctx context.Context) error) {
 	}()
 }
 
-// FinishDissolved picks up groups whose members were not all told before the
-// process stopped.
+// FinishDissolved picks up groups the process stopped in the middle of.
 func (s *Service) FinishDissolved(ctx context.Context) error {
 	var ids []int64
 	if err := s.db.WithContext(ctx).Raw(`
-		SELECT DISTINCT c.id FROM chat_conversation c JOIN chat_member m ON m.conversation_id = c.id AND m.left_at IS NULL
-		 WHERE c.kind = 'group' AND c.deleted_at IS NOT NULL`).Scan(&ids).Error; err != nil {
+		SELECT id FROM chat_conversation WHERE kind = 'group' AND deleted_at IS NOT NULL`).Scan(&ids).Error; err != nil {
 		return err
 	}
 	for _, id := range ids {
@@ -336,11 +349,26 @@ func (s *Service) finishDissolving(ctx context.Context, conversationID int64) er
 			return err
 		}
 		if len(gone) == 0 {
-			return s.db.WithContext(ctx).Where("conversation_id = ?", conversationID).Delete(&model.ChatUnreadMention{}).Error
+			return s.eraseDissolved(ctx, conversationID)
 		}
 		if s.pub != nil {
 			s.publishUpdates(ctx, personal, nil)
 			s.pub.Unsubscribe(ctx, conversationID, gone)
+		}
+	}
+}
+
+// eraseDissolved removes what the group held. Kept, it would be out of reach of
+// the purge that erases a deleted account's messages.
+func (s *Service) eraseDissolved(ctx context.Context, conversationID int64) error {
+	db := s.db.WithContext(ctx)
+	for {
+		res := db.Exec(`DELETE FROM chat_message WHERE id IN (SELECT id FROM chat_message WHERE conversation_id = ? LIMIT ?)`, conversationID, eraseBatch)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected < eraseBatch {
+			return db.Where("deleted_at IS NOT NULL").Delete(&model.ChatConversation{}, conversationID).Error
 		}
 	}
 }

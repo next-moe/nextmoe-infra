@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"api/internal/platform/chat/dto"
@@ -52,15 +53,18 @@ func recountUnread(tx *gorm.DB, conversationID int64, userIDs []int64, now time.
 // stripQuotesTx drops the quotes other messages took from erased ones: a quote
 // is a copy of the words, and it outlived the delete until a review caught it.
 func stripQuotesTx(tx *gorm.DB, conversationID int64, erased []int64) ([]int64, error) {
-	var seqs []int64
-	if len(erased) == 0 {
-		return nil, nil
+	var all []int64
+	for part := range slices.Chunk(erased, idsPerStatement) {
+		var seqs []int64
+		if err := tx.Raw(`
+			UPDATE chat_message SET reply_quote = NULL
+			 WHERE conversation_id = ? AND reply_to_seq IN ? AND reply_quote IS NOT NULL
+			RETURNING seq`, conversationID, part).Scan(&seqs).Error; err != nil {
+			return nil, err
+		}
+		all = append(all, seqs...)
 	}
-	err := tx.Raw(`
-		UPDATE chat_message SET reply_quote = NULL
-		 WHERE conversation_id = ? AND reply_to_seq IN ? AND reply_quote IS NOT NULL
-		RETURNING seq`, conversationID, erased).Scan(&seqs).Error
-	return seqs, err
+	return all, nil
 }
 
 func quoteEditUpdates(conversationID int64, members []model.ChatMember, seqs []int64) []pendingUpdate {

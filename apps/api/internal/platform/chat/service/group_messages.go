@@ -69,6 +69,13 @@ func (s *Service) sendGroup(ctx context.Context, a Actor, conversationID int64, 
 	}
 	var msg *model.ChatMessage
 	_, err = s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
+		// The first attempt may have committed while this one waited for the
+		// group: slow mode must not answer for a message that was delivered.
+		if first, err := s.existingByClientID(g.tx, a.UserID, o.in.ClientMessageID); err != nil {
+			return err
+		} else if first != nil {
+			return errDuplicateClientID
+		}
 		if err := g.mayWrite(o.media, o.card, o.entities); err != nil {
 			return err
 		}
@@ -237,9 +244,13 @@ func (g *groupTx) afterErase(seqs, stripped []int64) error {
 		return nil
 	}
 	var mentioned []int64
-	if err := g.tx.Raw(`DELETE FROM chat_unread_mention WHERE conversation_id = ? AND seq IN ? RETURNING user_id`, g.conv.ID, seqs).
-		Scan(&mentioned).Error; err != nil {
-		return err
+	for part := range slices.Chunk(seqs, idsPerStatement) {
+		var uids []int64
+		if err := g.tx.Raw(`DELETE FROM chat_unread_mention WHERE conversation_id = ? AND seq IN ? RETURNING user_id`, g.conv.ID, part).
+			Scan(&uids).Error; err != nil {
+			return err
+		}
+		mentioned = append(mentioned, uids...)
 	}
 	for part := range slices.Chunk(seqs, maxSeqsPerCall) {
 		g.emit(model.UpdateDeleteMessages, map[string]any{"seqs": part})

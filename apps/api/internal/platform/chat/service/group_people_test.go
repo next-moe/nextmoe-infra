@@ -671,6 +671,10 @@ func TestAnArchivedGroupComesBackWithANewMessageUnlessMuted(t *testing.T) {
 		t.Fatal("a new message brings it back")
 	}
 	r.advance(time.Minute)
+	if st, err := r.svc.UpdateDialog(ctx, actor(2), id, DialogPatch{Archived: ptr(true)}); err != nil || !st.Archived || !in(FolderArchive) {
+		t.Fatalf("archiving it a second time did nothing: %+v %v", st, err)
+	}
+	r.advance(time.Minute)
 	if _, err := r.svc.UpdateDialog(ctx, actor(2), id, DialogPatch{Archived: ptr(true), Muted: ptr(true)}); err != nil {
 		t.Fatal(err)
 	}

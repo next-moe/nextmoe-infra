@@ -28,6 +28,10 @@ const (
 
 func Channel(uid int64) string { return Namespace + ":" + strconv.FormatInt(uid, 10) }
 
+// ReaderChannel carries what concerns one person and a group. It is named only
+// in the token of a client that handles groups.
+func ReaderChannel(uid int64) string { return Channel(uid) + ":groups" }
+
 func GroupChannel(conversationID int64) string {
 	return GroupNamespace + ":" + strconv.FormatInt(conversationID, 10)
 }
@@ -63,6 +67,7 @@ func (t *TokenIssuer) Issue(uid int64, groups []int64, now time.Time) (string, t
 	user := strconv.FormatInt(uid, 10)
 	if groups != nil {
 		user = groupUser(uid)
+		channels = append(channels, ReaderChannel(uid))
 	}
 	for _, id := range groups {
 		channels = append(channels, GroupChannel(id))
@@ -193,7 +198,11 @@ func commands(jobs []job) []command {
 	open := map[int64]int{}
 	for _, j := range jobs {
 		for _, d := range j.deliveries {
-			out = append(out, command{Publish: &publishCommand{Channel: Channel(d.UserID), Data: d.Data}})
+			channel := Channel(d.UserID)
+			if d.Groups {
+				channel = ReaderChannel(d.UserID)
+			}
+			out = append(out, command{Publish: &publishCommand{Channel: channel, Data: d.Data}})
 		}
 		if j.group == 0 {
 			continue
@@ -212,8 +221,10 @@ func commands(jobs []job) []command {
 		}
 		push, isUpdates := j.data.(service.GroupPush)
 		if at, ok := open[j.group]; ok && isUpdates {
-			out[at].Publish.Data = out[at].Publish.Data.(service.GroupPush).Join(push)
-			continue
+			if last := out[at].Publish.Data.(service.GroupPush); last.Fits(push) {
+				out[at].Publish.Data = last.Join(push)
+				continue
+			}
 		}
 		out = append(out, command{Publish: &publishCommand{Channel: channel, Data: j.data}})
 		if isUpdates {

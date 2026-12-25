@@ -219,7 +219,7 @@ func TestGroupSendAndUnread(t *testing.T) {
 	if n := len(updatesOf(t, 3)); n != 1 {
 		t.Fatal("a group read position carries no update number: it may be lost in a crash")
 	}
-	if ds := r.pub.take(); len(ds) != 1 || ds[0].UserID != 3 || ds[0].Data.(map[string]any)["type"] != "group_read" {
+	if ds := r.pub.take(); len(ds) != 1 || ds[0].UserID != 3 || !ds[0].Groups || ds[0].Data.(map[string]any)["type"] != "group_read" {
 		t.Fatalf("the reader's other devices: %+v", ds)
 	}
 	if res, _ := r.svc.Read(ctx, actor(3), id, 1); res.LastReadSeq != m.Seq {

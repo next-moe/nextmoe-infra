@@ -82,6 +82,8 @@ var (
 type Delivery struct {
 	UserID int64
 	Data   any
+	// Groups keeps it from connections that do not handle groups.
+	Groups bool
 }
 
 type Publisher interface {
@@ -107,6 +109,8 @@ type Service struct {
 	now       func() time.Time
 	rosters   *rosters
 	bg        sync.WaitGroup
+
+	announcing [64]sync.Mutex
 }
 
 type Options struct {

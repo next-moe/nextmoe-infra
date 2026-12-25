@@ -188,11 +188,9 @@ func (s *Service) join(ctx context.Context, a Actor, id int64, terms func(g *gro
 }
 
 func (g *groupTx) request(s *Service, uid int64, link *int64) error {
-	var bans int64
-	if err := g.tx.Model(&model.ChatBan{}).Where("conversation_id = ? AND user_id = ? AND (expires_at IS NULL OR expires_at > ?)", g.conv.ID, uid, g.now).Count(&bans).Error; err != nil {
+	if banned, err := g.bannedAmong([]int64{uid}); err != nil {
 		return err
-	}
-	if bans > 0 {
+	} else if len(banned) > 0 {
 		return ErrBanned
 	}
 	return g.tx.Clauses(onConflictNothing).Create(&model.ChatJoinRequest{ConversationID: g.conv.ID, UserID: uid, InviteLinkID: link, CreatedAt: g.now}).Error
@@ -231,7 +229,7 @@ func (s *Service) tellAdmins(ctx context.Context, conversationID int64) {
 	}
 	out := make([]Delivery, len(admins))
 	for i, id := range admins {
-		out[i] = Delivery{UserID: id, Data: map[string]any{"type": "group_join_requests", "conversation_id": dto.ID(conversationID), "count": counts[conversationID]}}
+		out[i] = Delivery{UserID: id, Groups: true, Data: map[string]any{"type": "group_join_requests", "conversation_id": dto.ID(conversationID), "count": counts[conversationID]}}
 	}
 	s.pub.Publish(context.WithoutCancel(ctx), out)
 }
@@ -437,6 +435,13 @@ func (s *Service) JoinByInvite(ctx context.Context, a Actor, code string) (int64
 		return 0, "", err
 	}
 	outcome, err := s.join(ctx, a, link.ConversationID, func(g *groupTx) (bool, *int64, error) {
+		var waiting int64
+		if err := g.tx.Model(&model.ChatJoinRequest{}).Where("conversation_id = ? AND user_id = ?", g.conv.ID, a.UserID).Count(&waiting).Error; err != nil {
+			return false, nil, err
+		}
+		if waiting > 0 && link.RequiresApproval {
+			return true, &link.ID, nil
+		}
 		// Counted under the group's lock, so a link for one is used by one.
 		res := usableLinks(g.tx, g.now).Where("id = ?", link.ID).Update("usage_count", gorm.Expr("usage_count + 1"))
 		if res.Error != nil {

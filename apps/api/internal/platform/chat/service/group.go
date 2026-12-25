@@ -33,6 +33,11 @@ const (
 	newMemberPeriod  = 10 * time.Minute
 	countNoticeEvery = 10 * time.Second
 	exactUnreadUpTo  = 100
+
+	// PostgreSQL takes at most 65,535 parameters in one statement.
+	rowsPerInsert    = 1000
+	idsPerStatement  = 10000
+	maxUpdatesInPush = 50
 )
 
 var slowModeSteps = []int32{0, 5, 10, 30, 60, 300, 900, 3600}
@@ -211,7 +216,7 @@ func (g *groupTx) flush() ([]model.ChatUpdate, error) {
 		return nil, err
 	}
 	if len(g.events) > 0 {
-		if err := g.tx.Create(&g.events).Error; err != nil {
+		if err := g.tx.CreateInBatches(&g.events, rowsPerInsert).Error; err != nil {
 			return nil, err
 		}
 	}
@@ -223,6 +228,11 @@ func (s *Service) announce(ctx context.Context, g *groupTx, personal []model.Cha
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
+	// A push is cut to what the strictest member may read. Someone who joins
+	// while it is being written out must be counted, or be subscribed after it.
+	order := &s.announcing[g.conv.ID%int64(len(s.announcing))]
+	order.Lock()
+	defer order.Unlock()
 	if len(g.unsubscribe) > 0 {
 		s.pub.Unsubscribe(ctx, g.conv.ID, g.unsubscribe)
 		s.unsubscribeAgain(g.conv.ID, g.unsubscribe)
@@ -269,16 +279,19 @@ func (s *Service) conversationKind(ctx context.Context, id int64) (string, error
 // lockOwnDialog is for changes nobody else sees. It leaves the conversation row
 // alone: in a group that row is what every sender is waiting for.
 func lockOwnDialog(tx *gorm.DB, conversationID, uid int64) (*model.ChatConversation, *model.ChatMember, error) {
-	var conv model.ChatConversation
-	if err := tx.Where("id = ? AND deleted_at IS NULL", conversationID).Take(&conv).Error; err != nil {
+	var me model.ChatMember
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID, uid).Take(&me).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil, ErrNotFound
 		}
 		return nil, nil, err
 	}
-	var me model.ChatMember
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID, uid).Take(&me).Error; err != nil {
+	// Read only once the member row is ours: a send holds that row until it
+	// commits, and a last_seq from before the wait left its message neither
+	// cleared nor counted.
+	var conv model.ChatConversation
+	if err := tx.Where("id = ? AND deleted_at IS NULL", conversationID).Take(&conv).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil, ErrNotFound
 		}

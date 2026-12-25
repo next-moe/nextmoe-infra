@@ -328,7 +328,8 @@ and a removal after a dismissal replaces it. Resolved reports are never
 forwarded again.
 
 A group itself is reported with `POST /conversations/{id}/report {reason, note?}`,
-for its name, description, photo or purpose: subject kind `chat_group`
+for its name, description, photo or purpose, and again once a report was
+decided, since a group can change: subject kind `chat_group`
 (subject id = conversation id), same callback, and each site registers it the
 same way. Remove or hide suspends the group (§13.7); none dismisses.
 
@@ -463,7 +464,7 @@ ask the server for the rest.
 - On `group_left`, drop the conversation. Its `reason` is what to tell the user.
   From then on every call about the group is `404`.
 - The owner cannot leave: they hand the group over (`PUT …/owner`) or dissolve it
-  (`DELETE /conversations/{id}`), which cannot be undone.
+  (`DELETE /conversations/{id}`), which erases its messages and cannot be undone.
 
 ### 13.4 The group's update stream
 
@@ -560,7 +561,8 @@ omitted.
 | member | what `permissions` allow, and delete their own messages |
 
 - `PATCH …/members/{user_id} {restricted, restricted_until}` stops someone from
-  sending and reacting; they get a `dialog {restricted_until}` update.
+  sending, reacting and renaming; they get a `dialog {restricted_until}` update.
+  It outlasts leaving and coming back.
 - `POST …/bans` removes someone and keeps them out by every route; `delete_hours`
   (up to 168) also deletes what they sent lately.
 - Every such act is in `GET …/admin-log`, for administrators.
@@ -572,5 +574,7 @@ omitted.
   (`for_everyone: false`) is `422`. Clearing one's own history works.
 - A person who blocked the sender is not told of their mentions. The messages
   themselves are not filtered: collapse them on the client.
-- Limits: 20 messages a second in a group, 20 mentions in a message.
+- Limits: 20 messages a second in a group, 20 mentions in a message, 50 calls a
+  day that invite people (creating a group with `member_ids` included), 30 joins
+  an hour, 60 changes to a group in 10 minutes and 10 for a plain member.
 
