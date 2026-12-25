@@ -1,6 +1,6 @@
 // Package registry is the single declaration of every writable canon property
-// (plan 03 §5). It rides on the ent schema as a field annotation; validation,
-// unique indexes, the ingest contract and the editor schema are derived from it.
+// (plan 03 §5). Every column of canon/model carries one; validation, the ingest
+// contract and the editor schema are derived from it.
 package registry
 
 type Shape string
@@ -54,8 +54,6 @@ const (
 	UniqueGlobal Unique = "global"
 )
 
-const AnnotationName = "CanonProperty"
-
 type Property struct {
 	Shape   Shape    `json:"shape"`
 	Vocab   string   `json:"vocab,omitempty"`
@@ -72,8 +70,6 @@ type Property struct {
 	ScopedByProgram bool   `json:"scoped_by_program,omitempty"`
 	Doc             string `json:"doc"`
 }
-
-func (Property) Name() string { return AnnotationName }
 
 var FactTiers = []Tier{TierOfficial, TierRegistry, TierRetailer}
 
