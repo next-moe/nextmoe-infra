@@ -155,6 +155,13 @@ func (s *Service) join(ctx context.Context, a Actor, id int64, terms func(g *gro
 	if err := s.allow(ctx, "group-join:"+itoa(a.UserID), joinsPerHour, time.Hour); err != nil {
 		return "", err
 	}
+	// One joiner at a time stands in line with those sending: when a link went
+	// round, the joiners filled the line and most messages were turned away.
+	leave, err := s.joiners.enter(ctx, id, s.groupWait)
+	if err != nil {
+		return "", err
+	}
+	defer leave()
 	outcome := JoinedNow
 	g, err := s.inGroup(ctx, id, 0, func(g *groupTx) error {
 		if err := g.writable(); err != nil {
