@@ -22,6 +22,20 @@ var variants = func() map[rune]string {
 	return m
 }()
 
+// FoldScript writes a key in one form of each character, and the Chinese 之 as
+// the の it translates: 「賢者之章」 is 「賢者の章」, 「劍」 is 「剣」.
+func FoldScript(key string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '之' {
+			return 'の'
+		}
+		for _, first := range variants[r] {
+			return first
+		}
+		return r
+	}, key)
+}
+
 // Search lists the entities a reader's words are part of the name of, whatever
 // the width, case or script they typed: whole names first, then names that
 // start with the words, then the rest, shorter names first.

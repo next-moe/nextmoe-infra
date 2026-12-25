@@ -353,6 +353,44 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 			lines:  []string{"されど罪人は竜と踊る Ａｓｓａｕｌｔ Ｌｉｎｅ"},
 			want:   false,
 		},
+		{
+			name:   "a numbered place in a Taiwan series",
+			titles: []string{"再見宣言"},
+			lines:  []string{"再見宣言系列 (5) Shotgun All"},
+			want:   true,
+		},
+		{
+			name:   "the same after the volume's own name",
+			titles: []string{"青春豬頭少年"},
+			lines:  []string{"青春豬頭少年不會夢到親愛好朋友青春豬頭少年系列 (15)"},
+			want:   true,
+		},
+		{
+			name:   "a series name with more before 系列",
+			titles: []string{"再見"},
+			lines:  []string{"再見宣言系列 (5) Shotgun All"},
+			want:   false,
+		},
+		{
+			name:   "系列 with no number",
+			titles: []string{"青春豬頭少年"},
+			lines:  []string{"青春豬頭少年系列全套"},
+			want:   false,
+		},
+		{
+			name:   "a translated subtitle",
+			titles: []string{"誰殺了勇者"},
+			part:   partNamed{subtitle: "賢者の章"},
+			lines:  []string{"誰殺了勇者 賢者之章"},
+			want:   true,
+		},
+		{
+			name:   "another translated subtitle",
+			titles: []string{"誰殺了勇者"},
+			part:   partNamed{subtitle: "預言の章"},
+			lines:  []string{"誰殺了勇者 賢者之章"},
+			want:   false,
+		},
 	}
 	for _, tc := range cases {
 		if got := titled(tc.titles, tc.part, verify.Excerpt{Lines: tc.lines}); got != tc.want {

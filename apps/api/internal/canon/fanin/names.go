@@ -194,7 +194,23 @@ func lineTitled(l string, want []string) bool {
 // 「『ブギーポップ』シリーズ」, the only place those series are named.
 func seriesNamed(line string, want []string) bool {
 	head, ok := strings.CutSuffix(identity.TitleKey(line), "シリーズ")
-	return ok && slices.Contains(want, head)
+	return ok && slices.Contains(want, head) || numberedInSeries(line, want)
+}
+
+var numberedInSeriesRe = regexp.MustCompile(`^(.+)系列\s*\([0-9]+(?:\.[0-9]+)?\)`)
+
+// numberedInSeries reads KADOKAWA Taiwan's place of a volume in its series:
+// 「再見宣言系列 (5) Shotgun All」, and after the volume's own name
+// 「青春豬頭少年不會夢到親愛好朋友 青春豬頭少年系列 (15)」, at times with no space.
+func numberedInSeries(line string, want []string) bool {
+	m := numberedInSeriesRe.FindStringSubmatch(norm.NFKC.String(line))
+	if m == nil {
+		return false
+	}
+	head := identity.TitleKey(m[1])
+	return slices.ContainsFunc(want, func(w string) bool {
+		return head == w || utf8.RuneCountInString(w) >= 4 && strings.HasSuffix(head, w)
+	})
 }
 
 // labelled reads a title with its volume's label run into it and anything
@@ -216,21 +232,24 @@ func labelled(line string, titles []string, label string) bool {
 // subtitled reads a line that is the title and the part's subtitle and nothing
 // else, parted by a space (「されど罪人は竜と踊る Ａｓｓａｕｌｔ」) or in the
 // national library's order (「影の皇子 : タザリア王国物語」). Run together they
-// would let 「魔王」 name 「魔王学院の…」.
+// would let 「魔王」 name 「魔王学院の…」. A translation prints the subtitle in
+// its own characters: 「誰殺了勇者 賢者之章」 for 「賢者の章」.
 func subtitled(line string, titles []string, subtitle string) bool {
-	sub := identity.TitleKey(subtitle)
-	if sub == "" {
+	same := func(s string) bool {
+		return identity.FoldScript(identity.TitleKey(s)) == identity.FoldScript(identity.TitleKey(subtitle))
+	}
+	if identity.TitleKey(subtitle) == "" {
 		return false
 	}
 	named := func(s string) bool {
 		return slices.ContainsFunc(titles, func(t string) bool { return identity.TitleKey(s) == identity.TitleKey(t) })
 	}
 	l := norm.NFKC.String(line)
-	if head, tail, ok := strings.Cut(l, " : "); ok && identity.TitleKey(head) == sub && named(tail) {
+	if head, tail, ok := strings.Cut(l, " : "); ok && same(head) && named(tail) {
 		return true
 	}
 	for i, r := range l {
-		if r == ' ' && identity.TitleKey(l[i:]) == sub && named(l[:i]) {
+		if r == ' ' && same(l[i:]) && named(l[:i]) {
 			return true
 		}
 	}
