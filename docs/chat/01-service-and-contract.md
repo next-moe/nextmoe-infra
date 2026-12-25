@@ -459,6 +459,10 @@ ask the server for the rest.
   administrators' connections get
   `{"type": "group_join_requests", "conversation_id", "count"}`; the one let in
   gets `group_joined`. A refusal is not told.
+- The service message says how someone came: `members_added` (added by the
+  sender), `joined_by_link` (by a link, also when an administrator let them in),
+  or `member_joined` (since 1.3.1: from the directory, or by accepting an
+  invitation).
 - On `group_joined` with `accepted: true`, fetch the conversation once. Open
   connections are already subscribed.
 - On `group_left`, drop the conversation. Its `reason` is what to tell the user.
@@ -493,6 +497,8 @@ message would come back as thousands of requests.
 | `member` | `{user_id, action, role, member_count}`, and `group` when `features` changed; `action`: `joined`, `left`, `removed`, `role_changed`, `deleted` | |
 | `conversation` | what changed of `title`, `about`, `photo_image_hash` + `photo_url`, `member_count`, `group` (whole); or `{deleted: true}` | |
 
+- `{"type": "typing"}` comes on the group's channel too, to the one typing as
+  well: leave the caller out.
 - A push goes to everybody unchanged. `reacted` in it is always false: the caller
   reacted when `data.user_id` is theirs. The sender's `client_message_id` is in
   it, so a pending copy can be matched.
@@ -574,6 +580,9 @@ omitted.
   group they are not in.
 - A group message can only be deleted for everyone; hiding one from oneself alone
   (`for_everyone: false`) is `422`. Clearing one's own history works.
+- `CHAT_SLOW_MODE` carries `Retry-After`: count down from it, there is no need to
+  ask for `next_send_at`. It is how a client learns of a slow mode switched on
+  after the caller last sent.
 - A person who blocked the sender is not told of their mentions. The messages
   themselves are not filtered: collapse them on the client.
 - Limits: 20 messages a second in a group, 20 mentions in a message, 50 calls a

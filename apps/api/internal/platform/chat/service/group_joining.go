@@ -175,7 +175,7 @@ func (s *Service) join(ctx context.Context, a Actor, id int64, terms func(g *gro
 			outcome = JoinRequested
 			return g.request(s, a.UserID, link)
 		}
-		return g.admit(s, ctx, a.UserID, entry{by: a.UserID, site: a.Site, action: "joined_by_link"})
+		return g.admit(s, ctx, a.UserID, entry{by: a.UserID, site: a.Site, action: joinedVia(link)})
 	})
 	if err != nil {
 		return "", err
@@ -275,11 +275,11 @@ func (s *Service) DecideJoinRequest(ctx context.Context, a Actor, conversationID
 		if err := g.requireAdmin(); err != nil {
 			return err
 		}
-		res := g.tx.Where("conversation_id = ? AND user_id = ?", g.conv.ID, uid).Delete(&model.ChatJoinRequest{})
-		if res.Error != nil {
-			return res.Error
+		var asked []model.ChatJoinRequest
+		if err := g.tx.Raw(`DELETE FROM chat_join_request WHERE conversation_id = ? AND user_id = ? RETURNING *`, g.conv.ID, uid).Scan(&asked).Error; err != nil {
+			return err
 		}
-		if res.RowsAffected == 0 {
+		if len(asked) == 0 {
 			return ErrNotFound
 		}
 		if !approve {
@@ -291,7 +291,7 @@ func (s *Service) DecideJoinRequest(ctx context.Context, a Actor, conversationID
 		if m, err := g.member(uid); err != nil || m != nil {
 			return err
 		}
-		return g.admit(s, ctx, uid, entry{by: a.UserID, site: a.Site, action: "joined_by_link"})
+		return g.admit(s, ctx, uid, entry{by: a.UserID, site: a.Site, action: joinedVia(asked[0].InviteLinkID)})
 	})
 	if err != nil {
 		return err

@@ -79,7 +79,7 @@ func Setup(app *fiber.App, opt Options) huma.API {
 	})
 	app.Use("/v2/chat", problem.RequestIDMiddleware, authenticate(opt))
 
-	cfg := huma.DefaultConfig("NextMoe Chat API", "1.3.0")
+	cfg := huma.DefaultConfig("NextMoe Chat API", "1.3.1")
 	cfg.OpenAPIPath = ""
 	cfg.DocsPath = ""
 	cfg.SchemasPath = ""
