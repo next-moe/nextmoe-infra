@@ -1242,6 +1242,9 @@ components:
           type:
             - array
             - "null"
+        next_cursor:
+          description: Only for a range, which comes in id order, not by date.
+          type: string
       required:
         - items
       type: object
@@ -2963,13 +2966,61 @@ paths:
           name: jan
           schema:
             type: string
-        - description: Comma-separated ids, at most 100.
+        - description: Comma-separated ids, at most 100; does not paginate.
           explode: false
           in: query
           name: ids
           schema:
-            description: Comma-separated ids, at most 100.
+            description: Comma-separated ids, at most 100; does not paginate.
             type: string
+        - description: First day, month or year of a range; give released_to too. A release dated only by month or year is in every range that touches it.
+          explode: false
+          in: query
+          name: released_from
+          schema:
+            description: First day, month or year of a range; give released_to too. A release dated only by month or year is in every range that touches it.
+            pattern: ^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$
+            type: string
+        - description: Last day, month or year of the range, included.
+          explode: false
+          in: query
+          name: released_to
+          schema:
+            description: Last day, month or year of the range, included.
+            pattern: ^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$
+            type: string
+        - description: "Only for a range: releases of works of this medium."
+          explode: false
+          in: query
+          name: medium
+          schema:
+            description: "Only for a range: releases of works of this medium."
+            enum:
+              - game
+              - novel
+              - manga
+              - anime
+              - audio
+              - ""
+            type: string
+        - description: Only for a range.
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Only for a range.
+            type: string
+        - description: Only for a range.
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 100
+            description: Only for a range.
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
       responses:
         "200":
           content:
@@ -2995,7 +3046,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
-      summary: Find releases by ISBN, JAN or ids
+      summary: Find releases by ISBN, JAN, ids or release date
       tags:
         - releases
   /v3/catalog/releases/{id}:

@@ -117,3 +117,61 @@ func TestACreditedCompanyComesWithItsName(t *testing.T) {
 		t.Errorf("credits %+v", w.Credits)
 	}
 }
+
+func TestReleasesByDateRange(t *testing.T) {
+	client, _ := canontest.Client(t)
+	h, _ := New(client)
+	cs := commit.Changeset{Actor: commit.Actor{Kind: commit.ActorSystem, Key: "t"}, Changes: []commit.Change{
+		{Ref: "n", Entity: "work", Values: map[string]commit.Value{"medium": v("novel")}},
+		{Ref: "m", Entity: "work", Values: map[string]commit.Value{"medium": v("manga")}},
+	}}
+	// No other test writes dates this old, and this one may meet its own earlier runs.
+	dates := []string{"1801-12", "1801-12-31", "1802-01-01", "1801", "unknown", "1801-11-30"}
+	for i, d := range dates {
+		r := fmt.Sprintf("r%d", i)
+		cs.Changes = append(cs.Changes,
+			commit.Change{Ref: r, Entity: "release", Values: map[string]commit.Value{"lang": v("ja"), "format": v("paperback"), "released": v(d)}},
+			commit.Change{Entity: "release_content", Values: map[string]commit.Value{"release_id": v("ref:" + r), "work_id": v("ref:n")}})
+	}
+	cs.Changes = append(cs.Changes,
+		commit.Change{Ref: "comic", Entity: "release", Values: map[string]commit.Value{"lang": v("ja"), "format": v("paperback"), "released": v("1801-12-05")}},
+		commit.Change{Entity: "release_content", Values: map[string]commit.Value{"release_id": v("ref:comic"), "work_id": v("ref:m")}})
+	res, err := commit.New(client).Apply(context.Background(), cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := map[string]string{id(res.IDs["comic"]): "comic"}
+	for i, d := range dates {
+		mine[id(res.IDs[fmt.Sprintf("r%d", i)])] = d
+	}
+	found := func(query string) []string {
+		var out []string
+		cursor := ""
+		for {
+			var page ReleaseList
+			if c := get(t, h, "/v3/catalog/releases?limit=1&"+query+"&cursor="+cursor, &page); c != http.StatusOK {
+				t.Fatalf("%s: %d", query, c)
+			}
+			for _, r := range page.Items {
+				if d, ok := mine[r.ID]; ok {
+					out = append(out, d)
+				}
+			}
+			if cursor = page.NextCursor; cursor == "" {
+				return out
+			}
+		}
+	}
+	for query, want := range map[string]string{
+		"released_from=1801-12-01&released_to=1801-12-31":              "[1801-12 1801-12-31 1801 comic]",
+		"released_from=1801-12&released_to=1801-12&medium=novel":       "[1801-12 1801-12-31 1801]",
+		"released_from=1802-01-01&released_to=1802-01-31&medium=novel": "[1802-01-01]",
+	} {
+		if got := fmt.Sprint(found(query)); got != want {
+			t.Errorf("%s: %s, want %s", query, got, want)
+		}
+	}
+	if c := get(t, h, "/v3/catalog/releases?released_from=1801-12", nil); c != http.StatusBadRequest {
+		t.Errorf("half a range: %d", c)
+	}
+}
