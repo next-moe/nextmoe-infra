@@ -35,6 +35,7 @@ var Entities = []Entity{
 		col("format", Text, r.VocabFact("format", "Physical or digital form.", "R4.2")),
 		opt("released", Text, r.Fact(r.ShapePartialDate, "Release date; precision as stated, never completed.", "R8.1")),
 		def("released", col("release_status", Text, r.VocabFact("release_status", "Announced, released or cancelled.", "R8.1"))),
+		opt("title", Text, r.Fact(r.ShapeTitle, "The whole title as this edition prints it, its own volume number included. For an edition whose text is not in the work's original language; one that is, is told by the work's title and the part's label and subtitle.", "R4.7")),
 		opt("official_url", Text, r.OfficialFact(r.ShapeURL, "The publisher's own page for this edition.", "R2.2")),
 		opt("cover_url", Text, r.Fact(r.ShapeURL, "Where the cover image was found. Provenance only: canon never serves it, so a client never loads an image from the publisher.", "R2.2")),
 		opt("cover_image", Text, r.Fact(r.ShapeImage, "The cover: sha256 of the image bytes the pool archived (an asset snapshot), cited with a page line that carries the address the image was fetched from. canon re-hosts it before serving; subject to notice-and-takedown.", "R8.2")),

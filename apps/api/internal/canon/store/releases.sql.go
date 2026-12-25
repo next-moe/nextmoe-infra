@@ -88,7 +88,7 @@ func (q *Queries) ContentsOfReleases(ctx context.Context, releaseIds []int64) ([
 }
 
 const releaseByID = `-- name: ReleaseByID :one
-SELECT id, lang, edition_kind, format, released, release_status, official_url, field_state, version, created_at, updated_at, cover_url, cover_image FROM canon.release WHERE id = $1
+SELECT id, lang, edition_kind, format, released, release_status, official_url, field_state, version, created_at, updated_at, cover_url, cover_image, title FROM canon.release WHERE id = $1
 `
 
 func (q *Queries) ReleaseByID(ctx context.Context, id int64) (Release, error) {
@@ -108,12 +108,13 @@ func (q *Queries) ReleaseByID(ctx context.Context, id int64) (Release, error) {
 		&i.UpdatedAt,
 		&i.CoverURL,
 		&i.CoverImage,
+		&i.Title,
 	)
 	return i, err
 }
 
 const releasesByIDs = `-- name: ReleasesByIDs :many
-SELECT id, lang, edition_kind, format, released, release_status, official_url, field_state, version, created_at, updated_at, cover_url, cover_image FROM canon.release WHERE id = ANY($1::bigint[]) ORDER BY id LIMIT $2::bigint
+SELECT id, lang, edition_kind, format, released, release_status, official_url, field_state, version, created_at, updated_at, cover_url, cover_image, title FROM canon.release WHERE id = ANY($1::bigint[]) ORDER BY id LIMIT $2::bigint
 `
 
 func (q *Queries) ReleasesByIDs(ctx context.Context, ids []int64, maxRows int64) ([]Release, error) {
@@ -139,6 +140,7 @@ func (q *Queries) ReleasesByIDs(ctx context.Context, ids []int64, maxRows int64)
 			&i.UpdatedAt,
 			&i.CoverURL,
 			&i.CoverImage,
+			&i.Title,
 		); err != nil {
 			return nil, err
 		}
@@ -151,7 +153,7 @@ func (q *Queries) ReleasesByIDs(ctx context.Context, ids []int64, maxRows int64)
 }
 
 const releasesByISBN = `-- name: ReleasesByISBN :many
-SELECT id, lang, edition_kind, format, released, release_status, official_url, field_state, version, created_at, updated_at, cover_url, cover_image FROM canon.release WHERE id IN (SELECT release_id FROM canon.book_release WHERE isbn13 = $1::text)
+SELECT id, lang, edition_kind, format, released, release_status, official_url, field_state, version, created_at, updated_at, cover_url, cover_image, title FROM canon.release WHERE id IN (SELECT release_id FROM canon.book_release WHERE isbn13 = $1::text)
 ORDER BY id LIMIT $2::bigint
 `
 
@@ -178,6 +180,7 @@ func (q *Queries) ReleasesByISBN(ctx context.Context, isbn13 string, maxRows int
 			&i.UpdatedAt,
 			&i.CoverURL,
 			&i.CoverImage,
+			&i.Title,
 		); err != nil {
 			return nil, err
 		}
@@ -190,7 +193,7 @@ func (q *Queries) ReleasesByISBN(ctx context.Context, isbn13 string, maxRows int
 }
 
 const releasesByJAN = `-- name: ReleasesByJAN :many
-SELECT id, lang, edition_kind, format, released, release_status, official_url, field_state, version, created_at, updated_at, cover_url, cover_image FROM canon.release WHERE id IN (SELECT release_id FROM canon.book_release WHERE jan = $1::text)
+SELECT id, lang, edition_kind, format, released, release_status, official_url, field_state, version, created_at, updated_at, cover_url, cover_image, title FROM canon.release WHERE id IN (SELECT release_id FROM canon.book_release WHERE jan = $1::text)
 ORDER BY id LIMIT $2::bigint
 `
 
@@ -217,6 +220,7 @@ func (q *Queries) ReleasesByJAN(ctx context.Context, jan string, maxRows int64) 
 			&i.UpdatedAt,
 			&i.CoverURL,
 			&i.CoverImage,
+			&i.Title,
 		); err != nil {
 			return nil, err
 		}
@@ -229,7 +233,7 @@ func (q *Queries) ReleasesByJAN(ctx context.Context, jan string, maxRows int64) 
 }
 
 const releasesOfMediumWithin = `-- name: ReleasesOfMediumWithin :many
-SELECT id, lang, edition_kind, format, released, release_status, official_url, field_state, version, created_at, updated_at, cover_url, cover_image FROM canon.release r
+SELECT id, lang, edition_kind, format, released, release_status, official_url, field_state, version, created_at, updated_at, cover_url, cover_image, title FROM canon.release r
 WHERE r.id > $1 AND r.released <> 'unknown'
 AND r.released >= left($2::text, length(r.released)) AND left(r.released, length($3::text)) <= $3::text
 AND EXISTS (SELECT 1 FROM canon.release_content c JOIN canon.work w ON w.id = c.work_id WHERE c.release_id = r.id AND w.medium = $4)
@@ -273,6 +277,7 @@ func (q *Queries) ReleasesOfMediumWithin(ctx context.Context, arg ReleasesOfMedi
 			&i.UpdatedAt,
 			&i.CoverURL,
 			&i.CoverImage,
+			&i.Title,
 		); err != nil {
 			return nil, err
 		}
@@ -285,7 +290,7 @@ func (q *Queries) ReleasesOfMediumWithin(ctx context.Context, arg ReleasesOfMedi
 }
 
 const releasesWithin = `-- name: ReleasesWithin :many
-SELECT id, lang, edition_kind, format, released, release_status, official_url, field_state, version, created_at, updated_at, cover_url, cover_image FROM canon.release
+SELECT id, lang, edition_kind, format, released, release_status, official_url, field_state, version, created_at, updated_at, cover_url, cover_image, title FROM canon.release
 WHERE id > $1 AND released <> 'unknown'
 AND released >= left($2::text, length(released)) AND left(released, length($3::text)) <= $3::text
 ORDER BY id LIMIT $4::bigint
@@ -328,6 +333,7 @@ func (q *Queries) ReleasesWithin(ctx context.Context, arg ReleasesWithinParams) 
 			&i.UpdatedAt,
 			&i.CoverURL,
 			&i.CoverImage,
+			&i.Title,
 		); err != nil {
 			return nil, err
 		}

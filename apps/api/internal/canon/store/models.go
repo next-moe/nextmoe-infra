@@ -124,6 +124,7 @@ type Release struct {
 	UpdatedAt     time.Time
 	CoverURL      *string
 	CoverImage    *string
+	Title         *string
 }
 
 type Revision struct {

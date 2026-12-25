@@ -89,6 +89,7 @@ type Release struct {
 	Format        string       `json:"format" vocab:"format"`
 	Released      *string      `json:"released"`
 	ReleaseStatus string       `json:"release_status" vocab:"release_status"`
+	Title         string       `json:"title" doc:"The whole title a translated edition prints, its own volume number included, which need not be the part's; empty for an edition in the original language."`
 	OfficialURL   string       `json:"official_url"`
 	Cover         *Image       `json:"cover" doc:"The cover as the image service hosts it; null until it is hosted, and while it is taken down."`
 	Book          *BookRelease `json:"book"`

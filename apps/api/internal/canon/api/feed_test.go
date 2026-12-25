@@ -134,7 +134,7 @@ func TestReleasesByDateRange(t *testing.T) {
 			commit.Change{Entity: "release_content", Values: map[string]commit.Value{"release_id": v("ref:" + r), "work_id": v("ref:n")}})
 	}
 	cs.Changes = append(cs.Changes,
-		commit.Change{Ref: "comic", Entity: "release", Values: map[string]commit.Value{"lang": v("ja"), "format": v("paperback"), "released": v("1801-12-05")}},
+		commit.Change{Ref: "comic", Entity: "release", Values: map[string]commit.Value{"lang": v("zh-Hant"), "title": v("別冊 (8)"), "format": v("paperback"), "released": v("1801-12-05")}},
 		commit.Change{Entity: "release_content", Values: map[string]commit.Value{"release_id": v("ref:comic"), "work_id": v("ref:m")}})
 	res, err := commit.New(client).Apply(context.Background(), cs)
 	if err != nil {
@@ -170,6 +170,10 @@ func TestReleasesByDateRange(t *testing.T) {
 		if got := fmt.Sprint(found(query)); got != want {
 			t.Errorf("%s: %s, want %s", query, got, want)
 		}
+	}
+	var one Release
+	if get(t, h, "/v3/catalog/releases/"+id(res.IDs["comic"]), &one); one.Title != "別冊 (8)" {
+		t.Errorf("the edition's own title: %+v", one)
 	}
 	if c := get(t, h, "/v3/catalog/releases?released_from=1801-12", nil); c != http.StatusBadRequest {
 		t.Errorf("half a range: %d", c)

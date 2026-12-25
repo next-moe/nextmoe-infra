@@ -1210,6 +1210,9 @@ components:
           type:
             - string
             - "null"
+        title:
+          description: The whole title a translated edition prints, its own volume number included, which need not be the part's; empty for an edition in the original language.
+          type: string
         updated_at:
           format: date-time
           type: string
@@ -1220,6 +1223,7 @@ components:
         - format
         - released
         - release_status
+        - title
         - official_url
         - cover
         - book

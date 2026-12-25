@@ -122,7 +122,7 @@ func (a *API) shapeReleases(ctx context.Context, rs []store.Release) ([]Release,
 	out := make([]Release, 0, len(rs))
 	for _, r := range rs {
 		v := Release{ID: id(r.ID), Lang: r.Lang, EditionKind: r.EditionKind, Format: r.Format, Released: r.Released, ReleaseStatus: r.ReleaseStatus,
-			OfficialURL: store.Text(r.OfficialURL), Cover: covers[store.Text(r.CoverImage)], Contents: []Content{}, UpdatedAt: r.UpdatedAt}
+			Title: store.Text(r.Title), OfficialURL: store.Text(r.OfficialURL), Cover: covers[store.Text(r.CoverImage)], Contents: []Content{}, UpdatedAt: r.UpdatedAt}
 		for _, b := range bookOf[r.ID] {
 			v.Book = &BookRelease{ISBN13: b.Isbn13, JAN: b.Jan, LabelNumber: store.Text(b.LabelNumber), Pages: b.Pages,
 				PublisherID: idp(b.PublisherID), LabelID: idp(b.LabelID)}

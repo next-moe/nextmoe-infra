@@ -14,7 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
-const Version = "0.6.9"
+const Version = "0.7.0"
 
 type Property struct {
 	Key      string `json:"key"`

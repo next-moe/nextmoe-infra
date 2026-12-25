@@ -1,5 +1,5 @@
 {
-  "version": "0.6.9",
+  "version": "0.7.0",
   "entities": [
     {
       "name": "book_release",
@@ -544,6 +544,21 @@
             "R8.1"
           ],
           "doc": "Announced, released or cancelled."
+        },
+        {
+          "key": "title",
+          "optional": true,
+          "shape": "title",
+          "tiers": [
+            "official",
+            "registry",
+            "retailer"
+          ],
+          "agent": true,
+          "clauses": [
+            "R4.7"
+          ],
+          "doc": "The whole title as this edition prints it, its own volume number included. For an edition whose text is not in the work's original language; one that is, is told by the work's title and the part's label and subtitle."
         },
         {
           "key": "official_url",
@@ -2051,7 +2066,7 @@
         },
         "contract_version": {
           "enum": [
-            "0.6.9"
+            "0.7.0"
           ],
           "type": "string"
         },
