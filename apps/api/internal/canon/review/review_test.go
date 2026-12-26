@@ -266,6 +266,58 @@ func TestAVolumeOfAKnownSeriesIsAddedToIt(t *testing.T) {
 	}
 }
 
+func TestAFirstTranslationUnderANameOnlyItBringsIsAsked(t *testing.T) {
+	w := newWorld(t, registry.ModeAuto)
+	title, translated := canontest.Title("の庭"), canontest.Title("的庭院")
+	w.book("a", title, canontest.ISBN(), author(), "")
+	first := w.run()[0]
+	work, part := first.IDs["work"], first.IDs["part"]
+	add := func(lead, isbn, name, printed string) {
+		rec := "ndl:" + isbn
+		w.pool.AddRecord(rec, "ndl", map[string]any{"title": printed, "isbn": isbn, "label": "電撃文庫"})
+		c := func(v any, path string) contract.Candidate { return canontest.Cite(rec, v, path) }
+		cited := contract.Candidate{Value: canontest.Val(work), Tier: "registry", Evidence: []contract.Evidence{{RecordID: rec, Path: "title"}}}
+		var entities []contract.NewEntity
+		if name != "" {
+			entities = append(entities, canontest.New("title.zh", "work_title", props{"work_id": {Value: canontest.Val(work)}, "text": c(name, "title"), "lang": c("zh-Hant", "title"), "kind": c("translated", "title")}))
+		}
+		w.pool.Changeset(lead, append(entities,
+			canontest.New("release.1", "release", props{"lang": c("zh-Hant", "title"), "format": c("paperback", "label")}),
+			canontest.New("content.1", "release_content", props{"release_id": canontest.Ref("release.1"), "work_id": cited, "part_id": {Value: canontest.Val(part)}}),
+			canontest.New("book.1", "book_release", props{"release_id": canontest.Ref("release.1"), "isbn13": c(isbn, "isbn")}))...)
+	}
+	isbn := canontest.ISBN()
+	add("b", isbn, translated, translated+" (1)")
+	if a := w.run()[0]; a.Result != "todo" || a.Code != "IDENTITY_UNSURE" {
+		t.Fatalf("answer %+v", a)
+	}
+	td := w.one()
+	if s, err := review.SheetOf(ctx, w.client, td); err != nil || len(s.Questions) != 1 || !s.Questions[0].Cites || s.Questions[0].Candidates[0].ID != work {
+		t.Fatalf("sheet %+v %v", s.Questions, err)
+	}
+	for _, d := range []review.Decision{{}, {Answers: map[string]review.Answer{"title.zh": {New: true}}}, {Answers: map[string]review.Answer{"title.zh": {Use: work + 1}}}, {Omit: []string{"title.zh"}}} {
+		if _, err := review.Accept(ctx, w.client, td.ID, grok, d); err == nil {
+			t.Errorf("accepted with %+v", d)
+		}
+	}
+	if _, err := review.Accept(ctx, w.client, td.ID, grok, review.Decision{Answers: map[string]review.Answer{"title.zh": {Use: work}}}); err != nil {
+		t.Fatal(err)
+	}
+	if n := canontest.Count(t, w.client, `work_title WHERE work_id = $1 AND text = $2`, work, translated); n != 1 {
+		t.Errorf("the work has %d of the new name", n)
+	}
+	w.run()
+
+	add("c", canontest.ISBN(), "", translated+" (2)")
+	if a := w.run()[0]; a.Result != "written" {
+		t.Errorf("the work has the name by now: %+v", a)
+	}
+	add("d", canontest.ISBN(), "", canontest.Title("的森林")+" (1)")
+	if a := w.run()[0]; a.Code != "VALUE_NOT_ENTAILED" {
+		t.Errorf("a page that names no known work: %+v", a)
+	}
+}
+
 func TestALegacyNameAndItsPersonKeepTheirIDs(t *testing.T) {
 	w := newWorld(t, registry.ModeReview)
 	who := author()

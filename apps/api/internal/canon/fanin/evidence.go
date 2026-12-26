@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,6 +47,9 @@ type run struct {
 	row *contract.Changeset
 	// part is the part whose work_id is being checked.
 	part partNamed
+	// untold is each name, by its title's ref, that ties the row to a work
+	// canon does not know by that name.
+	untold map[string]newTitle
 	// broken is a pool failure met while checking; a refusal built on it would
 	// be a verdict on evidence nobody read.
 	broken error
@@ -112,6 +116,22 @@ func (r *run) check(ctx context.Context, p registry.Property, c contract.Candida
 	if len(c.Evidence) == 0 {
 		return out, refuse("EXCERPT_NOT_ON_PAGE", "no evidence cited")
 	}
+	out, rf := r.supported(ctx, p, c, val, names)
+	if work, ok := val.(int64); ok && rf != nil && rf.code == "VALUE_NOT_ENTAILED" && p.Named && p.Ref == "work" {
+		for _, t := range r.newTitles(work) {
+			if tied, no := r.supported(ctx, p, c, val, append(slices.Clone(names), t.text)); no == nil {
+				r.untold[t.ref] = t
+				return tied, nil
+			}
+		}
+	}
+	return out, rf
+}
+
+// supported looks for the cited items that entail val, a reference being
+// entailed by one of names.
+func (r *run) supported(ctx context.Context, p registry.Property, c contract.Candidate, val any, names []string) (checked, *refusal) {
+	out := checked{}
 	var best registry.Tier
 	for _, e := range c.Evidence {
 		ex, src, snap, rec, rf := r.resolve(ctx, e)

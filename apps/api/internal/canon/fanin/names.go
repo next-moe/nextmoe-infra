@@ -58,6 +58,25 @@ func (r *run) partOf(part contract.Candidate) partNamed {
 	return partNamed{one("label"), one("subtitle")}
 }
 
+type newTitle struct {
+	ref, text string
+	work      int64
+}
+
+// newTitles is what the changeset would add to the names of a work canon has.
+func (r *run) newTitles(work int64) []newTitle {
+	if r.row == nil {
+		return nil
+	}
+	var out []newTitle
+	for _, ne := range r.row.Entities {
+		if ne.Entity == "work_title" && string(ne.Properties["work_id"].Value) == strconv.FormatInt(work, 10) {
+			out = append(out, newTitle{ne.Ref, unquoted(ne.Properties["text"]), work})
+		}
+	}
+	return out
+}
+
 func (r *run) rowNames(entity, parent, property, ref string) []string {
 	if r.row == nil {
 		return nil

@@ -258,6 +258,9 @@ func resolve(ctx context.Context, db *pgxpool.Pool, cs commit.Changeset, questio
 	for _, q := range questions {
 		asked[q.Ref] = true
 		i := slices.IndexFunc(cs.Changes, func(ch commit.Change) bool { return ch.Ref == q.Ref })
+		if i < 0 && q.Entity == "work" && q.Cites != 0 {
+			return cs, Invalid("the name left out is all that ties the volume to the work: confirm it, or reject the todo")
+		}
 		if i < 0 {
 			continue
 		}
@@ -275,7 +278,7 @@ func resolve(ctx context.Context, db *pgxpool.Pool, cs commit.Changeset, questio
 		var err error
 		switch {
 		case q.Cites != 0:
-			cs, err = settleCited(cs, i, a)
+			cs, err = settleCited(cs, i, q, a)
 		case a.Use != 0:
 			before := cs
 			if cs, err = cite(ctx, db, cs, q, a.Use); err != nil {
@@ -325,9 +328,15 @@ func cite(ctx context.Context, db *pgxpool.Pool, cs commit.Changeset, q fanin.Qu
 	return cs.Citing(q.Ref, id), nil
 }
 
-func settleCited(cs commit.Changeset, i int, a Answer) (commit.Changeset, error) {
+func settleCited(cs commit.Changeset, i int, q fanin.Question, a Answer) (commit.Changeset, error) {
 	if a.Use == 0 {
 		return cs, Invalid("a cited name is confirmed with use, or left out with omit")
+	}
+	if q.Entity == "work" {
+		if a.Use != q.Cites {
+			return cs, Invalid(fmt.Sprintf("the volume was read as work %d's; reject it if it is another's", q.Cites))
+		}
+		return cs, nil
 	}
 	ch := cs.Changes[i]
 	values := maps.Clone(ch.Values)

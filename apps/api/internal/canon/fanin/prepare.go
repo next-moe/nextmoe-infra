@@ -56,7 +56,7 @@ func (f *Fanin) prepare(ctx context.Context, r *run, row contract.OutboxRow) (*i
 	default:
 		return nil, refuse("PROPERTY_UNKNOWN", "unknown row kind %q", row.Kind), nil
 	}
-	r.row = row.Changeset
+	r.row, r.untold = row.Changeset, map[string]newTitle{}
 	for _, ne := range row.Changeset.Entities {
 		ch := commit.Change{Ref: ne.Ref, Entity: ne.Entity, Values: map[string]commit.Value{}}
 		for key, c := range ne.Properties {
@@ -266,9 +266,23 @@ func (f *Fanin) identify(ctx context.Context, r *run, it *item) error {
 		if q != nil {
 			it.questions = append(it.questions, *q)
 		}
+		if t, ok := r.untold[ch.Ref]; ok {
+			label, err := r.st.WorkTitleTexts(ctx, t.work)
+			if err != nil {
+				return err
+			}
+			it.questions = append(it.questions, Question{Ref: ch.Ref, Entity: "work", Name: t.text, Cites: t.work, Why: whyUntold,
+				Candidates: []identity.Candidate{{Origin: identity.OriginCanon, ID: t.work, Label: strings.Join(label, " / ")}}})
+		}
 	}
 	return nil
 }
+
+// KADOKAWA Taiwan prints no Japanese title, so a work's first edition there
+// is tied to it by the very name it brings. That is the program's word alone:
+// refused, no work canon has would ever get one; taken, a wrong work would
+// look proven.
+const whyUntold = "ties a volume to a work not known by this name"
 
 // joinKnownWorks settles what the ladder may before anything is asked.
 func (f *Fanin) joinKnownWorks(ctx context.Context, r *run, it *item) error {
