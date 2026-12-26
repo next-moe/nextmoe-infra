@@ -277,12 +277,19 @@ func spansVolumeMark(line, v string) bool {
 
 var (
 	volumeLineRe  = regexp.MustCompile(`^\s*集數\s*:\s*第\s*([0-9]+(?:\.[0-9]+)?)\s*集\s*$`)
-	closingMarkRe = regexp.MustCompile(`\s*\([^()]*\)\s*$`)
+	editionMarkRe = regexp.MustCompile(`\s*\([^()]*(?:限定|特裝|特装|首刷|初回|同梱|附錄|附録)[^()]*\)\s*$`)
 )
+
+// WithoutEditionMark drops what Tongli prints after the title of a first
+// volume's special edition: 「…成為異世界最強 …不能沒有我（首刷限定版）」.
+func WithoutEditionMark(line string) string {
+	return editionMarkRe.ReplaceAllString(norm.NFKC.String(line), "")
+}
 
 // VolumeApart writes each line with the volume number Tongli prints two lines
 // below the title, 「集數： 第2集」. Its title line is the same for every
-// volume of a series, and 349 editions were told apart by nothing.
+// volume of a series, and 349 editions were told apart by nothing. A bracket
+// that names no edition is the title's: 「絕對不行。 (※似乎可行？) 8」.
 func VolumeApart(lines []string) []string {
 	n := ""
 	for _, l := range lines {
@@ -300,7 +307,7 @@ func VolumeApart(lines []string) []string {
 			continue
 		}
 		head, mark := c, ""
-		if at := closingMarkRe.FindStringIndex(c); at != nil && at[0] > 0 {
+		if at := editionMarkRe.FindStringIndex(c); at != nil && at[0] > 0 {
 			head, mark = c[:at[0]], c[at[0]:]
 		}
 		out = append(out, head+" "+n+mark)

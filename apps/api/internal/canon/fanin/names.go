@@ -106,7 +106,7 @@ func titled(titles []string, part partNamed, ex verify.Excerpt) bool {
 	}
 	for _, l := range append(verify.VolumeApart(ex.Lines), ex.Lines...) {
 		r := romanVolumes(l)
-		for _, form := range []string{l, withoutRuby(l), r, withoutRuby(r), withoutEditionMark(l), withoutTag(l)} {
+		for _, form := range []string{l, withoutRuby(l), r, withoutRuby(r), verify.WithoutEditionMark(l), withoutTag(l)} {
 			if formTitled(form, titles, want, part) {
 				return true
 			}

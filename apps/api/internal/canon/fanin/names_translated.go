@@ -12,14 +12,6 @@ import (
 	"api/internal/canon/identity"
 )
 
-var editionMarkRe = regexp.MustCompile(`\s*\([^()]*(?:限定|特裝|特装|首刷|初回|同梱|附錄|附録)[^()]*\)\s*$`)
-
-// withoutEditionMark drops what Tongli prints after the title of a first
-// volume's special edition: 「…成為異世界最強 …不能沒有我（首刷限定版）」.
-func withoutEditionMark(line string) string {
-	return editionMarkRe.ReplaceAllString(norm.NFKC.String(line), "")
-}
-
 // withoutTag drops the page's own word for the field: 「原文書名：
 // 異世界、襲来 プロジェクト・リバース」.
 func withoutTag(line string) string {
