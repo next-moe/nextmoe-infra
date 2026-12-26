@@ -104,9 +104,9 @@ func titled(titles []string, part partNamed, ex verify.Excerpt) bool {
 	if sameSeriesNamed(ex.Lines, want) {
 		return true
 	}
-	for _, l := range ex.Lines {
+	for _, l := range append(verify.VolumeApart(ex.Lines), ex.Lines...) {
 		r := romanVolumes(l)
-		for _, form := range []string{l, withoutRuby(l), r, withoutRuby(r), withoutEditionMark(l)} {
+		for _, form := range []string{l, withoutRuby(l), r, withoutRuby(r), withoutEditionMark(l), withoutTag(l)} {
 			if formTitled(form, titles, want, part) {
 				return true
 			}
@@ -122,7 +122,8 @@ func titled(titles []string, part partNamed, ex verify.Excerpt) bool {
 
 func formTitled(form string, titles, want []string, part partNamed) bool {
 	return lineTitled(form, want) || spansTitle(form, titles) || seriesNamed(form, want) ||
-		registryNamed(form, want) || labelled(form, titles, part.label) || subtitled(form, titles, part.subtitle)
+		registryNamed(form, want) || labelled(form, titles, part.label) || subtitled(form, titles, part.subtitle) ||
+		paralleled(form, titles, part.subtitle)
 }
 
 func folded(in []string) []string {
@@ -131,14 +132,6 @@ func folded(in []string) []string {
 		out[i] = identity.FoldScript(s)
 	}
 	return out
-}
-
-var editionMarkRe = regexp.MustCompile(`\s*\([^()]*(?:限定|特裝|特装|首刷|初回|同梱|附錄|附録)[^()]*\)\s*$`)
-
-// withoutEditionMark drops what Tongli prints after the title of a first
-// volume's special edition: 「…成為異世界最強 …不能沒有我（首刷限定版）」.
-func withoutEditionMark(line string) string {
-	return editionMarkRe.ReplaceAllString(norm.NFKC.String(line), "")
 }
 
 // romanVolumes writes a Roman numeral character as its number. NFKC turns
@@ -216,39 +209,10 @@ func seriesNamed(line string, want []string) bool {
 	return ok && slices.Contains(want, head) || numberedInSeries(line, want) || announcedInSeries(line, want)
 }
 
-var numberedInSeriesRe = regexp.MustCompile(`^(.+)系列\s*\([0-9]+(?:\.[0-9]+)?\)`)
-
-// numberedInSeries reads KADOKAWA Taiwan's place of a volume in its series:
-// 「再見宣言系列 (5) Shotgun All」, and after the volume's own name
-// 「青春豬頭少年不會夢到親愛好朋友 青春豬頭少年系列 (15)」, at times with no space.
-func numberedInSeries(line string, want []string) bool {
-	m := numberedInSeriesRe.FindStringSubmatch(norm.NFKC.String(line))
-	if m == nil {
-		return false
-	}
-	head := identity.TitleKey(m[1])
-	return slices.ContainsFunc(want, func(w string) bool {
-		return head == w || utf8.RuneCountInString(w) >= 4 && strings.HasSuffix(head, w)
-	})
-}
-
-var announcedInSeriesRe = regexp.MustCompile(`([^\s,，。!?、:：;；]+)系列(?:作|第[0-9一二三四五六七八九十百]+[彈集部作]|最新[作彈集刊])`)
-
-// announcedInSeries reads a blurb that places this book in its series,
-// 「涼宮春日系列第六彈！」, 「《屠龍者布倫希爾德》系列作！」. An illustrator's list of
-// works says 「《…》系列」 with no number and no 作, and is not that.
-func announcedInSeries(line string, want []string) bool {
-	return slices.ContainsFunc(announcedInSeriesRe.FindAllStringSubmatch(norm.NFKC.String(line), -1), func(m []string) bool {
-		head := identity.TitleKey(m[1])
-		return slices.ContainsFunc(want, func(w string) bool {
-			return utf8.RuneCountInString(w) >= 4 && strings.HasSuffix(head, w)
-		})
-	})
-}
-
 // labelled reads a title with its volume's label run into it and anything
 // after: 「敗北女角太多了！SSS」, 「８６―エイティシックス―Ep.12 ねんどろいど…」. More of
-// a number or a Latin word after the label is another volume's.
+// a number or a Latin word after the label is another volume's; a lone 1 is
+// this one's, 「DuRaRaRa!!SH (1)」 for the volume Japan calls 「ＳＨ」.
 func labelled(line string, titles []string, label string) bool {
 	lk := identity.TitleKey(line)
 	return slices.ContainsFunc(titles, func(t string) bool {
@@ -258,6 +222,9 @@ func labelled(line string, titles []string, label string) bool {
 		}
 		last, _ := utf8.DecodeLastRuneInString(identity.TitleKey(label))
 		next, _ := utf8.DecodeRuneInString(rest)
+		if rest == "1" {
+			return !unicode.IsDigit(last)
+		}
 		return !unicode.IsDigit(next) && !(isLatin(last) && isLatin(next))
 	})
 }

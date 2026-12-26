@@ -65,7 +65,8 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 		if closedBeforePartMark(squash(text), v) {
 			return true
 		}
-		return p.Shape == registry.ShapeTitle && slices.ContainsFunc(ex.Lines, func(l string) bool { return spansVolumeMark(l, v) })
+		return p.Shape == registry.ShapeTitle && (slices.ContainsFunc(ex.Lines, func(l string) bool { return spansVolumeMark(l, v) }) ||
+			slices.ContainsFunc(VolumeApart(ex.Lines), func(l string) bool { return squash(fold(l)) == v }))
 	case registry.ShapePartialDate:
 		v := fmt.Sprint(value)
 		if v == "unknown" {
@@ -272,6 +273,39 @@ func spansVolumeMark(line, v string) bool {
 		}
 	}
 	return false
+}
+
+var (
+	volumeLineRe  = regexp.MustCompile(`^\s*集數\s*:\s*第\s*([0-9]+(?:\.[0-9]+)?)\s*集\s*$`)
+	closingMarkRe = regexp.MustCompile(`\s*\([^()]*\)\s*$`)
+)
+
+// VolumeApart writes each line with the volume number Tongli prints two lines
+// below the title, 「集數： 第2集」. Its title line is the same for every
+// volume of a series, and 349 editions were told apart by nothing.
+func VolumeApart(lines []string) []string {
+	n := ""
+	for _, l := range lines {
+		if m := volumeLineRe.FindStringSubmatch(norm.NFKC.String(l)); m != nil {
+			n = m[1]
+		}
+	}
+	if n == "" {
+		return nil
+	}
+	var out []string
+	for _, l := range lines {
+		c := strings.TrimSpace(norm.NFKC.String(l))
+		if volumeLineRe.MatchString(c) {
+			continue
+		}
+		head, mark := c, ""
+		if at := closingMarkRe.FindStringIndex(c); at != nil && at[0] > 0 {
+			head, mark = c[:at[0]], c[at[0]:]
+		}
+		out = append(out, head+" "+n+mark)
+	}
+	return out
 }
 
 func SpansVolumeMark(line, title string) bool {
