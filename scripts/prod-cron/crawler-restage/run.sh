@@ -55,7 +55,10 @@ REMOTE=${CRAWLER_HOST:-nextmoe-crawler}
 psql() { docker exec "$PG" psql -U postgres -d postgres -tAc "$1"; }
 count() { docker exec "$PG" psql -U postgres -d "$1" -tAc "SELECT count(*) FROM $2"; }
 
-REMOTE_DUMP='docker run --rm --network dokploy-network --env-file /root/crawler-db.env postgres:18-alpine pg_dump -h crawler-postgres -U postgres -Fc -Z3'
+# Without --log-driver none the crawler box's json-file log keeps a second copy
+# of the dump on its disk. On 2026-12-27 that filled it: both Postgres servers
+# there panicked with "No space left on device" and this job failed at dlsite.
+REMOTE_DUMP='docker run --rm --log-driver none --network dokploy-network --env-file /root/crawler-db.env postgres:18-alpine pg_dump -h crawler-postgres -U postgres -Fc -Z3'
 
 # Report the outcome. A failing run alerts immediately; a succeeding run stamps
 # state/last-success, which is what /root/lib/watchdog.sh reads to notice a job
