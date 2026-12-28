@@ -47,6 +47,13 @@ func TestOrdinalFitsLabel(t *testing.T) {
 		{1, "第一部", true},
 		{1, "1st", true},
 		{1, "1stシーズン", false},
+		{1, "（１）＜上＞", true},
+		{1.1, "（１）＜下＞", true},
+		{3.2, "（３）＜下＞", true},
+		{1.1, "（１）", false},
+		{1, "（旧校舎１）", false},
+		{3, "（３年生編１）", false},
+		{1, "（上）", false},
 	}
 	for _, c := range cases {
 		if got := OrdinalFitsLabel(c.ordinal, c.label, ""); got != c.want {
@@ -67,6 +74,7 @@ func TestSeriesVolumeWord(t *testing.T) {
 		{[]string{"短編集01", "短編集02", "3"}, ""},
 		{[]string{"life.1"}, ""},
 		{[]string{"1", "2"}, ""},
+		{[]string{"（１）＜上＞", "（１）＜下＞", "短編集01", "短編集02", "短編集03"}, ""},
 		{[]string{"life.1 (副題)", "life.2"}, ""},
 		{[]string{"Flag 1", "Flag 2", "Flag 3", "Side 1", "Side 2"}, "Flag"},
 		{[]string{"Flag 1", "Flag 2", "Side 1", "Side 2"}, ""},

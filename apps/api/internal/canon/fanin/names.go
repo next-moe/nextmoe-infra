@@ -281,16 +281,27 @@ var endsInNumberRe = regexp.MustCompile(`[0-9]$|(?:^|[^a-z])[ivx]+$`)
 // 「迅雷、乱れそむ 夢天幻想譚 ４」, 「ノーブルグレイの幻影 ザンヤルマの剣士（２）」. With no
 // number, or one after the first half too, either half could be the series:
 // 「Ａ君（１７）の戦争２ かえらざるとき」, 「機甲都市 伯林４ パンツァーポリス１９４３」.
+// The national library's " : " ends the volume's own name for certain, so after
+// it any label will do: 「放課後の剣士 : ザンヤルマの剣士イレギュラーズ」.
 func backwards(line string, titles []string, part partNamed) bool {
-	own := identity.TitleKey(part.subtitle)
-	if own == "" || endsInNumberRe.MatchString(own) || !endsInNumberRe.MatchString(identity.TitleKey(part.label)) {
+	own, label := identity.TitleKey(part.subtitle), identity.TitleKey(part.label)
+	if own == "" || label == "" || endsInNumberRe.MatchString(own) {
 		return false
 	}
+	named := func(s string, least int) bool {
+		return slices.ContainsFunc(titles, func(t string) bool {
+			return utf8.RuneCountInString(identity.TitleKey(t)) >= least && identity.TitleKey(s) == identity.TitleKey(t+part.label)
+		})
+	}
 	l := norm.NFKC.String(line)
+	if head, tail, ok := strings.Cut(l, " : "); ok && identity.TitleKey(head) == own && named(tail, 4) {
+		return true
+	}
+	if !endsInNumberRe.MatchString(label) {
+		return false
+	}
 	for i, r := range l {
-		if r == ' ' && identity.TitleKey(l[:i]) == own && slices.ContainsFunc(titles, func(t string) bool {
-			return identity.TitleKey(l[i:]) == identity.TitleKey(t+part.label)
-		}) {
+		if r == ' ' && identity.TitleKey(l[:i]) == own && named(l[i:], 1) {
 			return true
 		}
 	}

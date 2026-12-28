@@ -32,8 +32,11 @@ const labelTail = "上中下前後巻〈〉《》()[]【】「」『』<> \t"
 //
 // words are the series' own volume words (SeriesVolumeWord), such as 「life.」
 // in 「life.3」.
+//
+// 「（１）＜下＞」 is a label as printed, and its bracket hid the number: 13
+// volumes of 終わりのクロニクル had none.
 func OrdinalFitsLabel(ordinal float64, label, subtitle string, words ...string) bool {
-	l := strings.TrimSpace(norm.NFKC.String(label))
+	l := unbracketed(label)
 	l = l[len(labelVolumeRe.FindString(l)):]
 	for _, w := range words {
 		if w != "" && strings.HasPrefix(strings.ToLower(l), strings.ToLower(w)) {
@@ -113,8 +116,12 @@ func SeriesVolumeWord(labels []string) string {
 	return spelled[best]
 }
 
+func unbracketed(label string) string {
+	return strings.TrimLeft(strings.TrimSpace(norm.NFKC.String(label)), "( ")
+}
+
 func labelWord(label string) (string, bool) {
-	l := strings.TrimSpace(norm.NFKC.String(label))
+	l := unbracketed(label)
 	i := strings.IndexFunc(l, func(r rune) bool { return r >= '0' && r <= '9' })
 	if i < 0 {
 		return "", false
