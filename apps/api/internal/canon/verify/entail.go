@@ -249,12 +249,18 @@ func standsAlone(text, word string) bool {
 	return false
 }
 
-var lineVolumeRe = regexp.MustCompile(`第?[0-9]+(?:\.[0-9]+)?[巻卷集]?(?:[〈《(\[【]?[上中下前後]編?[〉》)\]】]?)?|(?:^|[^A-Za-z])([IVX]{1,6})(?:[^A-Za-z]|$)`)
+var lineVolumeRe = regexp.MustCompile(
+	`[〈《(\[【<]\s*(?:第?[0-9]+(?:\.[0-9]+)?[巻卷集]?|[IVX]{1,6})\s*[〉》)\]】>](?:\s*[〈《(\[【<][上中下前後]編?[〉》)\]】>])?` +
+		`|第?[0-9]+(?:\.[0-9]+)?[巻卷集]?(?:[〈《(\[【<]?[上中下前後]編?[〉》)\]】>]?)?` +
+		`|[〈《(\[【<][上中下前後]編?[〉》)\]】>]` +
+		`|(?:^|[^A-Za-z])([IVX]{1,6})(?:[^A-Za-z]|$)`)
 
 // spansVolumeMark finds a series title a volume mark interrupts, as every
 // volume prints 「TRPGプレイヤーが異世界で最強ビルドを目指す 5 ～ヘンダーソン氏の
 // 福音を～」: the title is on the line once the mark is taken out, and runs on
-// both sides of where it was.
+// both sides of where it was. The mark takes its own brackets along: 「エリーの
+// アトリエ（１） ～…～」 kept 「()」 in its title, and 「がるぐる！＜上＞Ｄａｎｃｉｎｇ…」
+// had no mark at all.
 func spansVolumeMark(line, v string) bool {
 	l := norm.NFKC.String(line)
 	for _, m := range lineVolumeRe.FindAllStringSubmatchIndex(l, -1) {
