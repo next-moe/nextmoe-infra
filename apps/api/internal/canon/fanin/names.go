@@ -123,7 +123,7 @@ func titled(titles []string, part partNamed, ex verify.Excerpt) bool {
 	if sameSeriesNamed(ex.Lines, want) {
 		return true
 	}
-	for _, l := range append(verify.VolumeApart(ex.Lines), ex.Lines...) {
+	for _, l := range verify.WithLongVowels(append(verify.VolumeApart(ex.Lines), ex.Lines...)) {
 		r := romanVolumes(l)
 		for _, form := range []string{l, withoutRuby(l), r, withoutRuby(r), verify.WithoutEditionMark(l), withoutTag(l)} {
 			if formTitled(form, titles, want, part) {
@@ -142,7 +142,7 @@ func titled(titles []string, part partNamed, ex verify.Excerpt) bool {
 func formTitled(form string, titles, want []string, part partNamed) bool {
 	return lineTitled(form, want) || spansTitle(form, titles) || seriesNamed(form, want) ||
 		registryNamed(form, want) || labelled(form, titles, part.label) || subtitled(form, titles, part.subtitle) ||
-		paralleled(form, titles, part.subtitle)
+		backwards(form, titles, part) || paralleled(form, titles, part.subtitle)
 }
 
 func folded(in []string) []string {
@@ -269,6 +269,28 @@ func subtitled(line string, titles []string, subtitle string) bool {
 	}
 	for i, r := range l {
 		if r == ' ' && same(l[i:]) && named(l[:i]) {
+			return true
+		}
+	}
+	return false
+}
+
+var endsInNumberRe = regexp.MustCompile(`[0-9]$|(?:^|[^a-z])[ivx]+$`)
+
+// backwards reads a line that is the part's subtitle, the title and its number:
+// 「迅雷、乱れそむ 夢天幻想譚 ４」, 「ノーブルグレイの幻影 ザンヤルマの剣士（２）」. With no
+// number, or one after the first half too, either half could be the series:
+// 「Ａ君（１７）の戦争２ かえらざるとき」, 「機甲都市 伯林４ パンツァーポリス１９４３」.
+func backwards(line string, titles []string, part partNamed) bool {
+	own := identity.TitleKey(part.subtitle)
+	if own == "" || endsInNumberRe.MatchString(own) || !endsInNumberRe.MatchString(identity.TitleKey(part.label)) {
+		return false
+	}
+	l := norm.NFKC.String(line)
+	for i, r := range l {
+		if r == ' ' && identity.TitleKey(l[:i]) == own && slices.ContainsFunc(titles, func(t string) bool {
+			return identity.TitleKey(l[i:]) == identity.TitleKey(t+part.label)
+		}) {
 			return true
 		}
 	}

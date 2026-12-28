@@ -52,6 +52,10 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 	text := fold(strings.Join(ex.Lines, "\n"))
 	switch p.Shape {
 	case registry.ShapeText, registry.ShapeTitle, registry.ShapePersonName:
+		if p.Shape != registry.ShapePersonName {
+			ex.Lines = WithLongVowels(ex.Lines)
+			text = fold(strings.Join(ex.Lines, "\n"))
+		}
 		v := squash(fold(fmt.Sprint(value)))
 		if numeralRe.MatchString(v) {
 			return numeralAlone(text, v)
