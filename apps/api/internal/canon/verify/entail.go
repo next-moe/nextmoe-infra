@@ -61,7 +61,7 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 			return numeralAlone(text, v)
 		}
 		if romanRe.MatchString(v) {
-			return romanAlone(text, v)
+			return romanAlone(text, v) || romanAfterWord(ex.Lines, fmt.Sprint(value))
 		}
 		if strings.Contains(squash(text), v) || strings.Contains(squash(readable(text)), v) {
 			return true
@@ -368,6 +368,18 @@ func romanAlone(text, v string) bool {
 		}
 		from = start + 1
 	}
+}
+
+// romanAfterWord finds a numeral in capitals straight after a small letter:
+// 「ＶａｒｏｆｅｓｓＩＩ」 could not be filed, and 「ｎｅｒｉｍ’ｓ ｎｏｔｅＩＩ」 was filed with no
+// number. After a capital, 「ＡＶＩＯＮＩＩ」, nothing tells it from the word.
+func romanAfterWord(lines []string, v string) bool {
+	v = norm.NFKC.String(v)
+	if v != strings.ToUpper(v) {
+		return false
+	}
+	re := regexp.MustCompile(`[a-z]` + regexp.QuoteMeta(v) + `(?:[^A-Za-z0-9_]|$)`)
+	return slices.ContainsFunc(lines, func(l string) bool { return re.MatchString(norm.NFKC.String(l)) })
 }
 
 func wordRune(r rune) bool {

@@ -450,6 +450,13 @@ func TestTitledHandlesVolumeAndSubtitleRunIntoSeriesTitle(t *testing.T) {
 			want:   false,
 		},
 		{
+			name:   "a Roman numeral straight after a Latin title",
+			titles: []string{"Ｖａｒｏｆｅｓｓ"},
+			part:   partNamed{label: "ＩＩ"},
+			lines:  []string{"ＶａｒｏｆｅｓｓＩＩ－ヴァロフェス－"},
+			want:   true,
+		},
+		{
 			name:   "a long vowel printed as a minus sign",
 			titles: []string{"タイムダイバー・ゴーバイザー"},
 			part:   partNamed{label: "２"},
