@@ -70,7 +70,8 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 			return true
 		}
 		return p.Shape == registry.ShapeTitle && (slices.ContainsFunc(ex.Lines, func(l string) bool { return spansVolumeMark(l, v) }) ||
-			slices.ContainsFunc(VolumeApart(ex.Lines), func(l string) bool { return squash(fold(l)) == v }))
+			slices.ContainsFunc(VolumeApart(ex.Lines), func(l string) bool { return squash(fold(l)) == v }) ||
+			slices.ContainsFunc(ex.Lines, func(l string) bool { return squash(strings.ReplaceAll(fold(l), " : ", " ")) == v }))
 	case registry.ShapePartialDate:
 		v := fmt.Sprint(value)
 		if v == "unknown" {

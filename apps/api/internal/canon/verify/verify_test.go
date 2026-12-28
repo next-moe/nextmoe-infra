@@ -339,6 +339,9 @@ func TestASeriesTitleMaySpanTheVolumeMark(t *testing.T) {
 		{"がるぐる！＜上＞Ｄａｎｃｉｎｇ　Ｂｅａｓｔ　Ｎｉｇｈｔ", "がるぐる！ Ｄａｎｃｉｎｇ Ｎｉｇｈｔ", false},
 		{"僕と君（上巻の話）と彼女", "僕と君と彼女", false},
 		{"Ａ君（17歳）の戦争", "Ａ君の戦争", false},
+		{"θ : 11番ホームの妖精", "θ 11番ホームの妖精", true},
+		{"θ : 11番ホームの妖精 : 鏡仕掛けの乙女たち", "θ 11番ホームの妖精", false},
+		{"θ:11番ホームの妖精", "θ 11番ホームの妖精", false},
 	} {
 		if got := Entails(title, c.v, Excerpt{Lines: []string{c.line}}); got != c.want {
 			t.Errorf("title %q on %q = %v, want %v", c.v, c.line, got, c.want)
