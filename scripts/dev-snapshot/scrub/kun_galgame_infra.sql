@@ -60,6 +60,18 @@ UPDATE creator_applications SET
                      ELSE decline_reason
                    END;
 
+UPDATE editor_applications SET
+  reason         = CASE
+                     WHEN reason IS NOT NULL AND reason <> ''
+                       THEN :'marker' || ' synthetic editor application reason.'
+                     ELSE reason
+                   END,
+  decline_reason = CASE
+                     WHEN decline_reason IS NOT NULL AND decline_reason <> ''
+                       THEN :'marker' || ' synthetic decline reason.'
+                     ELSE decline_reason
+                   END;
+
 -- Token / secret / code tables: emptied wholesale (裁定 1d out-bound residue too).
 -- signing_keys: dev runs HS256 (KUN_OIDC_KEY_ENC_KEY empty in docker-compose.dev.yml),
 -- and would self-bootstrap fresh ES256/RS256 keys if a KEK were set — so an empty

@@ -50,7 +50,7 @@ type Problem struct {
 	CurrentID     string       `json:"current_id,omitempty" pattern:"^[0-9]+$" maxLength:"20" doc:"Canonical id when code is ENTITY_MERGED."`
 	DeletedReason string       `json:"deleted_reason,omitempty" enum:"not_a_work,out_of_scope,spam_or_test,other" doc:"Why the entity was deleted, when code is ENTITY_DELETED."`
 	DeletedAt     string       `json:"deleted_at,omitempty" format:"date-time" maxLength:"32" doc:"When the entity was deleted, RFC 3339 UTC, when code is ENTITY_DELETED."`
-	Suspects      []Suspect    `json:"suspects,omitempty" doc:"Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation."`
+	Suspects      []Suspect    `json:"suspects,omitempty" doc:"Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation. The one work that already holds the submitted ref or id when a claim answers ALREADY_EXISTS."`
 }
 
 type Suspect struct {

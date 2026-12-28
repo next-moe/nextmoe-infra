@@ -420,7 +420,7 @@ components:
         resource_count: { type: integer, description: Published resources. }
         has_direct_download:
           type: boolean
-          description: A published resource downloads without a netdisk — a hosted file, a merged download or a direct link.
+          description: A published resource has letmoe's own file — a hosted file or a merged download.
         has_chinese_resource:
           type: boolean
           description: A published resource is in Simplified or Traditional Chinese.
@@ -535,12 +535,12 @@ components:
         content_limit: { $ref: '#/components/schemas/ContentLimit' }
         providers:
           type: array
-          description: Where the mirrors live. A hosted file is `direct`.
+          description: Where the mirrors live. A hosted file or a merged download is `direct`; a link never is.
           items: { $ref: '#/components/schemas/Provider' }
         mirror_count: { type: integer }
         direct_download:
           type: boolean
-          description: One of the mirrors or a merged download downloads without a netdisk.
+          description: One of the mirrors is letmoe's own file, or a merged download is offered.
         composite_count:
           type: integer
           description: Merged downloads (this resource plus a moyu patch) offered alongside.
@@ -591,7 +591,7 @@ components:
             has no provider, share code or archive password: hosted files are
             plain zips. `external_link` is hosted elsewhere.
         provider:
-          description: Empty on a `hosted` mirror.
+          description: Empty on a `hosted` mirror. An `external_link` is never `direct`.
           oneOf:
             - $ref: '#/components/schemas/Provider'
             - type: string

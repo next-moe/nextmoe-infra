@@ -24,6 +24,7 @@ export const createEntityWorkspace = (
     config,
     entityId: id,
     upstreamRows: editContext.upstreamRows,
+    humanRows: editContext.humanRows,
     rosterIdentity: editContext.rosterIdentity,
     provenance: editContext.provenance,
     images,

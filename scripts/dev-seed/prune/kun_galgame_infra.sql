@@ -20,8 +20,14 @@ CREATE TEMP TABLE in_platform (id bigint PRIMARY KEY);
 \copy in_platform FROM 'kun_community_users.csv'
 
 -- Third-party apps nobody listed publicly are their developers' private
--- registrations.
-DELETE FROM oauth_clients WHERE owner_user_id IS NOT NULL AND NOT listed;
+-- registrations. Having an owner does not tell: the forum, patch, sticker and
+-- LetMoe clients have one, and the seeds before 2026-12-22 shipped without them,
+-- so nobody could sign in to those sites; partner apps an admin registered have
+-- none. First-party apps skip the consent page, store images, or are services
+-- without a redirect URI.
+DELETE FROM oauth_clients
+WHERE NOT listed AND NOT auto_consent AND NOT image_enabled AND id NOT LIKE '%-dev'
+  AND (owner_user_id IS NOT NULL OR redirect_uris <> '[]'::jsonb);
 
 CREATE TEMP TABLE keep_user (id bigint PRIMARY KEY);
 INSERT INTO keep_user
@@ -64,11 +70,11 @@ ON CONFLICT DO NOTHING;
 
 -- Credentials, tokens and keys: sessions, codes, resets, signing keys,
 -- federated identities (external subject ids), developer API keys and usage.
--- creator_applications: its evidence/message columns are private user
--- submissions. Preferences and notices are private per-user state.
+-- creator_applications and editor_applications: what applicants wrote is
+-- private. Preferences and notices are private per-user state.
 TRUNCATE sessions, password_resets, authorization_codes, signing_keys,
          oauth_accounts, developer_api_keys, developer_api_usage,
-         creator_applications, user_preferences, platform_notices;
+         creator_applications, editor_applications, user_preferences, platform_notices;
 
 -- Points history, shop orders and store payouts / coupons / click stats.
 -- The ledger ships empty on purpose: cmd/oauth's ledger.ImportLegacy opens
@@ -79,6 +85,20 @@ TRUNCATE shop_orders, shop_entitlements, shop_loadouts, shop_codes,
          shop_restock_alerts;
 TRUNCATE store_coupons, store_coupon_shares, store_coupon_batches,
          store_coupon_links, store_link_daily_stats, store_purchase_links;
+
+-- 2026-12-22: the hours each account was online (a million rows, which nothing
+-- here would have stopped), and the config store.
+DO $$
+DECLARE
+    present text;
+BEGIN
+    SELECT string_agg(format('public.%I', t), ', ') INTO present
+    FROM unnest(ARRAY['user_active_hours', 'config_secrets', 'config_secret_audit_logs', 'config_boot_snapshots']) AS t
+    WHERE to_regclass('public.' || t) IS NOT NULL;
+    IF present IS NOT NULL THEN
+        EXECUTE 'TRUNCATE TABLE ' || present;
+    END IF;
+END $$;
 
 -- FK children of users first, then users.
 DELETE FROM user_follows    WHERE follower_id  NOT IN (SELECT id FROM keep_user)
@@ -99,8 +119,18 @@ UPDATE users SET ip = '' WHERE ip <> '';
 UPDATE users SET deletion_requested_at = NULL, deletion_due_at = NULL
   WHERE deletion_requested_at IS NOT NULL OR deletion_due_at IS NOT NULL;
 UPDATE users SET nsfw_display = 'show' WHERE nsfw_display <> 'show';
+UPDATE users SET last_login_at = NULL, last_active_at = NULL
+  WHERE last_login_at IS NOT NULL OR last_active_at IS NOT NULL;
+UPDATE user_site_data SET extra = extra || '{"last_login_time": ""}'::jsonb
+  WHERE coalesce(extra ->> 'last_login_time', '') <> '';
 UPDATE oauth_clients
   SET secret = 'sha256:' || encode(sha256(convert_to(:'dev_secret_prefix' || id, 'UTF8')), 'hex');
+
+-- Sites of the apps dropped above.
+DELETE FROM sites s
+WHERE NOT EXISTS (SELECT 1 FROM oauth_clients c WHERE c.site_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM user_site_data d WHERE d.site_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM user_site_roles r WHERE r.site_id = s.id);
 
 DELETE FROM job_run
   WHERE id NOT IN (SELECT id FROM job_run ORDER BY id DESC LIMIT 200);

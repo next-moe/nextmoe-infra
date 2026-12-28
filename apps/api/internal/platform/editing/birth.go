@@ -206,6 +206,13 @@ func (e *Engine) CreateBirth(ctx context.Context, in CreateBirthInput) (*Proposa
 		if !pol.allowsAutomergeWithOwner(in.Actor, nil) {
 			automerge = false
 		}
+		if automerge {
+			hold, err := holdsForReview(ctx, e.db.WithContext(ctx), f, pol, in.Actor, 0, in.Patch[key])
+			if err != nil {
+				return nil, nil, err
+			}
+			automerge = !hold
+		}
 	}
 	if err := e.checkBirth(ctx, e.db.WithContext(ctx), spec, in.Params, in.Patch); err != nil {
 		return nil, nil, err
@@ -239,7 +246,7 @@ func (e *Engine) CreateBirth(ctx context.Context, in CreateBirthInput) (*Proposa
 		if err := etx.Create(prop).Error; err != nil {
 			return err
 		}
-		r, err := e.mergeBirthLocked(ctx, etx, spec, prop, in.Patch, nil, in.Actor.UserID, "")
+		r, err := e.mergeBirthLocked(ctx, etx, spec, prop, in.Patch, nil, in.Actor, "")
 		if err != nil {
 			return err
 		}
@@ -277,8 +284,9 @@ func (e *Engine) reviewBirth(spec *EntityTypeSpec, eff map[string]any, actor Pol
 
 func (e *Engine) mergeBirthLocked(
 	ctx context.Context, etx *gorm.DB, spec *EntityTypeSpec, prop *Proposal,
-	eff map[string]any, amenderUID *int64, decidedBy int64, decisionNote string,
+	eff map[string]any, amenderUID *int64, decider PolicyContext, decisionNote string,
 ) (*Revision, error) {
+	decidedBy := decider.UserID
 	params, err := decodeObject(prop.BirthParams)
 	if err != nil {
 		return nil, err
@@ -297,7 +305,8 @@ func (e *Engine) mergeBirthLocked(
 	}
 	for _, key := range keys {
 		f, _ := spec.Field(key)
-		if err := ApplyField(ctx, etx, f, entityID, eff[key]); err != nil {
+		fctx := applyContext(ctx, spec.EffectivePolicy(key), decider)
+		if err := ApplyField(fctx, etx, f, entityID, eff[key]); err != nil {
 			return nil, err
 		}
 	}

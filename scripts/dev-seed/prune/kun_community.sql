@@ -78,7 +78,7 @@ DECLARE
     present text;
 BEGIN
     SELECT string_agg(format('public.%I', t), ', ') INTO present
-    FROM unnest(ARRAY['community_rehome_log', 'community_post_pin']) AS t
+    FROM unnest(ARRAY['community_rehome_log', 'community_post_pin', 'platform_notice_cursor']) AS t
     WHERE to_regclass('public.' || t) IS NOT NULL;
     IF present IS NOT NULL THEN
         EXECUTE 'TRUNCATE TABLE ' || present;
@@ -114,6 +114,10 @@ SELECT DISTINCT u FROM (
 ) s(u) WHERE u IS NOT NULL;
 
 DELETE FROM community_trust WHERE user_id NOT IN (SELECT id FROM keep_user);
+-- How much someone reads, and whose reports were upheld, is private.
+UPDATE community_trust
+SET topics_entered = 0, posts_read = 0, read_time_s = 0, days_visited = 0,
+    flags_agreed = 0, flags_disagreed = 0;
 DELETE FROM community_user_follow
 WHERE follower_id NOT IN (SELECT id FROM keep_user)
    OR followee_id NOT IN (SELECT id FROM keep_user);

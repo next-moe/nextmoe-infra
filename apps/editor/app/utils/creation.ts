@@ -17,6 +17,13 @@ export const duplicateSuspects = (
   return body.suspects ?? []
 }
 
+export const existingWorks = (error: unknown): DuplicateSuspect[] | null => {
+  const body = (error as ProblemFailure | null)?.data
+  return body?.code === 'ALREADY_EXISTS' && body.suspects?.length
+    ? body.suspects
+    : null
+}
+
 const isBlank = (value: unknown) =>
   value === null ||
   value === undefined ||
@@ -62,19 +69,6 @@ export const missingRequired = (
   required: readonly string[],
   values: Record<string, unknown>
 ) => required.filter((key) => isBlank(values[key]))
-
-export const parseRefs = (raw: string) =>
-  raw
-    .split(/[\s,，]+/)
-    .map((entry) => entry.trim())
-    .filter((entry) => /^[a-z_]+:[^\s:]+$/i.test(entry))
-    .map((entry) => {
-      const index = entry.indexOf(':')
-      return {
-        source: entry.slice(0, index).toLowerCase(),
-        external_id: entry.slice(index + 1)
-      }
-    })
 
 export interface ReleaseDate {
   y: number

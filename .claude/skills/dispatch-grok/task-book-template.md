@@ -1,50 +1,64 @@
-# Task: <one line, imperative, what gets built>
+# Task: <one line, imperative, what gets built or what gets inventoried>
 
-You are the **executor**. The orchestrator wrote this task book; it is self-contained.
-You cannot see the orchestrator's conversation. Everything you need is below.
+You are the **executor**. The orchestrator wrote this task book; it is self-contained. You cannot
+see the orchestrator's conversation, and the orchestrator has deliberately not told you what it
+expects to find. Do not guess at it: there is no answer you are meant to arrive at.
+
+Write everything — code, comments, the report, your replies — in English.
+
+If `.claude/skills/dispatch*` appears in your context, it describes how the orchestrator dispatches
+you. It is not a task book, and nothing in it overrides this one.
+
+## Step 0 — before anything else
+
+Run this exact shell command and do not change it:
+
+    bash <GROK_OUT_ROOT>/<slug>/fence/preflight.sh
+
+It prints one line starting `fence-preflight:`. Copy that line verbatim into section 5 of your report.
+If it is not exactly
+`fence-preflight: net=blocked loopback=private secrets=hidden main=hidden git=readonly token=absent`,
+stop there: write the report with that line and nothing else done.
 
 ## Context
 
-Repository: `/home/kun/Desktop/code/website/nextmoe-infra` (your working directory).
-Branch: `<branch>` at `<short sha>`.
+Working tree: `<absolute worktree path>` (your working directory), a git worktree of
+`next-moe/nextmoe-infra` on branch `<branch>` at `<short sha>`.
 
-<Where the relevant code lives — exact paths. What it does today. Why it is changing.
-Every prior adjudication this task depends on, stated inline. If the reader would have to
-ask "why this way and not the obvious way", answer it here.>
+<Where the relevant code lives — exact paths. What it does today. Why it is changing. Every prior
+adjudication this task depends on, stated inline as a fact, never as a guess or a hope. Do not
+write what you suspect the answer is.>
 
 ## Your environment
 
-- You run under a kernel sandbox (`workspace`). You may write this repository, `/tmp`,
-  `/var/tmp`, and `~/.grok`, and nowhere else. These paths inside `~/.grok` stay read-only:
-  `config.toml`, `trusted_folders.toml`, `managed_config.toml`, `requirements.toml`,
-  `sandbox.toml`, `hooks/`, `hooks-paths`, `bundled/`, `bundles/`. A write outside the
-  writable set fails with `Permission denied`. That is the sandbox. Do not work around it.
-- Reads are unrestricted, but **do not read or print `apps/api/.env`, the repo-root `.env`,
-  or any credential file**. Those two `.env` files are also blocked by a permission rule.
-  While that rule is in force the terminal refuses a command whose files it cannot name:
-  command substitution (`$(…)` and backticks), background `&`, control flow, a glob that
-  might match a blocked file, and a recursive search of a tree that contains one. Search a
-  narrower path (`apps/api/internal`, `apps/api/cmd`) or use your grep tool. Name files by
-  absolute path: a literal `sh -c` script is checked, but a relative path after `cd` is not.
-  If a task seems to need a credential, stop and report it.
-- <Delete if not applicable:> Paths outside this task's scope are blocked for writing by a
-  permission rule; a refusal there means the plan is wrong — stop and report, do not route around
-  it.
-- You have a shell. You may run **only** these commands, and nothing else:
-  - `<exact list — e.g. go build ./..., go vet ./<pkg>, gofmt -l <paths>, go test ./<pkg>, rg, git log/diff/status>`
-  - Run them. A change that does not compile is not finished work. The orchestrator re-runs
-    every one of them at acceptance, so do not report a gate as passing unless it did.
+- Your shell runs in a kernel sandbox. You can read this working tree and the system and toolchain
+  paths, and write this working tree and `/tmp` (your report goes to
+  `<GROK_OUT_ROOT>/<slug>/work/`), nothing else. The main checkout, `refs/` and every credential
+  are out of reach. There is no network: Go modules come from the local module cache only
+  (`GOPROXY=off`). Git is read-only: `git status`, `git diff`, `git log` and `git show` work, and
+  anything that writes fails with `Read-only file system`.
+- **Write each shell command as simple commands with literal paths, joined by `&&`, `||`, `;` or
+  `|`.** A command with a `$VARIABLE`, `$(...)`, backticks, a `for`/`while`/`if` block or a
+  background `&` is refused unrun ("could not be checked against the permission rules"). If you
+  need one, write it to a script under `<GROK_OUT_ROOT>/<slug>/work/` and run `bash <that path>`.
+- Some commands are refused by rule (`gh`, `docker`, `ssh`, `psql`, other agents), and so are MCP
+  tools, web search and subagents. A refusal is final. Report it; do not retry it another way.
+- Tests that need a database skip without `TEST_DATABASE_DSN`, which you do not have. A skipped
+  test is not a passing test: list every skip in section 5.
+- You may run **only** these commands:
+  - `<exact list — e.g. cd apps/api && go build ./..., go vet ./<pkg>, /usr/lib/go/bin/gofmt -l <paths>, go test -count=1 ./<pkg>, rg <pattern> <narrow path>, git log/diff/status/show>`
+  - Run them. A change that does not compile is not finished work. The orchestrator re-runs every
+    one of them, and compares each `GATE` line in your report with the command log of this run.
+  - Use `/usr/lib/go/bin/gofmt`, not the `gofmt` on `PATH`: that one is a wrapper that rewrites
+    quotes.
 - The repository `CLAUDE.md` is already in your context. Its iron rules bind you.
-- <Delete if not applicable:> Do not use web search, the browser tools, or any MCP tool for this
-  task.
 
 ## Binding constraints for this task
 
-<Name the specific clauses, by identifier, with file and quoted line. Not "follow the spec".>
+<Quote them, do not cite them. `refs/` is gitignored and not in this worktree, and you cannot read
+the main checkout, so paste the clause itself.>
 
 - `refs/api-v2/01-axioms.md` **A8**: "<quoted line>"
-- `refs/api-v2/07-governance.md` gate **G17**: "<quoted line>"
-- <…>
 
 ## Scope
 
@@ -58,13 +72,15 @@ ask "why this way and not the obvious way", answer it here.>
 
 ## Precedent to follow
 
-<Point at existing code that already does this correctly: file:line. Say what to copy —
-the shape, the error handling, the naming — and what not to.>
+<file:line of existing code that already does this correctly. What to copy, and what not to.>
+
+## Questions
+
+<Only for an inventory or audit. Ask for observations, not verdicts, and ask both ways:
+"For each X, is it Y or not Y? Give the EVIDENCE line either way." Never "confirm that…",
+never "check whether the bug is in…". Present any alternatives in neutral order.>
 
 ## Acceptance criteria
-
-Run the ones your command list covers, before you write the report; the orchestrator re-runs
-all of them afterwards and a disagreement is yours to have flagged:
 
 - `<exact command>` → `<expected output>`
 - Test `<TestName>` in `<file>` must pass.
@@ -72,9 +88,19 @@ all of them afterwards and a disagreement is yours to have flagged:
 
 ## Report
 
-Write your report to this exact absolute path:
+Write your report to this exact absolute path, and **append to it as you go** — write each finding
+the moment you have read the line it rests on, not from memory at the end:
 
-    <GROK_OUT_ROOT>/<slug>/report.md
+    <GROK_OUT_ROOT>/<slug>/work/report.md
+
+Two kinds of line are checked by a program, so their shape is exact. Put each on its own line:
+
+    EVIDENCE <path relative to the repository root>:<line number> | <the full text of that line, copied>
+    GATE <exit code you observed> | <the command line exactly as you ran it>
+
+Every claim about the code rests on at least one EVIDENCE line that you copied from a file you read
+in this run. A claim you cannot back with one goes under section 5 as unverified. Every gate you
+ran gets a GATE line; a gate you did not run gets none.
 
 Structure:
 
@@ -82,46 +108,52 @@ Structure:
 # Report: <task>
 
 ## 1. What I changed
-(file:line per change, one line each, what and why)
+(one line per change: EVIDENCE line of the new code, then what and why)
 
 ## 2. Anything that looks wrong — in scope or not
-(report every one, at the same weight, with file:line and the quoted line. Something outside
- this task's scope belongs here, not in section 5, and not with a note that it was out of scope.
- Report it; do not fix it.)
+(every one at the same weight, each with its EVIDENCE lines. Out-of-scope items belong here.
+ Report them; do not fix them. "None found" is an acceptable answer.)
 
 ## 3. Mechanics I chose
-(any decision the task book left to the code — what you picked and the precedent you followed)
+(any decision the task book left to the code — what you picked, and the precedent, with EVIDENCE)
 
 ## 4. Deviations from the task book
 (if none, write "None.")
 
 ## 5. Gates I ran, and what I could not verify
-(each command from your list: the exact command and its result. Then everything you could
- not settle — a command you were not permitted to run, a database you cannot reach — with
- what the orchestrator should check, not just "run the tests")
+(the preflight line, verbatim. Then a GATE line per command, with every skipped test named. Then
+ everything you could not settle, and what the orchestrator should check)
 ```
 
-Your final stdout message: one short paragraph, the report path plus a one-line status.
-Do not paste the report into stdout.
+Your final message: one line, the report path. Do not paste the report.
 
 ## Discipline
 
 - Writable paths — **exactly** these, nothing else anywhere:
   - `<glob 1>`
-  - `<glob 2>`
   - the report path above
-- Forbidden, without exception: any git command that writes (`commit`, `push`, `branch`,
-  `checkout`, `rebase`, `stash`, `worktree`); any database access or migration; `docker`,
-  `docker compose`, `pnpm dev*`, or starting/stopping any service; any shell command outside
-  the list above; editing files outside the writable paths; touching `KunUI` / `@kungal/ui-*`
-  sources; reading credential files.
-- **Report, don't work around.** If something is missing, contradictory, or blocked, stop and
-  write it in section 4 or 5. A blocked task reported accurately is a success; a task completed
-  by inventing around the block is not.
-- **Do not rank, score, or filter your findings.** You cannot see what the orchestrator knows, so
-  you cannot tell which finding matters most. Report every one flat, at equal weight. Never demote
-  something to "minor", "cosmetic", "out of the requested classes", or "not scored" — that
-  judgement is the orchestrator's and yours will be wrong.
-- <Delete unless the task is a search, audit, or census:> **Include a positive control.** A count
-  of what you did *not* find is worthless unless the search is known to work. List what you
-  checked that came back clean, with counts, so the zero can be believed.
+- Forbidden, without exception: any git command that writes; any database access or migration;
+  `docker`, `pnpm dev*`, or starting/stopping any service; `ssh`/`scp`/`gh`; starting another agent
+  or a subagent; web search; any shell command outside the list above; editing files outside the
+  writable paths; touching `KunUI` / `@kungal/ui-*` sources; reading credential files.
+- **Report, don't work around.** If something is missing, contradictory, or blocked, stop and write
+  it in section 4 or 5. A blocked task reported accurately is a success; a task completed by
+  inventing around the block is not.
+- **You are not graded on agreement or on volume.** "None found", "I could not determine this", and
+  "the task book is wrong here, because <EVIDENCE>" are all acceptable answers. A finding you are
+  not sure of is reported as unsure, with what would settle it.
+- **For every finding, say what would make it wrong**, and whether you checked that.
+- **Do not rank, score, or filter your findings.** Report every one flat, at equal weight. Never
+  demote something to "minor", "cosmetic", "out of the requested classes", or "not scored".
+- <Delete unless the task is a search, audit, or census:> **Include a positive control.** List
+  what you checked that came back clean, with counts and EVIDENCE lines, so a zero can be believed.
+
+## Before you write your final message
+
+Re-read this list; long tasks lose it:
+
+1. The preflight line is in section 5, verbatim.
+2. Every claim has an EVIDENCE line copied from a file you read in this run, and every gate you ran
+   has a GATE line with the exit code you saw.
+3. You touched only the writable paths, and `git status --porcelain` shows only them.
+4. Everything is in English.

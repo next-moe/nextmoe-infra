@@ -226,6 +226,26 @@ export const problemsZh: Record<string, { title: string; description: string }> 
   },
   "CHAT_NOT_PERMITTED": {
     "title": "无权操作",
-    "description": "调用者在这段对话里的身份不允许这样做：替别人把消息对所有人删除、编辑别人的消息，或者在群里以普通成员身份置顶。"
+    "description": "调用者在这个会话里的身份不允许这样做：为所有人删除别人的消息、编辑别人的消息，或者在群里做了群设置或自己的角色不允许的事。detail 会说明是哪一种。"
+  },
+  "CHAT_GROUP_FULL": {
+    "title": "群已满",
+    "description": "这个群已经有 10,000 名成员，要等有人退出才能再加入。"
+  },
+  "CHAT_RESTRICTED": {
+    "title": "在本群被禁言",
+    "description": "管理员禁止了调用者在这个群里发言。me.restricted_until 给出截止时间。"
+  },
+  "CHAT_BANNED": {
+    "title": "被本群封禁",
+    "description": "调用者被这个群封禁，在封禁到期或解除之前，用任何方式都不能加入。"
+  },
+  "CHAT_SLOW_MODE": {
+    "title": "慢速模式",
+    "description": "这个群限制成员的发言频率。Retry-After 给出还要等多少秒。"
+  },
+  "CHAT_GROUP_SUSPENDED": {
+    "title": "群已停用",
+    "description": "平台停用了这个群：成员只能查看和退出，不能做别的。"
   }
 }

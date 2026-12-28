@@ -60,10 +60,24 @@ func TestColumnAudit(t *testing.T) {
 	want := map[string][]string{
 		"chat_user": {"user_id", "last_update_seq", "allow_incoming", "accept_requests", "allow_group_invites", "created_at", "updated_at"},
 		"chat_conversation": {"id", "kind", "direct_user_low_id", "direct_user_high_id", "title", "about", "photo_image_hash",
-			"creator_id", "origin_site", "last_seq", "member_count", "created_at", "updated_at", "deleted_at"},
+			"creator_id", "origin_site", "last_seq", "last_update_seq", "last_message_at", "max_visible_from_seq", "member_count",
+			"created_at", "updated_at", "deleted_at"},
+		"chat_group": {"conversation_id", "visibility", "join_requires_approval", "history_visible_to_new_members", "new_member_limits",
+			"slow_mode_seconds", "members_can_send", "members_can_send_media", "members_can_send_links", "members_can_react",
+			"members_can_invite", "members_can_pin", "members_can_edit_info", "suspended_at", "updated_at"},
+		"chat_conversation_update": {"conversation_id", "update_seq", "kind", "data", "created_at"},
+		"chat_unread_mention":      {"user_id", "conversation_id", "seq"},
+		"chat_invite_link": {"id", "conversation_id", "code", "creator_id", "title", "requires_approval", "usage_limit",
+			"usage_count", "expires_at", "revoked_at", "created_at"},
+		"chat_join_request": {"conversation_id", "user_id", "invite_link_id", "created_at"},
+		"chat_ban":          {"conversation_id", "user_id", "banned_by_id", "reason", "expires_at", "created_at"},
+		"chat_admin_action": {"id", "conversation_id", "actor_id", "action", "target_user_id", "data", "created_at"},
+		"chat_group_report": {"id", "conversation_id", "reporter_id", "reason", "note", "snapshot", "origin_site", "status",
+			"trust_review_item_id", "forward_attempts", "forward_error", "created_at", "forwarded_at", "resolution",
+			"trust_disposition_id", "resolved_at"},
 		"chat_member": {"conversation_id", "user_id", "role", "joined_at", "visible_from_seq", "left_at", "accepted_at",
 			"last_read_seq", "unread_count", "marked_unread", "cleared_through_seq", "last_message_at", "muted_until",
-			"archived_at", "pinned_rank", "draft", "updated_at"},
+			"archived_at", "pinned_rank", "draft", "notification_level", "restricted_until", "last_sent_at", "updated_at"},
 		"chat_message": {"id", "conversation_id", "seq", "sender_id", "kind", "text", "entities", "media", "media_group_id",
 			"reply_to_seq", "reply_quote", "forward_origin", "service_action", "context", "client_message_id", "origin_site",
 			"silent", "pinned_at", "edited_at", "deleted_at", "created_at"},
@@ -87,6 +101,12 @@ func TestIndexDefinitions(t *testing.T) {
 	for name, want := range map[string]string{
 		"uq_chat_conversation_direct":          "(direct_user_low_id, direct_user_high_id) WHERE (kind = 'direct'::text)",
 		"idx_chat_member_dialogs":              "(user_id, last_message_at DESC, conversation_id DESC) WHERE (left_at IS NULL)",
+		"idx_chat_member_groups":               "(user_id) WHERE ((left_at IS NULL) AND (notification_level IS NOT NULL))",
+		"idx_chat_member_owner":                "(user_id) WHERE ((role = 'owner'::text) AND (left_at IS NULL))",
+		"idx_chat_group_public":                "(conversation_id) WHERE ((visibility = 'public'::text) AND (suspended_at IS NULL))",
+		"idx_chat_unread_mention_message":      "(conversation_id, seq)",
+		"uq_chat_invite_link_code":             "(code)",
+		"uq_chat_group_report":                 "(reporter_id, conversation_id)",
 		"uq_chat_message_seq":                  "(conversation_id, seq)",
 		"uq_chat_message_client":               "(sender_id, client_message_id)",
 		"idx_chat_message_sender":              "(sender_id)",
@@ -130,6 +150,10 @@ func TestConstraintsHold(t *testing.T) {
 			VALUES ('group', 3, 4, 3, 's', 0, 2, now(), now())`,
 		"users out of order": `INSERT INTO chat_conversation (kind, direct_user_low_id, direct_user_high_id, creator_id, origin_site, last_seq, member_count, created_at, updated_at)
 			VALUES ('direct', 9, 8, 9, 's', 0, 2, now(), now())`,
+		"group without a stream": `INSERT INTO chat_conversation (kind, creator_id, origin_site, last_seq, member_count, created_at, updated_at)
+			VALUES ('group', 1, 's', 0, 1, now(), now())`,
+		"direct with a stream": `INSERT INTO chat_conversation (kind, direct_user_low_id, direct_user_high_id, creator_id, origin_site, last_seq, last_update_seq, max_visible_from_seq, member_count, created_at, updated_at)
+			VALUES ('direct', 6, 7, 6, 's', 0, 0, 1, 2, now(), now())`,
 		"unknown kind": `INSERT INTO chat_conversation (kind, creator_id, origin_site, last_seq, member_count, created_at, updated_at)
 			VALUES ('channel', 1, 's', 0, 0, now(), now())`,
 		"deleted message with text": `INSERT INTO chat_message (conversation_id, seq, sender_id, kind, text, origin_site, silent, deleted_at, created_at)
@@ -167,5 +191,41 @@ func TestUpdateStreamsDoNotCascade(t *testing.T) {
 func TestRunIsIdempotent(t *testing.T) {
 	if err := Run(testDB); err != nil {
 		t.Fatalf("second run: %v", err)
+	}
+}
+
+// Production's chat_update was created with the kinds of 1.2.0.
+func TestOldUpdateKindCheckIsReplaced(t *testing.T) {
+	if err := testDB.Exec(`ALTER TABLE chat_update DROP CONSTRAINT chk_chat_update_kind,
+		ADD CONSTRAINT chk_chat_update_kind CHECK (kind IN ('new_message','conversation'))`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(testDB); err != nil {
+		t.Fatal(err)
+	}
+	var def string
+	testDB.Raw(`SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'chk_chat_update_kind'`).Scan(&def)
+	for _, kind := range []string{"new_message", "group_joined", "group_left", "mention"} {
+		if !strings.Contains(def, "'"+kind+"'") {
+			t.Errorf("kind %s is missing from %s", kind, def)
+		}
+	}
+}
+
+func TestServiceOf120KeepsWriting(t *testing.T) {
+	tx := testDB.Begin()
+	defer tx.Rollback()
+	if err := tx.Exec(`TRUNCATE chat_conversation RESTART IDENTITY CASCADE`).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		`INSERT INTO chat_conversation (id, kind, direct_user_low_id, direct_user_high_id, creator_id, origin_site, last_seq, member_count, created_at, updated_at)
+		 VALUES (1, 'direct', 1, 2, 1, 's', 0, 2, now(), now())`,
+		`INSERT INTO chat_member (conversation_id, user_id, role, joined_at, visible_from_seq, last_read_seq, unread_count, marked_unread, cleared_through_seq, updated_at)
+		 VALUES (1, 1, 'member', now(), 1, 0, 0, false, 0, now())`,
+	} {
+		if err := tx.Exec(sql).Error; err != nil {
+			t.Fatalf("the running 1.2.0 service would fail during the deploy: %v", err)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 
 	"api/internal/platform/apiv2/problem"
 	"api/internal/platform/devapi"
+	"api/pkg/oidctoken"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/stretchr/testify/require"
@@ -208,4 +210,21 @@ func TestCatalogAuthStoreStaysApplicationKeyOnly(t *testing.T) {
 	status, p := authGET(t, app, "/v2/store/stats", catalogUserToken)
 	require.Equal(t, 401, status)
 	require.Equal(t, problem.CodeInvalidCredential, p.Code)
+}
+
+// On 2026-12-25 oauth restarted a few seconds after its callers, and moyu read
+// the 401s as an expired sign-in.
+func TestAnUnreachableKeyServerIsNotABadToken(t *testing.T) {
+	app := fiber.New(fiber.Config{ErrorHandler: problem.WriteFiberError})
+	SetupWith(app, Options{
+		LookupCredential: func(context.Context, string) (*devapi.Credential, error) { return nil, nil },
+		LookupUser: func(context.Context, string) (UserIdentity, error) {
+			return UserIdentity{}, fmt.Errorf("parse: %w", oidctoken.ErrKeyUnavailable)
+		},
+	})
+	for _, path := range []string{"/v2/catalog/works", "/v2/me/claims"} {
+		status, p := authGET(t, app, path, catalogUserToken)
+		require.Equal(t, 503, status, path)
+		require.Equal(t, "tokens cannot be verified right now.", p.Detail, path)
+	}
 }

@@ -45,13 +45,8 @@ const { data: summary } = useLazyAsyncData(
     ).catch(() => null)
 )
 
-const preferences = useEditorPreferences()
-const name = computed(
-  () =>
-    preferences.nameOf(summary.value) ||
-    summary.value?.title ||
-    session.nameOf(session.root)
-)
+const entity = useEntityName(props.family, summary)
+const name = computed(() => entity.name.value || session.nameOf(session.root))
 const thumbnail = computed(() => {
   const value = summary.value
   if (!value) {

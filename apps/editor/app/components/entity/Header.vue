@@ -12,13 +12,14 @@ const props = defineProps<{
   loading?: boolean
 }>()
 
-const preferences = useEditorPreferences()
 const meta = computed(() => ENTITY_META[props.family])
+const {
+  name: entityName,
+  workId,
+  workName
+} = useEntityName(props.family, () => props.summary)
 const name = computed(
-  () =>
-    preferences.nameOf(props.summary) ||
-    props.summary?.title ||
-    `${meta.value.label} #${props.entityId}`
+  () => entityName.value || `${meta.value.label} #${props.entityId}`
 )
 const mergeable = computed(
   () => props.mode === 'view' && MERGEABLE_FAMILIES.includes(props.family)
@@ -118,6 +119,15 @@ const picture = computed(
         >
           <span v-if="props.summary?.latin" class="truncate">
             {{ props.summary.latin }}
+          </span>
+          <span v-if="workId" class="inline-flex min-w-0 items-center gap-1">
+            所属作品
+            <NuxtLink
+              :to="`/works/${workId}`"
+              class="text-primary-600 truncate hover:underline"
+            >
+              {{ workName || `作品 #${workId}` }}
+            </NuxtLink>
           </span>
           <span class="inline-flex items-center gap-1">
             条目 ID

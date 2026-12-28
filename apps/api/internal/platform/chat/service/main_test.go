@@ -53,6 +53,7 @@ func TestMain(m *testing.M) {
 		dbtest.SkipMainf("chat/service", "cannot connect to test database: %v", err)
 	}
 	sqlDB, _ := db.DB()
+	sqlDB.SetMaxOpenConns(10)
 	release := acquireSuiteLock(sqlDB)
 	if err := migrate.Run(db); err != nil {
 		release()
@@ -67,7 +68,7 @@ func TestMain(m *testing.M) {
 func cleanTables(t *testing.T) {
 	t.Helper()
 	for _, table := range []string{
-		"chat_import_message", "chat_report", "chat_update", "chat_hidden_message", "chat_reaction", "chat_message",
+		"chat_import_message", "chat_group_report", "chat_report", "chat_update", "chat_hidden_message", "chat_reaction", "chat_message",
 		"chat_member", "chat_conversation", "chat_user", "account_purge_cursor",
 	} {
 		if err := testDB.Exec("TRUNCATE " + table + " RESTART IDENTITY CASCADE").Error; err != nil {
@@ -112,6 +113,30 @@ func (f *fakeRel) Follows(_ context.Context, follower, followee int64) (bool, er
 	return f.follows[[2]int64{follower, followee}], nil
 }
 
+func (f *fakeRel) BlockersOf(_ context.Context, uid int64, among []int64) (map[int64]bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[int64]bool{}
+	for _, id := range among {
+		if f.blocks[[2]int64{id, uid}] {
+			out[id] = true
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeRel) FollowersOf(_ context.Context, uid int64, among []int64) (map[int64]bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[int64]bool{}
+	for _, id := range among {
+		if f.follows[[2]int64{id, uid}] {
+			out[id] = true
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeRel) TrustLevel(_ context.Context, uid int64) (int16, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -119,8 +144,42 @@ func (f *fakeRel) TrustLevel(_ context.Context, uid int64) (int16, error) {
 }
 
 type fakePub struct {
-	mu  sync.Mutex
-	got []Delivery
+	mu    sync.Mutex
+	got   []Delivery
+	steps []groupStep
+}
+
+type groupStep struct {
+	op    string
+	conv  int64
+	data  any
+	users []int64
+}
+
+func (f *fakePub) step(s groupStep) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.steps = append(f.steps, s)
+}
+
+func (f *fakePub) PublishGroup(_ context.Context, conv int64, data any) {
+	f.step(groupStep{op: "publish", conv: conv, data: data})
+}
+
+func (f *fakePub) Subscribe(_ context.Context, conv int64, users []int64) {
+	f.step(groupStep{op: "subscribe", conv: conv, users: users})
+}
+
+func (f *fakePub) Unsubscribe(_ context.Context, conv int64, users []int64) {
+	f.step(groupStep{op: "unsubscribe", conv: conv, users: users})
+}
+
+func (f *fakePub) takeSteps() []groupStep {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := f.steps
+	f.steps = nil
+	return out
 }
 
 func (f *fakePub) Publish(_ context.Context, ds []Delivery) {

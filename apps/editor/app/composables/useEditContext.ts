@@ -1,4 +1,7 @@
-import type { CatalogEditContext } from '#shared/types/catalog'
+import type {
+  CatalogEditContext,
+  CatalogEditContextRow
+} from '#shared/types/catalog'
 import type {
   CatalogSchemaMember,
   EditEntityConfig,
@@ -69,6 +72,15 @@ export const useEditContext = (
     return out
   })
 
+  const humanRows = computed<Record<string, CatalogEditContextRow[]>>(() =>
+    Object.fromEntries(
+      (context.value?.fields ?? []).map((field) => [
+        field.key,
+        (field.rows ?? []).filter((row) => row.human_lane && row.present)
+      ])
+    )
+  )
+
   const rosterIdentity = computed(() =>
     contextRosterIdentity(fieldMap.value.get(`${config.entityType}.roster`))
   )
@@ -101,7 +113,14 @@ export const useEditContext = (
     }
   })
 
-  return { context, upstreamRows, rosterIdentity, provenance, images }
+  return {
+    context,
+    upstreamRows,
+    humanRows,
+    rosterIdentity,
+    provenance,
+    images
+  }
 }
 
 export type EditContextState = ReturnType<typeof useEditContext>

@@ -157,25 +157,28 @@ ALTER TABLE keep_user ADD PRIMARY KEY (uid);
 -- per-topic subscriptions, collections (the same folders catalog ships empty),
 -- quiz answers (shown only to the answerer and the quiz author), lottery prize
 -- codes, purge / merge archives, moderation bookkeeping.
-TRUNCATE chat_message_reaction, chat_message_read_by, chat_message,
-         chat_room_admin, chat_room_participant, chat_room;
-TRUNCATE message, system_message_read_state, topic_subscription, topic_draft;
+TRUNCATE chat_message_read_by, chat_message, chat_room_participant, chat_room;
+TRUNCATE message, topic_subscription, topic_draft;
 TRUNCATE galgame_quiz_answer;
-TRUNCATE galgame_collection_item, galgame_collection_viewer, galgame_collection;
+TRUNCATE galgame_collection;
 TRUNCATE topic_lottery_code;
-TRUNCATE user_purge_archive, galgame_merge_discarded, _user_merge_109310_to_1922,
-         trust_disposition_applied;
+TRUNCATE user_purge_archive, galgame_merge_discarded, trust_disposition_applied;
 TRUNCATE toolset_upload, dlsite_store_link;
 
 -- 2026-10-21 (forum 213, 214): the merge-fold ledger snapshots resources,
 -- comments and user rows as JSON; held ratings keep rating rows and their
--- likes as JSON.
+-- likes as JSON. 2026-12-22: deleted and relocated resources are snapshotted the
+-- same way, collection views count private folders too, and a section request is
+-- what its author wrote to the moderators. The other two are settings and job
+-- state a dev box does without.
 DO $$
 DECLARE
     present text;
 BEGIN
     SELECT string_agg(format('public.%I', t), ', ') INTO present
-    FROM unnest(ARRAY['galgame_merge_fold_row', 'galgame_merge_fold', 'galgame_rating_held']) AS t
+    FROM unnest(ARRAY['galgame_merge_fold_row', 'galgame_merge_fold', 'galgame_rating_held',
+        'galgame_resource_deletion', 'galgame_resource_relocation', 'galgame_collection_view',
+        'topic_section_request', 'topic_classification', 'site_setting', 'config_secret', 'config_secret_audit']) AS t
     WHERE to_regclass('public.' || t) IS NOT NULL;
     IF present IS NOT NULL THEN
         EXECUTE 'TRUNCATE TABLE ' || present;
@@ -185,9 +188,8 @@ END $$;
 -- ----------------------------------------------------------------------------
 -- Section 4: topic-side prune
 -- ----------------------------------------------------------------------------
--- Dropping a topic cascades to: topic_reply (and its likes/dislikes/reactions
--- via reply FK), topic_comment (+likes), topic_like/dislike/favorite/upvote/
--- reaction, topic_poll (+options/votes), topic_lottery (+prizes/entries),
+-- Dropping a topic cascades to: topic_reply (and its reactions via reply FK),
+-- topic_comment (+likes), topic_favorite/upvote/reaction, topic_poll (+options/votes), topic_lottery (+prizes/entries),
 -- topic_section_relation, topic_access_grant.
 DELETE FROM topic WHERE id NOT IN (SELECT id FROM keep_topic);
 
@@ -197,12 +199,8 @@ DELETE FROM topic_comment WHERE status <> 0;
 
 -- Engagement rows on kept topics: restrict to kept users.
 DELETE FROM topic_reaction WHERE user_id NOT IN (SELECT uid FROM keep_user);
-DELETE FROM topic_like     WHERE user_id NOT IN (SELECT uid FROM keep_user);
-DELETE FROM topic_dislike  WHERE user_id NOT IN (SELECT uid FROM keep_user);
 DELETE FROM topic_upvote   WHERE user_id NOT IN (SELECT uid FROM keep_user);
 DELETE FROM topic_favorite WHERE user_id NOT IN (SELECT uid FROM keep_user);
-DELETE FROM topic_reply_like     WHERE user_id NOT IN (SELECT uid FROM keep_user);
-DELETE FROM topic_reply_dislike  WHERE user_id NOT IN (SELECT uid FROM keep_user);
 DELETE FROM topic_reply_reaction WHERE user_id NOT IN (SELECT uid FROM keep_user);
 DELETE FROM topic_comment_like   WHERE user_id NOT IN (SELECT uid FROM keep_user);
 DELETE FROM topic_poll_vote      WHERE user_id NOT IN (SELECT uid FROM keep_user);
@@ -221,20 +219,16 @@ WHERE work_id NOT IN (SELECT id FROM keep_galgame)
    OR user_id NOT IN (SELECT uid FROM keep_user);
 DELETE FROM galgame_rating_like WHERE user_id NOT IN (SELECT uid FROM keep_user);
 
--- Dropping a galgame cascades to: galgame_like, galgame_favorite,
--- galgame_resource (+link/provider/like).
+-- Dropping a galgame cascades to: galgame_like, galgame_resource (+link/provider/like).
 DELETE FROM galgame WHERE id NOT IN (SELECT id FROM keep_galgame);
 
 DELETE FROM galgame_like          WHERE user_id NOT IN (SELECT uid FROM keep_user);
-DELETE FROM galgame_favorite      WHERE user_id NOT IN (SELECT uid FROM keep_user);
 DELETE FROM galgame_resource_like WHERE user_id NOT IN (SELECT uid FROM keep_user);
 
 -- Soft work refs (no FK) of dropped galgames.
 DELETE FROM galgame_activity      WHERE work_id NOT IN (SELECT id FROM keep_galgame);
 DELETE FROM galgame_contributor   WHERE work_id NOT IN (SELECT id FROM keep_galgame);
 DELETE FROM galgame_renumber_2026 WHERE new_id  NOT IN (SELECT id FROM keep_galgame);
-DELETE FROM galgame_resource_relocation
-WHERE work_id NOT IN (SELECT id FROM keep_galgame);
 
 -- Community-thread migration maps carry soft refs only. Rating threads do not
 -- survive the kun_community prune, so their map rows go too.
@@ -258,6 +252,7 @@ DELETE FROM galgame_quiz_view_daily WHERE entity_id NOT IN (SELECT id FROM keep_
 -- Toolsets and websites are kept wholesale (their authors joined keep_user);
 -- restrict per-user engagement rows to kept users.
 DELETE FROM galgame_toolset_practicality WHERE user_id NOT IN (SELECT uid FROM keep_user);
+DELETE FROM galgame_toolset_favorite WHERE user_id NOT IN (SELECT uid FROM keep_user);
 DELETE FROM galgame_website_like     WHERE user_id NOT IN (SELECT uid FROM keep_user);
 DELETE FROM galgame_website_favorite WHERE user_id NOT IN (SELECT uid FROM keep_user);
 
@@ -268,6 +263,10 @@ DELETE FROM galgame_website_favorite WHERE user_id NOT IN (SELECT uid FROM keep_
 -- newest. work_id and source_id are soft refs whose target depends on
 -- `type`; rows about content that did not survive are dropped.
 DELETE FROM feed_activity WHERE user_id NOT IN (SELECT uid FROM keep_user);
+-- 2026-12-22: likes on direct messages carry access_scope 'login' and say who is
+-- in which topic. Messages and collections ship empty, so do their events.
+DELETE FROM feed_activity
+WHERE access_scope <> 'public' OR type LIKE 'MESSAGE\_%' OR type LIKE 'COLLECTION\_%';
 DELETE FROM feed_activity
 WHERE work_id <> 0 AND work_id NOT IN (SELECT id FROM keep_galgame);
 DELETE FROM feed_activity
@@ -286,14 +285,6 @@ WHERE id NOT IN (SELECT id FROM feed_activity ORDER BY id DESC LIMIT 5000);
 -- theirs; the muted-notification preference is reset to its default.
 DELETE FROM kungal_user_state WHERE user_id NOT IN (SELECT uid FROM keep_user);
 UPDATE kungal_user_state SET muted_notification_types = '[]'::jsonb;
-
--- Social graph: both endpoints must be kept.
-DELETE FROM user_follow
-WHERE follower_id NOT IN (SELECT uid FROM keep_user)
-   OR followed_id NOT IN (SELECT uid FROM keep_user);
-DELETE FROM user_friend
-WHERE user_id   NOT IN (SELECT uid FROM keep_user)
-   OR friend_id NOT IN (SELECT uid FROM keep_user);
 
 DELETE FROM user_permission_override WHERE user_id NOT IN (SELECT uid FROM keep_user);
 
@@ -348,11 +339,6 @@ SELECT 'topic_comment.target_user_id' AS ref, count(*) AS orphans
   FROM topic_comment c
   WHERE target_user_id IS NOT NULL AND target_user_id <> 0
     AND NOT EXISTS (SELECT 1 FROM "user" u WHERE u.id = c.target_user_id)
-UNION ALL
-SELECT 'system_message.user_id', count(*)
-  FROM system_message m
-  WHERE user_id IS NOT NULL AND user_id <> 0
-    AND NOT EXISTS (SELECT 1 FROM "user" u WHERE u.id = m.user_id)
 UNION ALL
 SELECT 'topic.best_answer_id (cross-check)', count(*)
   FROM topic t

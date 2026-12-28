@@ -1,9 +1,11 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,7 +24,11 @@ const (
 
 func (s *Service) State(ctx context.Context, a Actor) (*dto.State, error) {
 	db := s.db.WithContext(ctx)
-	var st dto.State
+	var counts struct {
+		UnreadConversationCount int64
+		UnreadMessageCount      int64
+		RequestCount            int64
+	}
 	if err := db.Raw(`
 		SELECT count(*) FILTER (WHERE accepted_at IS NOT NULL AND (unread_count > 0 OR marked_unread)
 		                          AND (muted_until IS NULL OR muted_until <= ?)) AS unread_conversation_count,
@@ -31,9 +37,10 @@ func (s *Service) State(ctx context.Context, a Actor) (*dto.State, error) {
 		       count(*) FILTER (WHERE accepted_at IS NULL) AS request_count
 		  FROM chat_member
 		 WHERE user_id = ? AND left_at IS NULL AND last_message_at IS NOT NULL`,
-		s.now(), s.now(), a.UserID).Scan(&st).Error; err != nil {
+		s.now(), s.now(), a.UserID).Scan(&counts).Error; err != nil {
 		return nil, err
 	}
+	st := dto.State{UnreadConversationCount: counts.UnreadConversationCount, UnreadMessageCount: counts.UnreadMessageCount, RequestCount: counts.RequestCount}
 	var seqs []int64
 	if err := db.Model(&model.ChatUser{}).Where("user_id = ?", a.UserID).Pluck("last_update_seq", &seqs).Error; err != nil {
 		return nil, err
@@ -42,6 +49,11 @@ func (s *Service) State(ctx context.Context, a Actor) (*dto.State, error) {
 		st.LastUpdateSeq = seqs[0]
 	}
 	st.Object = "chat_state"
+	if a.Groups {
+		if err := s.addGroupState(db, a, &st); err != nil {
+			return nil, err
+		}
+	}
 	return &st, nil
 }
 
@@ -51,11 +63,8 @@ type ConversationPage struct {
 	NextCursor    string
 }
 
-func encodeDialogCursor(m model.ChatMember) string {
-	if m.LastMessageAt == nil {
-		return ""
-	}
-	return fmt.Sprintf("%d:%d", m.LastMessageAt.UnixMicro(), m.ConversationID)
+func encodeDialogCursor(r dialogRow) string {
+	return fmt.Sprintf("%d:%d", r.at.UnixMicro(), r.Member.ConversationID)
 }
 
 func decodeDialogCursor(c string) (time.Time, int64, error) {
@@ -84,34 +93,60 @@ func (s *Service) ListConversations(ctx context.Context, a Actor, folder, cursor
 	default:
 		return nil, &InvalidError{Field: "folder", Reason: "must be inbox, archive or requests"}
 	}
+	var before *dialogRow
 	if cursor != "" {
 		at, id, err := decodeDialogCursor(cursor)
 		if err != nil {
 			return nil, err
 		}
 		q = q.Where("(last_message_at, conversation_id) < (?, ?)", at, id)
+		before = &dialogRow{Member: model.ChatMember{ConversationID: id}, at: at}
 	}
 	var members []model.ChatMember
 	if err := q.Order("last_message_at DESC, conversation_id DESC").Limit(limit + 1).Find(&members).Error; err != nil {
 		return nil, err
 	}
-	next := ""
-	if len(members) > limit {
-		members = members[:limit]
-		next = encodeDialogCursor(members[len(members)-1])
-	}
+	var pinned []model.ChatMember
 	if folder == FolderInbox && cursor == "" {
-		var pinned []model.ChatMember
 		if err := db.Where("user_id = ? AND left_at IS NULL AND last_message_at IS NOT NULL AND accepted_at IS NOT NULL AND archived_at IS NULL AND pinned_rank IS NOT NULL", a.UserID).
 			Order("pinned_rank DESC").Find(&pinned).Error; err != nil {
 			return nil, err
 		}
-		members = append(pinned, members...)
 	}
 	rows, err := s.dialogRows(db, members)
 	if err != nil {
 		return nil, err
 	}
+	top, err := s.dialogRows(db, pinned)
+	if err != nil {
+		return nil, err
+	}
+	if a.Groups {
+		groups, err := s.groupRows(db, a.UserID)
+		if err != nil {
+			return nil, err
+		}
+		now := s.now()
+		for _, g := range groups {
+			switch {
+			case g.folder(now) != folder:
+			case folder == FolderInbox && g.Member.PinnedRank != nil:
+				if cursor == "" {
+					top = append(top, g)
+				}
+			case before == nil || laterFirst(g, *before) > 0:
+				rows = append(rows, g)
+			}
+		}
+		slices.SortFunc(rows, laterFirst)
+		slices.SortFunc(top, func(x, y dialogRow) int { return cmp.Compare(*y.Member.PinnedRank, *x.Member.PinnedRank) })
+	}
+	next := ""
+	if len(rows) > limit {
+		rows = rows[:limit]
+		next = encodeDialogCursor(rows[len(rows)-1])
+	}
+	rows = append(top, rows...)
 	views, userIDs, err := s.conversationViews(db, a.UserID, rows)
 	if err != nil {
 		return nil, err
@@ -142,10 +177,14 @@ func (s *Service) dialogRows(db *gorm.DB, members []model.ChatMember) ([]dialogR
 	rows := make([]dialogRow, 0, len(members))
 	for _, m := range members {
 		if c, ok := byID[m.ConversationID]; ok {
-			rows = append(rows, dialogRow{Member: m, Conv: c})
+			r := dialogRow{Member: m, Conv: c}
+			if m.LastMessageAt != nil {
+				r.at = *m.LastMessageAt
+			}
+			rows = append(rows, r)
 		}
 	}
-	return rows, nil
+	return rows, attachGroups(db, rows)
 }
 
 type ConversationResult struct {
@@ -172,7 +211,7 @@ func (s *Service) Conversation(ctx context.Context, a Actor, conversationID int6
 	if err != nil {
 		return nil, err
 	}
-	if len(rows) == 0 {
+	if len(rows) == 0 || rows[0].Group != nil && !a.Groups {
 		return nil, ErrNotFound
 	}
 	views, userIDs, err := s.conversationViews(db, a.UserID, rows)
@@ -180,7 +219,11 @@ func (s *Service) Conversation(ctx context.Context, a Actor, conversationID int6
 		return nil, err
 	}
 	var members []model.ChatMember
-	if err := db.Where("conversation_id = ? AND left_at IS NULL", conversationID).Order("joined_at, user_id").Find(&members).Error; err != nil {
+	mq := db.Where("conversation_id = ? AND left_at IS NULL", conversationID)
+	if rows[0].Group != nil {
+		mq = mq.Where("role <> ?", model.RoleMember)
+	}
+	if err := mq.Order("joined_at, user_id").Find(&members).Error; err != nil {
 		return nil, err
 	}
 	detail := dto.ConversationDetail{Conversation: views[0], Members: make([]dto.Member, 0, len(members)), PinnedSeqs: []int64{}, PinnedMessages: []dto.Message{}}
@@ -189,9 +232,11 @@ func (s *Service) Conversation(ctx context.Context, a Actor, conversationID int6
 		userIDs = append(userIDs, m.UserID)
 	}
 	var pinned []model.ChatMessage
-	if err := visibleTo(db, me).Where("pinned_at IS NOT NULL").
-		Order("pinned_at DESC, seq DESC").Limit(100).Find(&pinned).Error; err != nil {
-		return nil, err
+	if !invitedOnly(rows[0]) {
+		if err := visibleTo(db, me).Where("pinned_at IS NOT NULL").
+			Order("pinned_at DESC, seq DESC").Limit(100).Find(&pinned).Error; err != nil {
+			return nil, err
+		}
 	}
 	if len(pinned) > 0 {
 		pinnedViews, err := s.hydrate(db, a.UserID, pinned)
@@ -246,6 +291,9 @@ func (s *Service) Messages(ctx context.Context, a Actor, conversationID int64, q
 	me, err := s.activeMember(db, conversationID, a.UserID)
 	if err != nil {
 		return nil, err
+	}
+	if me.AcceptedAt == nil && me.NotificationLevel != nil {
+		return nil, notPermitted("accept the invitation to read the group")
 	}
 	var (
 		older, newer []model.ChatMessage
@@ -385,6 +433,9 @@ func (s *Service) Updates(ctx context.Context, a Actor, after int64, limit int) 
 	dialogs, err := s.dialogRows(db, members)
 	if err != nil {
 		return nil, err
+	}
+	if !a.Groups {
+		dialogs = slices.DeleteFunc(dialogs, func(r dialogRow) bool { return r.Group != nil })
 	}
 	convViews, userIDs, err := s.conversationViews(db, a.UserID, dialogs)
 	if err != nil {

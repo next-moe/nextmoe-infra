@@ -133,8 +133,8 @@ func (s *PublicService) WorksSearch(ctx context.Context, f WorksSearchFilter) (d
 
 	text := f.Q
 	docID := ""
-	if vid := normalizeVNDBID(f.Q); vid != "" {
-		workID, err := s.lookupEntityID(ctx, "vndb", vid, model.EntityTypeWork)
+	if source, id := workNumber(f.Q); id != "" {
+		workID, err := s.LookupWorkByRef(ctx, source, id)
 		if err != nil {
 			return dto.PublicWorksSearchData{}, err
 		}
@@ -270,6 +270,13 @@ func projectWorksSearchFacets(tokens []string, dist map[string]map[string]int64)
 		return nil
 	}
 	return out
+}
+
+func workNumber(q string) (source, id string) {
+	if id := normalizeVNDBID(q); id != "" {
+		return "vndb", id
+	}
+	return "dlsite", normalizeDLsiteID(q)
 }
 
 func normalizeVNDBID(q string) string {

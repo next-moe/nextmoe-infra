@@ -43,11 +43,22 @@ func (s *Service) PurgeAccount(ctx context.Context, uid int64) error {
 		if err := scrubReportSnapshots(tx, uid); err != nil {
 			return err
 		}
+		if err := purgeGroupTraces(tx, uid); err != nil {
+			return err
+		}
 		return tx.Where("user_id = ?", uid).Delete(&model.ChatUser{}).Error
 	})
 }
 
 func (s *Service) purgeFromConversation(ctx context.Context, conversationID, uid int64) error {
+	switch kind, err := s.conversationKind(ctx, conversationID); {
+	case errors.Is(err, ErrNotFound):
+		return nil
+	case err != nil:
+		return err
+	case kind == model.KindGroup:
+		return s.purgeFromGroup(ctx, conversationID, uid)
+	}
 	var (
 		updates []model.ChatUpdate
 		deleted []int64
@@ -127,12 +138,15 @@ func (s *Service) purgeFromConversation(ctx context.Context, conversationID, uid
 }
 
 func (s *Service) PruneUpdates(ctx context.Context) (int64, error) {
-	cutoff := s.now().Add(-updateRetention)
+	return s.pruneOlder(ctx, "chat_update", s.now().Add(-updateRetention))
+}
+
+func (s *Service) pruneOlder(ctx context.Context, table string, cutoff time.Time) (int64, error) {
 	var total int64
 	for {
 		res := s.db.WithContext(ctx).Exec(`
-			DELETE FROM chat_update WHERE ctid IN (
-			    SELECT ctid FROM chat_update WHERE created_at < ? LIMIT 5000)`, cutoff)
+			DELETE FROM `+table+` WHERE ctid IN (
+			    SELECT ctid FROM `+table+` WHERE created_at < ? LIMIT 5000)`, cutoff)
 		if res.Error != nil {
 			return total, res.Error
 		}

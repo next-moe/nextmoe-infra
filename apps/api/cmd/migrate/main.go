@@ -263,6 +263,11 @@ func runPlatform(cfg *config.Config, args []string) {
 		os.Exit(1)
 	}
 
+	if err := ensureUsersNameCaseUnique(gormDB); err != nil {
+		slog.Error("failed to make user names unique regardless of case", "error", err)
+		os.Exit(1)
+	}
+
 	if err := ensureUsersTrigramIndexes(gormDB); err != nil {
 		slog.Error("failed to create the users trigram indexes", "error", err)
 		os.Exit(1)

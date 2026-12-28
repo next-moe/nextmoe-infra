@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,10 +19,14 @@ import (
 	"api/internal/platform/accountpurge"
 	authRepo "api/internal/platform/auth/repository"
 	chatHandler "api/internal/platform/chat/handler"
+	chatPerm "api/internal/platform/chat/perm"
 	"api/internal/platform/chat/realtime"
 	"api/internal/platform/chat/service"
 	"api/internal/platform/chat/source"
 	"api/internal/platform/devapi"
+	"api/internal/platform/permissions"
+	"api/internal/platform/settings"
+	"api/internal/platform/settings/keys"
 	siteRepo "api/internal/platform/site/repository"
 	"api/pkg/config"
 	"api/pkg/health"
@@ -66,6 +71,8 @@ func main() {
 		os.Exit(1)
 	}
 	mainDB := application.DB.DB()
+	permissions.NewDistributor(mainDB, permissions.Live(), nil).Start(ctx)
+	settings.NewDistributor(mainDB, keys.Live(), nil).Start(ctx)
 
 	users := source.NewUsers(mainDB)
 	opts := service.Options{
@@ -120,8 +127,14 @@ func main() {
 			if err != nil {
 				return chatHandler.Identity{}, err
 			}
-			return chatHandler.Identity{UID: int64(claims.ID), ClientID: claims.ClientID, Scopes: strings.Fields(claims.Scope)}, nil
+			return chatHandler.Identity{UID: int64(claims.ID), ClientID: claims.ClientID, Scopes: strings.Fields(claims.Scope),
+				Roles: append(slices.Clone(claims.Roles), claims.SiteRoles...)}, nil
 		},
+		MayCreateGroups: func(roles []string) bool {
+			return chatPerm.Resolver.Can(roles, chatPerm.GroupCreate) &&
+				(keys.ChatGroupCreationEnabled.Get() || slices.Contains(roles, permissions.RoleRen))
+		},
+		MayModerate: func(roles []string) bool { return chatPerm.Resolver.Can(roles, chatPerm.GroupModerate) },
 		AccountActive: func(ctx context.Context, uid int64) (bool, error) {
 			profiles, err := users.Profiles(ctx, []int64{uid})
 			if err != nil {
@@ -216,6 +229,14 @@ func runHourly(ctx context.Context, svc *service.Service) {
 			} else if n > 0 {
 				slog.Info("chat update prune", "rows", n)
 			}
+			if n, err := svc.PruneGroupRecords(ctx); err != nil {
+				slog.Error("chat group prune", "err", err)
+			} else if n > 0 {
+				slog.Info("chat group prune", "rows", n)
+			}
+			if err := svc.FinishDissolved(ctx); err != nil {
+				slog.Error("chat dissolved groups", "err", err)
+			}
 			if time.Since(lastPing) >= 24*time.Hour {
 				updated, missing, err := svc.PingImages(ctx)
 				if err != nil {
@@ -241,6 +262,11 @@ func runForwarder(ctx context.Context, svc *service.Service, fwd service.Forward
 				slog.Error("chat report forward", "err", err)
 			} else if n > 0 {
 				slog.Info("chat report forward", "forwarded", n)
+			}
+			if n, err := svc.ForwardGroupReports(ctx, fwd); err != nil {
+				slog.Error("chat group report forward", "err", err)
+			} else if n > 0 {
+				slog.Info("chat group report forward", "forwarded", n)
 			}
 		}
 	}

@@ -327,7 +327,7 @@ func (c *Catalog) batchEntityIDs(ctx context.Context, q collect.Query, entityTyp
 			missing = append(missing, ref)
 			continue
 		}
-		id, err := c.Public.LookupEntityID(ctx, r.Source, r.ExternalID, entityType)
+		id, err := c.lookupRef(ctx, r, entityType)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -338,6 +338,13 @@ func (c *Catalog) batchEntityIDs(ctx context.Context, q collect.Query, entityTyp
 		ids = append(ids, id)
 	}
 	return ids, missing, nil
+}
+
+func (c *Catalog) lookupRef(ctx context.Context, r repr.Ref, entityType int16) (int64, error) {
+	if entityType == catmodel.EntityTypeWork {
+		return c.Public.LookupWorkByRef(ctx, r.Source, r.ExternalID)
+	}
+	return c.Public.LookupEntityID(ctx, r.Source, r.ExternalID, entityType)
 }
 
 func listCursorErr(err error) error {

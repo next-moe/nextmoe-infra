@@ -45,10 +45,15 @@ type ChatConversation struct {
 	CreatorID        int64      `gorm:"not null;column:creator_id" json:"creator_id"`
 	OriginSite       string     `gorm:"not null;column:origin_site" json:"origin_site"`
 	LastSeq          int64      `gorm:"not null;column:last_seq" json:"last_seq"`
-	MemberCount      int32      `gorm:"not null;column:member_count" json:"member_count"`
-	CreatedAt        time.Time  `gorm:"not null;column:created_at" json:"created_at"`
-	UpdatedAt        time.Time  `gorm:"not null;column:updated_at" json:"updated_at"`
-	DeletedAt        *time.Time `gorm:"column:deleted_at" json:"deleted_at"`
+	LastUpdateSeq    *int64     `gorm:"check:chk_chat_conversation_group_stream,(kind = 'group') = (last_update_seq IS NOT NULL AND max_visible_from_seq IS NOT NULL);column:last_update_seq" json:"last_update_seq"`
+	LastMessageAt    *time.Time `gorm:"column:last_message_at" json:"last_message_at"`
+	// The newest visible_from_seq any member has had: older messages must not
+	// reach the shared group channel with their text.
+	MaxVisibleFromSeq *int64     `gorm:"column:max_visible_from_seq" json:"max_visible_from_seq"`
+	MemberCount       int32      `gorm:"not null;column:member_count" json:"member_count"`
+	CreatedAt         time.Time  `gorm:"not null;column:created_at" json:"created_at"`
+	UpdatedAt         time.Time  `gorm:"not null;column:updated_at" json:"updated_at"`
+	DeletedAt         *time.Time `gorm:"column:deleted_at" json:"deleted_at"`
 }
 
 func (ChatConversation) TableName() string { return "chat_conversation" }
@@ -70,7 +75,12 @@ type ChatMember struct {
 	ArchivedAt        *time.Time     `gorm:"column:archived_at" json:"archived_at"`
 	PinnedRank        *int16         `gorm:"column:pinned_rank" json:"pinned_rank"`
 	Draft             datatypes.JSON `gorm:"type:jsonb;column:draft" json:"draft"`
-	UpdatedAt         time.Time      `gorm:"not null;column:updated_at" json:"updated_at"`
+	// Set on every group membership and null on every direct one, which is
+	// what idx_chat_member_groups selects by.
+	NotificationLevel *string    `gorm:"check:chk_chat_member_notification_level,notification_level IN ('all','mentions');column:notification_level" json:"notification_level"`
+	RestrictedUntil   *time.Time `gorm:"column:restricted_until" json:"restricted_until"`
+	LastSentAt        *time.Time `gorm:"column:last_sent_at" json:"last_sent_at"`
+	UpdatedAt         time.Time  `gorm:"not null;column:updated_at" json:"updated_at"`
 
 	Conversation *ChatConversation `gorm:"foreignKey:ConversationID;constraint:OnDelete:CASCADE" json:"-"`
 }
@@ -139,12 +149,15 @@ const (
 	UpdateClearHistory     = "clear_history"
 	UpdateMember           = "member"
 	UpdateConversation     = "conversation"
+	UpdateGroupJoined      = "group_joined"
+	UpdateGroupLeft        = "group_left"
+	UpdateMention          = "mention"
 )
 
 type ChatUpdate struct {
 	UserID         int64          `gorm:"primaryKey;autoIncrement:false;column:user_id" json:"user_id"`
 	UpdateSeq      int64          `gorm:"primaryKey;autoIncrement:false;column:update_seq" json:"update_seq"`
-	Kind           string         `gorm:"not null;check:chk_chat_update_kind,kind IN ('new_message','edit_message','delete_messages','read_inbox','read_outbox','message_reactions','pinned_messages','dialog','hide_messages','clear_history','member','conversation');column:kind" json:"kind"`
+	Kind           string         `gorm:"not null;check:chk_chat_update_kind,kind IN ('new_message','edit_message','delete_messages','read_inbox','read_outbox','message_reactions','pinned_messages','dialog','hide_messages','clear_history','member','conversation','group_joined','group_left','mention');column:kind" json:"kind"`
 	ConversationID int64          `gorm:"not null;column:conversation_id" json:"conversation_id"`
 	Data           datatypes.JSON `gorm:"type:jsonb;not null;column:data" json:"data"`
 	CreatedAt      time.Time      `gorm:"not null;index:idx_chat_update_created;column:created_at" json:"created_at"`

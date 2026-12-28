@@ -1,0 +1,14 @@
+[profiles.nextmoe-infra-dispatch]
+extends = "strict"
+read_only = [
+  "/home/kun/Desktop/code/website/nextmoe-infra/.git",
+  "/home/kun/go",
+  "/home/kun/.nvm",
+  "/home/kun/.local/share/pnpm",
+]
+deny = [
+  "/home/kun/.grok/env",
+  "/home/kun/.grok/auth.json",
+  "/home/kun/.grok/mcp_credentials.json",
+  "/home/kun/.grok/penpot-mcp.token",
+]

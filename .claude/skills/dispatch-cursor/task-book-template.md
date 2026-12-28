@@ -82,9 +82,19 @@ all of them afterwards and a disagreement is yours to have flagged:
 
 ## Report
 
-Write your report to this exact absolute path:
+Write your report to this exact absolute path, and **append to it as you go** — write each finding
+the moment you have read the line it rests on, not from memory at the end:
 
     <CURSOR_OUT_ROOT>/<slug>/report.md
+
+Two kinds of line are checked by a program, so their shape is exact. Put each on its own line:
+
+    EVIDENCE <path relative to the repository root>:<line number> | <the full text of that line, copied>
+    GATE <exit code you observed> | <the command line exactly as you ran it>
+
+Every claim about the code rests on at least one EVIDENCE line that you copied from a file you read
+in this run. A claim you cannot back with one goes under section 5 as unverified. Every gate you
+ran gets a GATE line; a gate you did not run gets none.
 
 Structure:
 
@@ -106,8 +116,8 @@ Structure:
 (if none, write "None.")
 
 ## 5. Gates I ran, and what I could not verify
-(the preflight line, verbatim. Then each command from your list: the exact command and its
- result, with every skipped test named. Then everything you could not settle — a refused
+(the preflight line, verbatim. Then a GATE line per command from your list, with every skipped
+ test named. Then everything you could not settle — a refused
  command, a database you cannot reach — with what the orchestrator should check, not just
  "run the tests")
 ```

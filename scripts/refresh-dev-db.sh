@@ -53,7 +53,10 @@ done
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
-lpsql() { psql -h "$LOCAL_PG_HOST" -p "$LOCAL_PG_PORT" -U "$LOCAL_PG_USER" "$@"; }
+# -X: a ~/.psqlrc that says `\pset pager off` prints "Pager usage is off." into
+# every result, and all assertions failed on clean data with
+# "expected 0, got Pagerusageisoff.0".
+lpsql() { psql -X -h "$LOCAL_PG_HOST" -p "$LOCAL_PG_PORT" -U "$LOCAL_PG_USER" "$@"; }
 
 refuse_check() {
   local db="$1"
@@ -156,6 +159,11 @@ recreate_db() {   # drop + create the target DB, terminating live backends first
   lpsql -d postgres -q -c "CREATE DATABASE \"$target\";" || die "could not create $target"
 }
 
+# A restored database has no planner statistics, and autovacuum took five minutes
+# to reach the catalog. reindex-catalog started in between sat on one query for
+# four minutes without writing a document; after ANALYZE it finishes in one.
+analyze_db() { lpsql -d "$1" -q -c "ANALYZE;"; }
+
 # --- core group --------------------------------------------------------------
 
 do_core() {
@@ -208,6 +216,7 @@ do_core() {
         -j4 --no-owner --no-acl -d "$target" "$dl/$db.dump"; then
       echo "   (pg_restore reported non-fatal warnings for $db; assertions below are the gate)" >&2
     fi
+    analyze_db "$target"
     run_assertions "$db"
   done
 
@@ -297,6 +306,7 @@ do_sources() {
       | pg_restore -h "$LOCAL_PG_HOST" -p "$LOCAL_PG_PORT" -U "$LOCAL_PG_USER" --no-owner --no-acl -d "$target"
     local rc=("${PIPESTATUS[@]}")
     [[ "${rc[0]}" == "0" ]] || die "ssh/pg_dump of $db failed (rc=${rc[0]})"
+    analyze_db "$target"
     echo "   ok  streamed $db"
   done
   finish

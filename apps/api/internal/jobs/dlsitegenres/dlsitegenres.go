@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 
 	"api/internal/infrastructure/database"
@@ -57,6 +58,9 @@ type Stats struct {
 	SexualInherited int
 	Conflict        int
 	Errors          int
+	AIGenerated     int
+	AIPartlyUsed    int
+	AIRetracted     int
 
 	DistinctNames   int
 	TopNames        []NameFreq
@@ -100,11 +104,24 @@ func Run(ctx context.Context, opts Opts) (*Stats, error) {
 		// 67's rows — they must be copied / re-fetched before the first apply).
 		return nil, fmt.Errorf("genre_taxonomy has no %s rows — load wave 67's vocabulary into this mirror first", taxonomyLocale)
 	}
-	cands, err := loadCandidates(ctx, db, reg, opts.Limit, opts.Offset)
+	cands, err := loadCandidates(ctx, db, reg, "r.external_id", opts.Limit, opts.Offset)
 	if err != nil {
 		return nil, fmt.Errorf("load candidates: %w", err)
 	}
+	firsts, err := loadCandidates(ctx, db, reg, firstProductOrder, opts.Limit, opts.Offset)
+	if err != nil {
+		return nil, fmt.Errorf("load first products: %w", err)
+	}
 
+	if opts.Apply {
+		if err := mapAITags(ctx, db, reg); err != nil {
+			return nil, err
+		}
+	}
+	aiRows, err := loadAIRows(ctx, db, reg.dlsiteSource)
+	if err != nil {
+		return nil, err
+	}
 	suppressed, err := editspec.LoadSuppressedWorkTags(ctx, db, reg.dlsiteSource)
 	if err != nil {
 		return nil, err
@@ -115,14 +132,16 @@ func Run(ctx context.Context, opts Opts) (*Stats, error) {
 	nameFreq := map[string]int{}
 
 	worknos := make([]string, 0, len(cands))
-	for _, c := range cands {
+	for _, c := range slices.Concat(cands, firsts) {
 		if !c.Bundle {
 			worknos = append(worknos, c.Workno)
 		}
 	}
-	mirror, err := loadMirrorGenres(ctx, dlsiteDB, worknos)
+	slices.Sort(worknos)
+	worknos = slices.Compact(worknos)
+	mirror, err := loadMirror(ctx, dlsiteDB, worknos)
 	if err != nil {
-		return nil, fmt.Errorf("load DLsite mirror genres: %w", err)
+		return nil, fmt.Errorf("load DLsite mirror: %w", err)
 	}
 
 	for _, c := range cands {
@@ -133,12 +152,12 @@ func Run(ctx context.Context, opts Opts) (*Stats, error) {
 			st.SkippedBundle++
 			continue
 		}
-		raw, ok := mirror[c.Workno]
+		row, ok := mirror[c.Workno]
 		if !ok {
 			st.MissingMirror++
 			continue
 		}
-		for _, g := range resolveGenres(raw, taxonomy, st) {
+		for _, g := range resolveGenres(row.Genres, taxonomy, st) {
 			st.Planned++
 			nameFreq[g.Name]++
 			s := Sample{WorkID: c.WorkID, Workno: c.Workno, GenreID: g.ID, Name: g.Name, FromTaxonomy: g.FromTaxonomy}
@@ -150,6 +169,9 @@ func Run(ctx context.Context, opts Opts) (*Stats, error) {
 				WorkID: c.WorkID, SourceID: reg.dlsiteSource, Name: g.Name,
 			}, opts.Apply)
 		}
+	}
+	if err := w.writeAI(ctx, firsts, mirror, aiRows, opts.Apply); err != nil {
+		return nil, err
 	}
 
 	if err := w.finish(ctx, opts.Apply); err != nil {
@@ -167,6 +189,7 @@ func Run(ctx context.Context, opts Opts) (*Stats, error) {
 		"distinct_names", st.DistinctNames, "suppressed", st.Suppressed,
 		"written", st.Written, "conflict", st.Conflict,
 		"sexual_inherited", st.SexualInherited,
+		"ai_generated", st.AIGenerated, "ai_partly_used", st.AIPartlyUsed, "ai_retracted", st.AIRetracted,
 		"errors", st.Errors)
 	for _, nf := range st.TopNames {
 		slog.Info("backfill-dlsite-genres top genre", "name", nf.Name, "works", nf.Works)

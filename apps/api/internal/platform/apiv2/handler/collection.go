@@ -542,8 +542,7 @@ func catalogAppKeyAuth(c fiber.Ctx, path, scope, token string, lookup func(conte
 func catalogUserTokenAuth(c fiber.Ctx, scope, token string, lookupUser func(context.Context, string) (UserIdentity, error)) error {
 	ident, err := lookupUser(c.Context(), token)
 	if err != nil || ident.UID <= 0 {
-		return problem.WriteFiberError(c, problem.New(problem.CodeInvalidCredential, problem.RequestID(c), problem.Instance(c),
-			"Authorization Bearer token is invalid."))
+		return problem.WriteFiberError(c, userTokenProblem(c, err))
 	}
 	if !slices.Contains(ident.Scopes, scope) {
 		return problem.WriteFiberError(c, problem.New(problem.CodeScopeRequired, problem.RequestID(c), problem.Instance(c),

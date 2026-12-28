@@ -26,6 +26,7 @@ var goldenNames = []string{
 	"auth.sso_session_max_days",
 	"auth.creator_application_cooldown_hours",
 	"auth.editor_application_cooldown_hours",
+	"chat.group_creation_enabled",
 	"shop.min_price",
 	"image.upload_enabled",
 	"image.gc_cold_after_days",

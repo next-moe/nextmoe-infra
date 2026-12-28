@@ -1,4 +1,8 @@
-import type { CatalogSearchList, CatalogTraitList } from '#shared/types/catalog'
+import type {
+  CatalogEntityList,
+  CatalogSearchList,
+  CatalogTraitList
+} from '#shared/types/catalog'
 import type { EditRefFamily } from '#shared/types/edit'
 import type { NameSource } from '#shared/types/preferences'
 import { roleOptionsOf, type RoleListItem } from '~/utils/roleOptions'
@@ -166,6 +170,26 @@ export const useRefNames = () => {
         [...found].filter(([, item]) => item).map(([key, item]) => [key, item!])
       )
     }
+    if (family === 'release') {
+      await nameUntitledReleases(keys.map((key) => key.split(':')[1]!))
+    }
+  }
+
+  const nameUntitledReleases = async (ids: string[]) => {
+    const untitled = ids.filter((id) => !nameOf('release', id))
+    for (let i = 0; i < untitled.length; i += 100) {
+      const list = await api<CatalogEntityList>('/v2/catalog/releases', {
+        query: { ids: untitled.slice(i, i + 100).join(','), nsfw: true }
+      }).catch(() => null)
+      const items = list?.items ?? []
+      await resolve(
+        'work',
+        items.map((item) => String(item.work_id ?? ''))
+      )
+      for (const item of items) {
+        remember('release', item.id, nameOf('work', item.work_id))
+      }
+    }
   }
 
   const sourceOf = (family: EditRefFamily | undefined, id: unknown) =>
@@ -195,14 +219,26 @@ export const useRefNames = () => {
       items?: {
         id: string
         display_name?: string
-        title?: string
+        title?: string | null
         date?: string | null
+        work_id?: string | null
       }[]
     }>(`/v2/catalog/${family === 'person' ? 'persons' : 'releases'}`, {
       query: { q, limit: 12, nsfw: true }
     }).catch(() => null)
-    return (list?.items ?? []).map((item) => {
-      const label = item.display_name ?? item.title ?? `#${item.id}`
+    const items = list?.items ?? []
+    if (family === 'release') {
+      await resolve(
+        'work',
+        items.map((item) => String(item.work_id ?? ''))
+      )
+    }
+    return items.map((item) => {
+      const label =
+        item.display_name ||
+        item.title ||
+        nameOf('work', item.work_id) ||
+        `#${item.id}`
       remember(family, item.id, label)
       return {
         value: item.id,

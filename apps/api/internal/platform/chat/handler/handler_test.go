@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"api/internal/platform/chat/realtime"
 	"api/internal/platform/chat/service"
 	"api/internal/testsupport/dbtest"
+	"api/pkg/oidctoken"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
@@ -38,6 +40,7 @@ func TestMain(m *testing.M) {
 		dbtest.SkipMainf("chat/handler", "cannot connect to test database: %v", err)
 	}
 	sqlDB, _ := db.DB()
+	sqlDB.SetMaxOpenConns(10)
 	conn, err := sqlDB.Conn(context.Background())
 	if err == nil {
 		_, _ = conn.ExecContext(context.Background(), "SELECT pg_advisory_lock($1)", suiteLockKey)
@@ -81,6 +84,16 @@ func (everyoneFollows) BlockedEitherWay(context.Context, int64, int64) (bool, er
 }
 func (everyoneFollows) Follows(context.Context, int64, int64) (bool, error) { return true, nil }
 func (everyoneFollows) TrustLevel(context.Context, int64) (int16, error)    { return 1, nil }
+func (everyoneFollows) BlockersOf(context.Context, int64, []int64) (map[int64]bool, error) {
+	return nil, nil
+}
+func (everyoneFollows) FollowersOf(_ context.Context, _ int64, among []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	for _, id := range among {
+		out[id] = true
+	}
+	return out, nil
+}
 
 // Tokens are "<scope>:<uid>", e.g. "write:1".
 func identify(_ context.Context, raw string) (Identity, error) {
@@ -183,6 +196,16 @@ func TestAuthentication(t *testing.T) {
 	status, _, _ := call(t, app, http.MethodGet, SpecPath, "", "")
 	if status == http.StatusUnauthorized {
 		t.Fatal("the spec needs no token")
+	}
+}
+
+func TestAnUnreachableKeyServerIsNotABadToken(t *testing.T) {
+	app := fiber.New()
+	Setup(app, Options{Identify: func(context.Context, string) (Identity, error) {
+		return Identity{}, fmt.Errorf("parse: %w", oidctoken.ErrKeyUnavailable)
+	}})
+	if status, out, _ := call(t, app, http.MethodGet, "/v2/chat/state", "read:1", ""); status != 503 || out["code"] != "SERVICE_UNAVAILABLE" {
+		t.Fatalf("%d %v: moyu signs its user out on 401", status, out)
 	}
 }
 
@@ -294,7 +317,7 @@ func TestProblemOfRateLimitCarriesRetryAfter(t *testing.T) {
 func TestRealtimeTokenClaims(t *testing.T) {
 	iss := realtime.NewTokenIssuer("secret", time.Minute)
 	now := time.Unix(1_800_000_000, 0)
-	raw, exp, err := iss.Issue(42, now)
+	raw, exp, err := iss.Issue(42, nil, now)
 	if err != nil {
 		t.Fatal(err)
 	}

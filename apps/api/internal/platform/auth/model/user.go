@@ -23,6 +23,11 @@ type User struct {
 	KungalPassword *string `gorm:"size:255" json:"-"`
 	MoyuPassword   *string `gorm:"size:255" json:"-"`
 
+	// Left out of uq_users_name_lower (cmd/migrate): set on accounts whose name
+	// already matched an older one up to letter case when that index was built.
+	// Every rename must clear it, or the new name is not held unique.
+	NameCaseClash bool `gorm:"not null;default:false" json:"-"`
+
 	AvatarImageHash *string `gorm:"size:64;index" json:"avatar_image_hash,omitempty"`
 
 	Bio         string `gorm:"size:107;default:''" json:"bio"`

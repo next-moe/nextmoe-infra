@@ -21,6 +21,8 @@ type ReadBody struct {
 	ConversationID string `json:"conversation_id"`
 	LastReadSeq    int64  `json:"last_read_seq"`
 	UnreadCount    int32  `json:"unread_count"`
+
+	UnreadMentionCount int32 `json:"unread_mention_count" doc:"group only"`
 }
 
 type readOutput struct{ Body ReadBody }
@@ -38,7 +40,11 @@ func (h *Handler) read(ctx context.Context, in *readInput) (*readOutput, error) 
 	if err != nil {
 		return nil, fail(ctx, "read", err)
 	}
-	return &readOutput{Body: ReadBody{Object: "read_state", ConversationID: in.ID, LastReadSeq: res.LastReadSeq, UnreadCount: res.UnreadCount}}, nil
+	return &readOutput{Body: readBody(in.ID, *res)}, nil
+}
+
+func readBody(id string, r service.ReadResult) ReadBody {
+	return ReadBody{Object: "read_state", ConversationID: id, LastReadSeq: r.LastReadSeq, UnreadCount: r.UnreadCount, UnreadMentionCount: r.UnreadMentionCount}
 }
 
 type dialogInput struct {
@@ -49,6 +55,8 @@ type dialogInput struct {
 		Archived     *bool      `json:"archived,omitempty"`
 		Pinned       *bool      `json:"pinned,omitempty" doc:"at most 5 conversations can be pinned"`
 		MarkedUnread *bool      `json:"marked_unread,omitempty"`
+
+		NotificationLevel *string `json:"notification_level,omitempty" enum:"all,mentions" doc:"group only: what counts toward the caller's badge"`
 	}
 }
 
@@ -71,6 +79,7 @@ func (h *Handler) updateDialog(ctx context.Context, in *dialogInput) (*dialogOut
 	b := in.Body
 	st, err := h.opt.Chat.UpdateDialog(ctx, a, id, service.DialogPatch{
 		Muted: b.Muted, MutedUntil: b.MutedUntil, Archived: b.Archived, Pinned: b.Pinned, MarkedUnread: b.MarkedUnread,
+		NotificationLevel: b.NotificationLevel,
 	})
 	if err != nil {
 		return nil, fail(ctx, "update dialog", err)
@@ -201,13 +210,19 @@ func (h *Handler) reactions(ctx context.Context, _ *struct{}) (*reactionListOutp
 type RealtimeTokenBody struct {
 	Object    string    `json:"object" enum:"realtime_token"`
 	Token     string    `json:"token"`
-	ExpiresAt time.Time `json:"expires_at"`
+	ExpiresAt time.Time `json:"expires_at" doc:"when the connection opened with the token ends unless refreshed. The token itself can only open a connection for a minute: ask for a new one to reconnect"`
 	URL       string    `json:"url" doc:"the Centrifugo WebSocket endpoint"`
 }
 
 type realtimeTokenOutput struct{ Body RealtimeTokenBody }
 
-func (h *Handler) realtimeToken(ctx context.Context, _ *struct{}) (*realtimeTokenOutput, error) {
+type realtimeTokenInput struct {
+	Body *struct {
+		Groups bool `json:"groups,omitempty" doc:"also subscribe the connection to the caller's groups; only for a client that handles group_updates pushes"`
+	}
+}
+
+func (h *Handler) realtimeToken(ctx context.Context, in *realtimeTokenInput) (*realtimeTokenOutput, error) {
 	a, err := actorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -215,7 +230,13 @@ func (h *Handler) realtimeToken(ctx context.Context, _ *struct{}) (*realtimeToke
 	if h.opt.Tokens == nil || h.opt.RealtimeURL == "" {
 		return nil, stamp(ctx, problem.New(problem.CodeServiceUnavailable, "", "", "realtime delivery is not configured; poll /v2/chat/updates."))
 	}
-	tok, exp, err := h.opt.Tokens.Issue(a.UserID, time.Now())
+	var groups []int64
+	if in.Body != nil && in.Body.Groups {
+		if groups, err = h.opt.Chat.GroupIDs(ctx, a); err != nil {
+			return nil, fail(ctx, "realtime token", err)
+		}
+	}
+	tok, exp, err := h.opt.Tokens.Issue(a.UserID, groups, time.Now())
 	if err != nil {
 		return nil, fail(ctx, "realtime token", err)
 	}

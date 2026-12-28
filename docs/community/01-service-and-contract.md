@@ -17,19 +17,25 @@
   (`header_image_hashes`) is left out. Only a field the spec marks nullable is
   ever null. Requests may still send null for a list.
 - Base path `/api/v1/community`. Bind port **9282** (`KUN_COMMUNITY_PORT`).
+- Production base URL: `http://community:9282` for a backend on
+  `dokploy-network`, `https://api.nextmoe.dev` for one on another server. Both
+  take the same credentials. It is a server-to-server face either way: the
+  secret, and the user ids a caller asserts, never belong in a browser or an app.
 - `GET /openapi.json` (unauthenticated) serves the live spec; `GET /healthz`.
+  Neither is routed publicly, nor is `/trust/callback`.
 - Migrations are NOT run at startup — `cmd/migrate community` is the single entry
   point against `kun_community`.
 
 ## 2. Authentication & tenancy
 
 - **S2S Basic auth**: `Authorization: Basic base64(client_id:client_secret)`
-  against the OAuth client registry. Any valid first-party client authenticates;
-  the caller is a site BFF, not a browser.
+  against the OAuth client registry. The client must be bound to a site; the
+  caller is a site BFF, not a browser.
 - **Tenant `site` is derived, never on the wire.** It comes from the
   authenticated client's binding: `oauth_clients.community_site` when it is set,
   and `oauth_clients.catalog_site` otherwise. A client with neither is refused on
-  every write and on the site-scoped reads (`403`). This makes a client unable to
+  every path (`403`), before routing: any developer can register a client, and the
+  binding is what tells a site from an application. This makes a client unable to
   act outside its own site. Trust binds its site by the same rule, so a site's
   comment walls and its report queue are always one tenant.
 - **Why community has its own binding.** `catalog_site` names the site a client

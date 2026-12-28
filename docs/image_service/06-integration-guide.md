@@ -75,6 +75,17 @@ WHERE id = '<client_id>';
 
 > 适用场景：定位不同的站点（如成人向 letmoe）要把封面 / 图片放在自己域名下，避免从 galgame 的 CDN 域名吐图（尤其 R18），把品牌与共享 CDN 解耦。
 
+### Base URL
+
+| Backend runs | Base URL |
+|---|---|
+| in the cluster, on `dokploy-network` | `http://image:9278` |
+| anywhere else | `https://api.nextmoe.dev/api/v1` |
+
+The public address serves `POST /image/upload` and `POST /image/reference-ping` and nothing else; every other route is 404 there. It takes the same credentials. There is no `http://` redirect, because the client secret would already have been sent in the clear.
+
+Uploads are limited to 4 MiB by the HTTP server whatever `image_max_file_size` says.
+
 ## 二、业务库 migration
 
 ### 需要加的字段（按调用方业务实体逐一）

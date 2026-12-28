@@ -125,21 +125,27 @@ TRUNCATE admin_log;
 TRUNCATE trust_disposition_applied, trust_subject_watermark, dlsite_store_link;
 
 -- 2026-10-21 (moyu 052): merge records snapshot resources, including
--- moderation-hidden ones with their links, and comments as JSON.
+-- moderation-hidden ones with their links, and comments as JSON. 2026-12-22:
+-- browsing history and its switches, and the state of the repack workers, which
+-- holds archive passwords.
 DO $$
 DECLARE
     present text;
 BEGIN
     SELECT string_agg(format('public.%I', t), ', ') INTO present
-    FROM unnest(ARRAY['patch_merge_record_row', 'patch_merge_record']) AS t
+    FROM unnest(ARRAY['patch_merge_record_row', 'patch_merge_record',
+        'resource_view_history', 'browsing_history_control', 'patch_resource_normalize',
+        'patch_resource_repack', 'patch_resource_repack_purge', 'config_secret', 'config_secret_audit']) AS t
     WHERE to_regclass('public.' || t) IS NOT NULL;
     IF present IS NOT NULL THEN
         EXECUTE 'TRUNCATE TABLE ' || present;
     END IF;
 END $$;
 
--- refresh-dev-db clears user.ip, but local logins write it again.
+-- refresh-dev-db clears user.ip, but local logins write it again. When someone
+-- last signed in is nobody's business either; every seed before 2026-12-22 told.
 UPDATE "user" SET ip = '' WHERE ip <> '';
+UPDATE "user" SET last_login_time = '' WHERE last_login_time <> '';
 
 -- -----------------------------------------------------------------------------
 -- Section 3: deletes, children before parents
@@ -189,6 +195,13 @@ DELETE FROM user_patch_contribute_relation c
 WHERE NOT EXISTS (SELECT 1 FROM keep_patch kp WHERE kp.id = c.galgame_id)
    OR NOT EXISTS (SELECT 1 FROM keep_user ku WHERE ku.id = c.user_id);
 
+-- Ratings and file listings are public, like the works and resources they are on.
+DELETE FROM galgame_rating g
+WHERE NOT EXISTS (SELECT 1 FROM keep_patch kp WHERE kp.id = g.work_id)
+   OR NOT EXISTS (SELECT 1 FROM keep_user ku WHERE ku.id = g.user_id);
+DELETE FROM artifact_listing a
+WHERE NOT EXISTS (SELECT 1 FROM patch_resource r WHERE r.artifact_uuid = a.artifact_uuid);
+
 -- 3.4 user children -----------------------------------------------------------
 DELETE FROM user_follow_relation f
 WHERE NOT EXISTS (SELECT 1 FROM keep_user ku WHERE ku.id = f.follower_id)
@@ -201,6 +214,11 @@ WHERE NOT EXISTS (SELECT 1 FROM keep_patch kp WHERE kp.id = p.id);
 
 DELETE FROM "user" u
 WHERE NOT EXISTS (SELECT 1 FROM keep_user ku WHERE ku.id = u.id);
+
+-- 3.6 outboxes ----------------------------------------------------------------
+-- Last: triggers write a row here for every delete above.
+TRUNCATE activity_push_queue, activity_push_sent, anchor_presentation_queue,
+         anchor_presentation_sent, patch_resource_change;
 
 -- -----------------------------------------------------------------------------
 -- Section 4: acceptance gate — no table may exceed 10,000 rows

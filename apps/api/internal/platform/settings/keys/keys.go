@@ -282,6 +282,11 @@ var live = settings.NewRegistry(
 			StorePriceFreshForHours,
 		},
 	},
+	settings.Domain{
+		Name:    "chat",
+		TitleZH: "聊天",
+		Keys:    []settings.Entry{ChatGroupCreationEnabled},
+	},
 	apiv2Domain,
 	agentDomain,
 	catalogDomain,

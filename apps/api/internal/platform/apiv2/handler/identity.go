@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 	"api/internal/platform/apiv2/protocol"
 	"api/internal/platform/devapi"
 	"api/internal/platform/editorigin"
+	"api/pkg/oidctoken"
 	"api/pkg/routepath"
 
 	"github.com/gofiber/fiber/v3"
@@ -249,6 +251,15 @@ func applyUserIdentity(c fiber.Ctx, ident UserIdentity) {
 	}
 }
 
+// A key server that cannot be reached says nothing about the token, and a 401
+// makes a client sign its user out.
+func userTokenProblem(c fiber.Ctx, err error) *problem.Problem {
+	if errors.Is(err, oidctoken.ErrKeyUnavailable) {
+		return problem.New(problem.CodeServiceUnavailable, problem.RequestID(c), problem.Instance(c), "tokens cannot be verified right now.")
+	}
+	return problem.New(problem.CodeInvalidCredential, problem.RequestID(c), problem.Instance(c), "Authorization Bearer token is invalid.")
+}
+
 func userAuth(lookup func(context.Context, string) (UserIdentity, error), lookupSite func(context.Context, string) (SiteBinding, error)) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		// Same trap as catalogAuth: c.Path() is not what fiber matched on, so
@@ -279,8 +290,7 @@ func userAuth(lookup func(context.Context, string) (UserIdentity, error), lookup
 		if lookup != nil {
 			ident, err := lookup(c.Context(), token)
 			if err != nil {
-				return problem.WriteFiberError(c, problem.New(problem.CodeInvalidCredential, problem.RequestID(c), problem.Instance(c),
-					"Authorization Bearer token is invalid."))
+				return problem.WriteFiberError(c, userTokenProblem(c, err))
 			}
 			if ident.UID <= 0 {
 				return problem.WriteFiberError(c, problem.New(problem.CodeUserIdentityRequired, problem.RequestID(c), problem.Instance(c),

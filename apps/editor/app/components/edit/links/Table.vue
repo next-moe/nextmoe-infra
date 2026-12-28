@@ -24,6 +24,29 @@ const list = useMergedRows(() => props.fieldKey)
 const { context, config, field, disabled, rows, summary } = list
 const family = computed(() => context.config.family)
 const isWork = computed(() => family.value === 'work')
+const { isReviewer } = useEditorSession()
+const confirmsIdentity = computed(
+  () =>
+    isReviewer.value &&
+    Boolean(
+      context.editor.capabilityByKey.value.get(props.fieldKey)?.can_review
+    )
+)
+
+const storedKinds = computed(() => {
+  const out = new Map<string, LinkKind>()
+  for (const row of context.humanRows?.value[props.fieldKey] ?? []) {
+    const raw = (row.value ?? {}) as Record<string, unknown>
+    const kind = LINK_KIND_FROM_WIRE[Number(raw.link_kind)]
+    if (row.source?.key && kind) {
+      out.set(
+        linkFingerprint(row.source.key, String(raw.external_id ?? '')),
+        kind
+      )
+    }
+  }
+  return out
+})
 
 interface LinkView {
   row: MergedRow
@@ -53,17 +76,18 @@ const viewOf = (row: MergedRow): LinkView => {
     const url = String(row.value ?? '')
     const site = siteOfUrl(url)
     const classified = isWork.value ? classifyWorkLink(url) : null
+    const fingerprint = classified
+      ? linkFingerprint(classified.source, classified.externalId)
+      : linkFingerprint('web', url)
     return {
       row,
       url: site ? url : null,
       text: url,
       siteKey: site?.key ?? 'web',
       siteLabel: site?.label ?? '无效网址',
-      kind: classified?.kind ?? 'related',
+      kind: storedKinds.value.get(fingerprint) ?? classified?.kind ?? 'related',
       dead: false,
-      fingerprint: classified
-        ? linkFingerprint(classified.source, classified.externalId)
-        : linkFingerprint('web', url)
+      fingerprint
     }
   }
   const raw = (row.value ?? {}) as Record<string, unknown>
@@ -311,8 +335,17 @@ const copy = async (text: string) => {
             <KunIcon :name="siteIconOf(draftSite.key)" class="size-3.5" />
             {{ draftSite.label }}
           </span>
-          <span v-if="draftClass?.kind === 'probable'" class="text-warning-700">
-            会作为待确认的身份链接写入，由审核者确认
+          <span
+            v-if="draftClass?.kind === 'probable' && confirmsIdentity"
+            class="text-default-500"
+          >
+            身份链接，保存后直接生效
+          </span>
+          <span
+            v-else-if="draftClass?.kind === 'probable'"
+            class="text-warning-700"
+          >
+            身份链接，需审核者批准后生效
           </span>
           <span v-else class="text-default-500">相关链接</span>
           <span v-if="draftDuplicate" class="text-danger-600">

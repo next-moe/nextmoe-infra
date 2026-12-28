@@ -9,7 +9,6 @@ import {
   duplicateSuspects,
   mergeTiming,
   missingRequired,
-  parseRefs,
   parseReleaseDate
 } from '../app/utils/creation'
 import { conflictFieldKeys, problemCode } from '../app/utils/review/problem'
@@ -160,11 +159,7 @@ describe('creations', () => {
     )
   })
 
-  it('parses refs and partial release dates for a new work', () => {
-    expect(parseRefs('vndb:v17, Bangumi:123 junk')).toEqual([
-      { source: 'vndb', external_id: 'v17' },
-      { source: 'bangumi', external_id: '123' }
-    ])
+  it('parses partial release dates for a new work', () => {
     expect(parseReleaseDate('2018')).toEqual({ y: 2018 })
     expect(parseReleaseDate('2018-04')).toEqual({ y: 2018, m: 4 })
     expect(parseReleaseDate('2018-04-25')).toEqual({ y: 2018, m: 4, d: 25 })

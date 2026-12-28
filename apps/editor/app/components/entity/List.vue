@@ -15,6 +15,7 @@ const props = defineProps<{ family: EditFamily }>()
 const meta = ENTITY_META[props.family]
 const api = useEditorApi()
 const preferences = useEditorPreferences()
+const refs = useRefNames()
 const pictures = useEntityPictures(props.family)
 const listInclude = LIST_PICTURE_INCLUDE[props.family]?.include
 const route = useRoute()
@@ -58,6 +59,12 @@ const fetchPage = async (cursor: string | null) => {
     nextCursor.value = list.next_cursor ?? null
     total.value = list.total ?? null
     pictures.load(list.items)
+    if (props.family === 'release') {
+      refs.resolve(
+        'work',
+        list.items.map((item) => String(item.work_id ?? ''))
+      )
+    }
   } catch {
     failed.value = true
   } finally {
@@ -75,7 +82,10 @@ watch(keyword, (value) => {
 })
 
 const nameOf = (item: CatalogEntitySummary) =>
-  preferences.nameOf(item) || item.title || `#${item.id}`
+  preferences.nameOf(item) ||
+  item.title ||
+  refs.nameOf('work', item.work_id) ||
+  `#${item.id}`
 const pictureOf = pictures.pictureOf
 const secondaryOf = (item: CatalogEntitySummary) =>
   [preferences.otherNameOf(item) || item.latin, item.platform, item.date]

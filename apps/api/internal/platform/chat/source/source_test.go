@@ -78,6 +78,18 @@ func TestRelationshipsReadTheCommunityTables(t *testing.T) {
 	if f, err := r.Follows(ctx, alice, carol); err != nil || f {
 		t.Fatalf("a follow has a direction: %v %v", f, err)
 	}
+	if b, err := r.BlockersOf(ctx, bob, []int64{alice, carol}); err != nil || len(b) != 1 || !b[alice] {
+		t.Fatalf("alice blocks bob: %v %v", b, err)
+	}
+	if b, err := r.BlockersOf(ctx, alice, []int64{bob, carol}); err != nil || len(b) != 0 {
+		t.Fatalf("a block has a direction: %v %v", b, err)
+	}
+	if f, err := r.FollowersOf(ctx, alice, []int64{bob, carol}); err != nil || len(f) != 1 || !f[carol] {
+		t.Fatalf("carol follows alice: %v %v", f, err)
+	}
+	if f, err := r.FollowersOf(ctx, alice, nil); err != nil || len(f) != 0 {
+		t.Fatalf("nobody asked about: %v %v", f, err)
+	}
 	if lv, err := r.TrustLevel(ctx, carol); err != nil || lv != 2 {
 		t.Fatalf("carol's level: %d %v", lv, err)
 	}

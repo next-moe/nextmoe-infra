@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"net/netip"
 	"strings"
 	"sync"
@@ -89,6 +90,9 @@ func authenticate(verifier *oidctoken.Verifier, clients *siteRepo.OAuthClientRep
 		switch {
 		case strings.HasPrefix(auth, "Bearer "):
 			claims, err := verifier.Parse(c.Context(), strings.TrimPrefix(auth, "Bearer "))
+			if errors.Is(err, oidctoken.ErrKeyUnavailable) {
+				return problem(c, fiber.StatusServiceUnavailable, CodeServiceUnavailable, "tokens cannot be verified right now")
+			}
 			if err != nil || claims.ID == 0 || claims.ClientID == "" {
 				return problem(c, fiber.StatusUnauthorized, CodeInvalidToken, "invalid or expired access token")
 			}

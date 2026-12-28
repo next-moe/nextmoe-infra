@@ -181,6 +181,7 @@ func TestLiveClaimRefsWithFields(t *testing.T) {
 	require.Equal(t, problem.CodeAlreadyExists, p.Code)
 	require.Contains(t, p.Detail, idstr(target))
 	require.Contains(t, p.Detail, "vndb:v66601")
+	require.Equal(t, []problem.Suspect{{ID: idstr(target), DisplayName: "R4 Ref Target"}}, p.Suspects)
 
 	// Without fields the same refs still claim the match silently: that is the
 	// behaviour the 409 above deliberately does not extend to.
@@ -189,6 +190,44 @@ func TestLiveClaimRefsWithFields(t *testing.T) {
 	require.Equal(t, 201, status, p.Detail)
 	require.Equal(t, idstr(target), rec.ID)
 	require.Equal(t, "draft", rec.State)
+}
+
+// DLsite numbers hang on releases. "Teaching Feeling" (RJ162718) was nearly
+// created a second time because the check looked at works only.
+func TestLiveClaimRefOfARelease(t *testing.T) {
+	env := liveCatalog(t)
+	target := liveRefTarget(t, env, "Numbered Release", "v66611")
+	var dlsite int16
+	require.NoError(t, env.db.Raw(`SELECT id FROM catalog_source WHERE key = 'dlsite'`).Scan(&dlsite).Error)
+	empty := datatypes.JSON([]byte("{}"))
+	rel := &model.CatalogRelease{WorkID: target, Kind: model.ReleaseKindDefault, Extra: empty, FieldProvenance: empty}
+	require.NoError(t, env.db.Create(rel).Error)
+	require.NoError(t, env.db.Create(&model.CatalogExternalRef{
+		EntityType: model.EntityTypeRelease, EntityID: rel.ID, SourceID: dlsite,
+		ExternalID: "RJ662718", LinkKind: model.LinkKindExact, MatchedBy: "test",
+	}).Error)
+
+	status, _, p := liveCreateClaim(t, env, livePlainToken,
+		`{"display_name":"Another Name","refs":[{"source":"dlsite","external_id":"rj662718"}],"released":{"y":2015}}`)
+	require.Equal(t, 409, status)
+	require.Equal(t, problem.CodeAlreadyExists, p.Code)
+	require.Equal(t, []problem.Suspect{{ID: idstr(target), DisplayName: "Numbered Release"}}, p.Suspects)
+
+	_, _, raw := liveDo(t, env, http.MethodGet, "/v2/catalog/works?refs=dlsite:RJ662718,dlsite:RJ662719", liveAppKey, "")
+	var page struct {
+		Items   []struct{ ID string }
+		Missing []string
+	}
+	require.NoError(t, json.Unmarshal(raw, &page), string(raw))
+	require.Len(t, page.Items, 1, string(raw))
+	require.Equal(t, idstr(target), page.Items[0].ID)
+	require.Equal(t, []string{"dlsite:RJ662719"}, page.Missing)
+
+	// A release that was taken away no longer speaks for its work.
+	require.NoError(t, env.db.Delete(rel).Error)
+	status, _, p = liveCreateClaim(t, env, livePlainToken,
+		`{"display_name":"Another Name","refs":[{"source":"dlsite","external_id":"RJ662718"}],"released":{"y":2015}}`)
+	require.Equal(t, 201, status, p.Detail)
 }
 
 // The ref-derived anchors are what a later submission recognizes the work by,

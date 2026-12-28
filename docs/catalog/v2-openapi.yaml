@@ -3380,7 +3380,7 @@ components:
           description: true when the editing policy accepts no proposal of this field from anyone.
           type: boolean
         would_automerge:
-          description: "true when a proposal of this field by this bearer would apply immediately rather than queue. Requires entity_id for the owner channel. false for an editor whose daily direct-edit allowance is used up: the edit queues instead."
+          description: "true when a proposal of this field by this bearer would apply immediately rather than queue. Requires entity_id for the owner channel. false for an editor whose daily direct-edit allowance is used up: the edit queues instead. A true still queues a links edit that adds a VNDB or Bangumi identity link when the bearer holds no review permission for the field: an identity link takes effect only through a reviewer, who confirms it on approval."
           type: boolean
       required:
         - key
@@ -9866,7 +9866,7 @@ components:
           minimum: 400
           type: integer
         suspects:
-          description: "Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation."
+          description: "Live entries sharing a submitted name when code is DUPLICATE_SUSPECTS: works for a claim mint, the requested family for a creation. The one work that already holds the submitted ref or id when a claim answers ALREADY_EXISTS."
           items:
             $ref: "#/components/schemas/Suspect"
           type: array
@@ -10574,7 +10574,7 @@ components:
             - integer
             - "null"
         score:
-          description: Source-native aggregate score.
+          description: Source-native aggregate score. bangumi and erogamescape list a work's editions as separate entries; the work reads the one with the most votes among its own, and vote_count, rank, distribution and stats are that entry's.
           format: double
           minimum: 0
           type: number
@@ -15575,7 +15575,7 @@ components:
 info:
   description: "NextMoe public API v2. Public since 2026-08-25: any application mints its own nmk_ key in the developer portal, no approval required. The /v2/catalog read surface also answers with no credential at all; such calls share one rate limit and daily quota per IPv4 address or IPv6 /64, well below a key's. The shape evolves additively; a breaking change to this document fails CI."
   title: NextMoe Public API v2
-  version: 2.94.0
+  version: 2.94.2
   x-stability: stable
 openapi: 3.1.0
 paths:

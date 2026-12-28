@@ -29,7 +29,8 @@ func TestUniqueHitDatedAttaches(t *testing.T) {
 	rel := attachedRelease(t, "100")
 	assert.Equal(t, w, rel.WorkID)
 	assert.Equal(t, model.ReleaseKindPhysical, rel.Kind)
-	assert.Nil(t, rel.Title)
+	require.NotNil(t, rel.Title)
+	assert.Equal(t, "Alpha Game Title", *rel.Title)
 	require.NotNil(t, rel.ReleasedY)
 	require.NotNil(t, rel.ReleasedM)
 	require.NotNil(t, rel.ReleasedD)
@@ -44,6 +45,23 @@ func TestUniqueHitDatedAttaches(t *testing.T) {
 	require.NoError(t, testDB.Where("entity_type = ? AND entity_id = ?", model.EntityTypeRelease, rel.ID).Find(&revs).Error)
 	require.Len(t, revs, 1)
 	assert.Equal(t, model.RevisionActionImported, revs[0].Action)
+}
+
+func TestDownloadMediaAttachesADigitalRelease(t *testing.T) {
+	requireDB(t)
+	w := mkWork(t, "Download Attach Title")
+	mkReleaseKind(t, w, model.ReleaseKindPhysical, i16(2001), i16(3), i16(3))
+	insertItem(t, item{
+		GetchuID: "103", Title: "Download Attach Title", ReleaseDate: "2001/03/03", Media: "ダウンロード作品",
+	})
+
+	st := runLane(t, true, "")
+	assert.Equal(t, 1, st.Attached)
+	rel := attachedRelease(t, "103")
+	assert.Equal(t, w, rel.WorkID)
+	assert.Equal(t, model.ReleaseKindDigital, rel.Kind)
+	require.NotNil(t, rel.Title)
+	assert.Equal(t, "Download Attach Title", *rel.Title)
 }
 
 func TestBangumiDateAloneDoesNotAttach(t *testing.T) {

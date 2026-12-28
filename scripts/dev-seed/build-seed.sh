@@ -5,10 +5,14 @@
 #
 # For each DB in SEED_DBS:
 #   1. drop + recreate <db>_seedbuild
-#   2. pipe a plain-SQL copy of the local <db> into it
+#   2. pipe a plain-SQL copy of the local <db> into it. DEVDB_SUFFIX reads
+#      <db><suffix> instead: what refresh-dev-db.sh restored under the same
+#      suffix, which no local use has written to
 #   3. run prune/<db>.sql inside it (deletes down to a few hundred entities,
 #      FK constraints stay enforced, so closure is guaranteed by construction)
-#   4. pg_dump -Fc the result into the output dir
+#   4. refuse to go on if a table outside prune/shipped-tables.txt holds rows,
+#      or a column still tells when or from where someone was here
+#   5. pg_dump -Fc the result into the output dir
 #
 # Usage: ./build-seed.sh [--only <db>]   (--only reuses existing export CSVs)
 
@@ -48,7 +52,7 @@ for db in "${SEED_DBS[@]}"; do
 
   log "${db}: copying local snapshot into ${build}"
   pg_dump -h "${LOCAL_PG_HOST}" -p "${LOCAL_PG_PORT}" -U "${LOCAL_PG_USER}" \
-    --no-owner --no-privileges -d "${db}" \
+    --no-owner --no-privileges -d "${db}${DEVDB_SUFFIX}" \
     | "${PSQL[@]}" -d "${build}" >/dev/null
 
   # CWD = export dir: psql's \copy does NOT interpolate variables (verified on
@@ -62,6 +66,28 @@ for db in "${SEED_DBS[@]}"; do
     -v dev_email_domain="${DEV_EMAIL_DOMAIN}" \
     -v dev_secret_prefix="${DEV_SECRET_PREFIX}" \
     -f "${SCRIPT_DIR}/prune/${db}.sql")
+
+  log "${db}: checking which tables ship"
+  unexpected="$("${PSQL[@]}" -XAt -d "${build}" -c "
+    SELECT CASE schemaname WHEN 'public' THEN '' ELSE schemaname || '.' END || tablename
+    FROM pg_tables
+    WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+      AND (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM (SELECT 1 FROM %I.%I LIMIT 1) t', schemaname, tablename), false, true, '')))[1]::text <> '0'" \
+    | sed "s/^/${db} /" | LC_ALL=C sort | LC_ALL=C comm -23 - <(LC_ALL=C sort "${SCRIPT_DIR}/prune/shipped-tables.txt"))"
+  if [[ -n "${unexpected}" ]]; then
+    printf 'tables that hold rows but are not in prune/shipped-tables.txt:\n%s\n' "${unexpected}" >&2
+    echo "Empty them in prune/${db}.sql, or list them if everything in them is public." >&2
+    exit 1
+  fi
+
+  tracking="$("${PSQL[@]}" -XAt -d "${build}" -c "
+    SELECT table_name || '.' || column_name FROM information_schema.columns
+    WHERE table_schema = 'public' AND column_name ~ '(^|_)ip$|last_(login|active|seen)|seen_at$'
+      AND (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM (SELECT 1 FROM %I WHERE coalesce(%I::text, '''') <> '''' LIMIT 1) t', table_name, column_name), false, true, '')))[1]::text <> '0'")"
+  if [[ -n "${tracking}" ]]; then
+    printf '%s: columns that tell when or from where someone was here still hold values:\n%s\n' "${db}" "${tracking}" >&2
+    exit 1
+  fi
 
   log "${db}: dumping seed"
   pg_dump -h "${LOCAL_PG_HOST}" -p "${LOCAL_PG_PORT}" -U "${LOCAL_PG_USER}" \

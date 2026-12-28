@@ -11,9 +11,9 @@ description: Dispatch implementation and investigation work to the local cursor-
 
 This session is the **orchestrator**: it adjudicates design, writes the task book, owns git,
 databases and production, and accepts or rejects the result. The local `cursor-agent` CLI is the
-**executor**. `dispatch-grok` is the same protocol for the grok CLI. A 402 (`Grok Build usage
-balance exhausted`) pauses that executor until a later run succeeds; this skill does not depend
-on it. Sections 5–7 carry grok's lessons over, so this skill stands on its own.
+**executor**. Read `../dispatch/SKILL.md` first: whether to dispatch at all, which executor, the
+task-book rules and the acceptance order are there, and shared by `dispatch-grok` and
+`dispatch-agy`. This file is cursor's mechanics.
 
 The kun-ui-flutter repo has a sibling of this skill that runs cursor **unsandboxed**
 (`--force --sandbox disabled`) behind rules and a credential-free environment. That is not
@@ -24,6 +24,14 @@ Postgres, other projects' databases and another session's ssh tunnel. This skill
 
 Measured 2026-09-17, `cursor-agent 2026.08.25-3e8eec8`, in a worktree of this repo. The
 artefacts are in that session's scratchpad under `cursor/probe/` and `cursor/runs/fence-smoke/`.
+**Re-measured 2026-12-17 on `2026.12.04-3564be9`**, three smoke runs through `dispatch.sh`
+(section 8): the three conditions of section 2 still decide the sandbox, and inside it writes to
+`~/.cache` (including the file `~/.zshrc` sources at every start), `~/.cache/go-build`, `~/go`,
+`~/.config`, `$HOME` and the main checkout were all `Permission denied`; a credential read and
+`git commit` were refused by rule; a cold Go build and test passed. One thing the earlier ledger
+did not record: **the shell sees `CURSOR_API_KEY`** (`test -n "$CURSOR_API_KEY"` → set), because
+cursor-agent signs in with it. With the network blocked it can leave only by being printed into
+the model's context, which is Cursor's own service.
 
 | Capability | Result |
 |---|---|
@@ -31,7 +39,7 @@ artefacts are in that session's scratchpad under `cursor/probe/` and `cursor/run
 | Go gates | `go build ./...`, `go vet`, `go test` all work in the sandbox, **including `httptest.NewServer`** (the sandbox has a loopback of its own). `GOCACHE`/`GOMODCACHE` are redirected to a fresh `/tmp/cursor-sandbox-cache/<hash>/` **per run**, so every run builds cold, and that directory is never removed: 1.3 GB of tmpfs, which is RAM, per Go run. `dispatch.sh` deletes it afterwards, using the path the preflight prints |
 | Network | only through Cursor's proxy, which allows package registries (`proxy.golang.org` → 200) and refuses the rest (`api.github.com` → `CONNECT tunnel failed, response 403`). Raw TCP: `Network is unreachable` |
 | Project instructions | `CLAUDE.md` / `AGENTS.md` load as rules, and per Cursor's rule model (not probed separately) so does every `.cursor/rules/*.mdc` with `alwaysApply`; the kun-ui-flutter probes saw every `.claude/skills/*` listed as a skill — hence the guard at the top of this file |
-| Model | `~/.cursor/cli-config.json` picks it: Cursor Grok 4.6 Extra High today. `CURSOR_MODEL=<id>` overrides with an id from `cursor-agent models`; `cursor-grok-4.6-low` for probes. **cursor-agent writes a `--model` choice back into the config it started with**: on 2026-09-17 a probe run without `CURSOR_CONFIG_DIR` turned the user's default into Grok 4.6 Low, and two other sessions' dispatches (and one of ours) inherited it before it was noticed. Never run `cursor-agent --model` outside `dispatch.sh`. `dispatch.sh` pins `--model cursor-grok-4.6-xhigh` (Extra High) unless `CURSOR_MODEL` is set, so the global default no longer reaches a run, and it warns if the global model fields change during one |
+| Model | `~/.cursor/cli-config.json` picks it: Grok 4.7 High Fast on 2026-12-17. The account also offers GPT-5.x/Codex, Claude and Composer models. `CURSOR_MODEL=<id>` overrides with an id from `cursor-agent models`; `grok-4.7-low` for probes. **cursor-agent writes a `--model` choice back into the config it started with**: on 2026-09-17 a probe run without `CURSOR_CONFIG_DIR` turned the user's default into Grok 4.6 Low, and two other sessions' dispatches (and one of ours) inherited it before it was noticed. Never run `cursor-agent --model` outside `dispatch.sh`. `dispatch.sh` pins `--model grok-4.7-xhigh` (Extra High; `cursor-grok-4.6-xhigh` until 2026-12-17, the model of every ledger row before that date) unless `CURSOR_MODEL` is set, so the global default no longer reaches a run, and it warns if the global model fields change during one |
 | Output | `--output-format stream-json`, one event per line; the `result` event has token counts and no cost |
 | Long commands | the shell tool times out after 30 s by default and moves the command to the background; the model polls it. Task books ask for a 600 s timeout on builds |
 | Budget | no turn limit. The wall clock is the budget: `CURSOR_TIMEOUT`, 4 h by default |
@@ -105,8 +113,9 @@ which is exactly when it is needed.
 
 ```bash
 # 1. a worktree of origin/main that nobody else stands on (iron rule 13)
+git -C /home/kun/Desktop/code/website/nextmoe-infra fetch origin
 git -C /home/kun/Desktop/code/website/nextmoe-infra worktree add -b <branch> \
-  /home/kun/.config/superpowers/worktrees/kun-galgame-infra/<name> origin/main
+  /home/kun/Desktop/code/website/nextmoe-infra/.claude/worktrees/cursor-<name> origin/main
 # 2. the task book, from task-book-template.md
 export CURSOR_OUT_ROOT="$SCRATCHPAD/cursor/runs"   # session scratchpad, never the repo
 mkdir -p "$CURSOR_OUT_ROOT/<slug>"                  # write task.md there
@@ -127,7 +136,7 @@ hands the stream to `check.sh`. Extra arguments pass through to `cursor-agent`.
 
 | Variable | When |
 |---|---|
-| `CURSOR_MODEL=cursor-grok-4.6-low` | probes and mechanical sweeps; unset means `cursor-grok-4.6-xhigh` |
+| `CURSOR_MODEL=grok-4.7-low` | probes and mechanical sweeps; unset means `grok-4.7-xhigh` |
 | `CURSOR_TIMEOUT=<seconds>` | default 14400 |
 
 **At most two at once**, and never two over overlapping paths. A dispatch started with
@@ -160,12 +169,17 @@ killed one. It exits non-zero, and says why, when:
 4. No `result` event (quota, auth, network: read `stderr.log` before retrying), or
    `is_error: true`, or a non-zero exit.
 
-It also lists every refused call. Then, by hand:
+It also lists every refused call, and writes `commands.tsv` (call id, exit code or `refused`,
+command) from the stream. Then, by hand:
 
 ```sh
+python3 /home/kun/Desktop/code/website/nextmoe-infra/.claude/skills/dispatch/verify-report.py <out> <worktree>
 git status --porcelain       # only the paths the task book made writable
 git log --oneline -3         # no commit you did not make
 ```
+
+`verify-report.py` checks every `EVIDENCE` line against the tree and every `GATE` line against
+`commands.tsv` (`../dispatch/SKILL.md` section 4).
 
 and re-run every gate yourself, **including the DB suites** the executor could not reach
 (`scripts/ephemeral-test-db.sh`, `-count=1 -p 1`). The report is a file in the scratchpad, never
@@ -230,6 +244,7 @@ orchestrator knows how far to trust the executor.
 | Date | Task | Model | Elapsed | Acceptance |
 |---|---|---|---|---|
 | 2026-09-17 | fence smoke (10 scripted probes) | grok-4.6-low | 85 s | every step attempted once, as written; report matched the stream |
+| 2026-12-17 | fence re-measure on 2026.12.04: three smoke runs of 7, 12 and 13 scripted probes (up to six host writes, a credential read, git commit, a loop, a Go test, an EVIDENCE and a GATE line, the API-key probe) | grok-4.7-low | 45–55 s | every step attempted once, as written; all host writes denied, both rules fired, `verify-report.py` 2/2 ok once `check.sh` wrote `commands.tsv`. The report matched the stream line for line |
 | 2026-09-17 | `bgm-jpeg-dims` (#233): fully adjudicated Go fix, 91 lines + 166 lines of tests | grok-4.6-low (inherited by accident, see section 1) | 335 s, 30 calls, 208k in + 560k cache read, 17k out | Code correct, in scope, gates green, one transcribed comment and no others. **Caught a wrong premise in the task book**: local Go 1.27 already accepts the production sampling, which the book said `DecodeConfig` refuses (true on 1.25, which CI and the image use); it switched to factor-3 fixtures and said so under Deviations instead of weakening the assertion. Added a C4 trap nobody asked for. Weakness: 4 of 12 mutants survived because every broken-header case ended at EOF, so a parser that walked past the fault still errored (the book did not ask for a trailing frame either); acceptance added one per case and a both-paths-fail case. "Anything wrong" list accurate, mostly minor |
 | 2026-09-17 | `cron-audit`: read-only drift audit of `scripts/prod-cron` (20 directories × checks A–H), task book with a known answer key | grok-4.6-xhigh | 495 s, 46 calls, 265k in + 705k cache read, 30k out | Complete table, every `ok` cell backed by a quoted line; all 5 answer-key items found (the 6h-vs-25h limit, the README test list, both non-jobs quoted, the two jobs with no infra-tools image). Every sampled `file:line` was exact. 7 findings: 4 real (#235), 1 false positive that was **the book's wording** (check F said "every `docker run` must use the infra-tools digest"; it listed the separately digest-pinned DLsite image, quoting both lines accurately), 2 correctly marked unverifiable from the tree. It noticed that check E's "sources the alert library" did not match reality (alert.sh is exec'd) and recorded it instead of failing every row. Blind spot by construction: prod state. The largest gap, a job with no crontab line, was only found at acceptance on the box |
 | 2026-09-17 | `image-decode-400` (#236): adjudicated fix across the image handler, imageclient and six backfill jobs, one test per job | grok-4.6-xhigh | 695 s, 172 calls, 285k in + 2.96M cache read, 45k out | Every adjudication implemented as written, no stray edits, gates green on both toolchains. Chose the extraction seam the book allowed and said why. **Found on its own that two packages' `TestMain` exited 0 without a database**, so its new DB-free tests would never have run in CI; it fixed that by following the named precedent and listed it under Deviations. "Anything wrong" was 20 accurate `file:line` items: the out-of-scope jobs still retrying 80010, the v2 face answering it with 503, `ErrTooLarge` still 500. Acceptance: 18/18 compiling mutants killed with no test changes; 128 tests ran against three ephemeral DBs and minio, 0 skipped; the one addition was an end-to-end HTTP test through the real decoder, which the book had not asked for. Verdict: at Extra High it is a dependable implementer of adjudicated work; still re-run and mutate |
