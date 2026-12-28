@@ -310,13 +310,14 @@ func backwards(line string, titles []string, part partNamed) bool {
 
 func isLatin(r rune) bool { return r >= 'a' && r <= 'z' }
 
-var seriesStatementRe = regexp.MustCompile(`;\s*\S+\.\s+(.+)$`)
+var seriesStatementRe = regexp.MustCompile(`(?:;\s*\S+|^[^.;]*(?:文庫|ノベル)[^.;]*)\.\s+(.+?)(?:\s+;\s+\S+)?$`)
 
 // registryNamed reads the ways the national library places a series beside a
 // volume's own name: before a second " : " (「A&A : アンドロイド・アンド・
 // エイリアン : 未知との…」), after one with the number (「ずっと、スタンド・バイ・
 // ミー : フルメタル・パニック! 12」), or in the series statement (「富士見
-// ファンタジア文庫 ; や-2-3-2. バーガント反英雄譚」).
+// ファンタジア文庫 ; や-2-3-2. バーガント反英雄譚 ; 2」, 「富士見ファンタジア
+// 文庫. 蓬莱学園 ; 転校編」).
 func registryNamed(line string, want []string) bool {
 	l := norm.NFKC.String(line)
 	if m := seriesStatementRe.FindStringSubmatch(l); m != nil && slices.Contains(want, identity.TitleKey(m[1])) {
