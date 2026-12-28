@@ -23,7 +23,7 @@ func judgeTitles(ctx context.Context, db *pgxpool.Pool, limit int) error {
 	if key == "" {
 		return nil
 	}
-	llm := llmask.New(config.Env("KUN_LLM_GATEWAY_URL", "http://127.0.0.1:9284/v1"), key, config.Env("KUN_CANON_TITLE_SAFETY_SCENE", "catalog.text-safety.title"))
+	llm := llmask.New(config.Env("KUN_LLM_GATEWAY_URL", config.DefaultLLMGatewayURL), key, config.Env("KUN_CANON_TITLE_SAFETY_SCENE", "catalog.text-safety.title"))
 	st, err := safety.Run(ctx, db, llm, limit)
 	if st.Judged+st.Written+st.Failed > 0 {
 		slog.Info("title safety", "judged", st.Judged, "written", st.Written, "failed", st.Failed)

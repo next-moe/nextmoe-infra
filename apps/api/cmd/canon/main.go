@@ -28,7 +28,7 @@ import (
 )
 
 func main() {
-	port := config.Env("KUN_CANON_PORT", "9288")
+	port := config.Env("KUN_CANON_PORT", "9289")
 	if n, err := strconv.Atoi(port); err == nil {
 		health.MaybeProbe(n, "/healthz")
 	}
