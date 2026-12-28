@@ -198,8 +198,11 @@ func worksListWhere(f WorksListFilter) ([]string, []any) {
 	}
 	if f.LabelID > 0 {
 		if f.LabelRollup {
-			where = append(where, `EXISTS (SELECT 1 FROM catalog_work_label wl
-				WHERE wl.work_id = w.id AND (wl.label_id = ? OR wl.label_id IN (`+labelRollupChildren+`)) AND `+editspec.NotSuppressedWorkLabelSQL("wl")+`)`)
+			// Written as EXISTS (... wl.label_id = ? OR wl.label_id IN (SELECT ...)),
+			// the OR kept Postgres from starting at the label. It walked works until
+			// the page was full instead, 130-250 ms a list on production.
+			where = append(where, `w.id IN (SELECT wl.work_id FROM catalog_work_label wl
+				WHERE wl.label_id = ANY(ARRAY(SELECT ?::bigint UNION ALL `+labelRollupChildren+`)) AND `+editspec.NotSuppressedWorkLabelSQL("wl")+`)`)
 			args = append(args, f.LabelID, f.LabelID, labelRollupRelations)
 		} else {
 			where = append(where, "EXISTS (SELECT 1 FROM catalog_work_label wl WHERE wl.work_id = w.id AND wl.label_id = ? AND "+editspec.NotSuppressedWorkLabelSQL("wl")+")")
