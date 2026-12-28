@@ -10,16 +10,16 @@ import (
 )
 
 var (
-	labelVolumeRe  = regexp.MustCompile(`(?i)^(?:第|vol(?:ume)?\.?|ep(?:isode)?\.?|level\.?|lv\.?|act\.?|book\.?|part\.?|stage\.?|#)?\s*`)
+	labelVolumeRe  = regexp.MustCompile(`(?i)^(?:第|巻[之の]|vol(?:ume)?\.?|ep(?:isode)?\.?|level\.?|lv\.?|act\.?|book\.?|part\.?|stage\.?|#)?[\s\-‐–—―]*`)
 	labelNumberRe  = regexp.MustCompile(`^0*([0-9]+(?:\.[0-9]+)?)`)
-	labelKanjiRe   = regexp.MustCompile(`^[一二三四五六七八九十壱壹弐貳参參肆伍陸漆捌玖拾]+`)
+	labelKanjiRe   = regexp.MustCompile(`^(?:零|[一二三四五六七八九十壱壹弐貳参參肆伍陸漆捌玖拾]+)`)
 	labelOfRe      = regexp.MustCompile(`^/[0-9]+$`)
-	labelCounterRe = regexp.MustCompile(`^(?:回目|時間目|本目|冊目|章|部|st|nd|rd|th)`)
+	labelCounterRe = regexp.MustCompile(`^(?:回目|時間目|本目|冊目|章|部|幕|の巻|の目|st|nd|rd|th)`)
 	labelRomanRe   = regexp.MustCompile(`^(?:[IVXLC]+|[ivxlc]+)`)
 	subtitleMarkRe = regexp.MustCompile(`(?:[〈《(\[【<]\s*[上中下前後]編?\s*[〉》)\]】>]|(?:^|\s)(?:[上中下]巻|[前後]編))\s*$`)
 )
 
-const labelTail = "上中下前後巻〈〉《》()[]【】「」『』<> \t"
+const labelTail = "上中下前後巻〈〉《》()[]【】「」『』<> \t-‐–—―"
 
 // OrdinalFitsLabel reports whether ordinal is the number a part's printed
 // label carries (「16」, 「ⅩⅥ」, 「8.5」, 「Ep.2」), or, for parts sharing a
@@ -134,6 +134,9 @@ func labelWord(label string) (string, bool) {
 }
 
 func kanji(s string) (int, bool) {
+	if s == "零" {
+		return 0, true
+	}
 	digit := map[rune]int{'一': 1, '壱': 1, '壹': 1, '二': 2, '弐': 2, '貳': 2, '三': 3, '参': 3, '參': 3, '四': 4, '肆': 4,
 		'五': 5, '伍': 5, '六': 6, '陸': 6, '七': 7, '漆': 7, '八': 8, '捌': 8, '九': 9, '玖': 9}
 	total, unit, tens := 0, 0, false
