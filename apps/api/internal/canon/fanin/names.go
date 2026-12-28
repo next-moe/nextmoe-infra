@@ -123,7 +123,7 @@ func titled(titles []string, part partNamed, ex verify.Excerpt) bool {
 	if sameSeriesNamed(ex.Lines, want) {
 		return true
 	}
-	for _, l := range verify.WithLongVowels(append(verify.VolumeApart(ex.Lines), ex.Lines...)) {
+	for _, l := range withoutBookLines(verify.WithLongVowels(append(verify.VolumeApart(ex.Lines), ex.Lines...))) {
 		r := romanVolumes(l)
 		for _, form := range []string{l, withoutRuby(l), r, withoutRuby(r), verify.WithoutEditionMark(l), withoutTag(l)} {
 			if formTitled(form, titles, want, part) {
