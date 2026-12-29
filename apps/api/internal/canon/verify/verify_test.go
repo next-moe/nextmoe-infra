@@ -358,3 +358,16 @@ func TestAChineseCharacterDesignCredit(t *testing.T) {
 		t.Error("角色原案 is a character design credit")
 	}
 }
+
+func TestASpelledVolumeIsReadOffTheTitle(t *testing.T) {
+	label := registry.Fact(registry.ShapeText, "")
+	for _, c := range []struct{ value, line string }{
+		{"そのさん！", "「でぃ・えっち・えぃそのさん！」ゆうきりん [電撃文庫] - KADOKAWA"},
+		{"せかんど", "「らでぃかる☆ぷりんせす！せかんど」周防ツカサ [電撃文庫] - KADOKAWA"},
+		{"ｅｐｉｓｏｄｅ ＯＮＥ", "「ガンパレード・マーチ ｅｐｉｓｏｄｅ ＯＮＥ」榊涼介 [電撃ゲーム文庫] - KADOKAWA"},
+	} {
+		if !Entails(label, c.value, Excerpt{Lines: []string{c.line}}) {
+			t.Errorf("%q is not read off %q", c.value, c.line)
+		}
+	}
+}
