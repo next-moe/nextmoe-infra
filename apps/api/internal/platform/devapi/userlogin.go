@@ -67,6 +67,8 @@ var (
 	ErrRedirectURIInvalid  = errors.New("devapi: redirect URI must be https://, or http:// on the 127.0.0.1 / [::1] loopback for a native app")
 	ErrUserScopeNotAllowed = errors.New("devapi: scope not permitted for a self-service app (want openid/profile/email/playtime:read/playtime:write/folder:read/folder:write/history:read/catalog:edit/catalog:read/preferences)")
 	ErrAppNameReserved     = errors.New("devapi: application name may not claim to be NextMoe or an official application")
+	ErrAppOperatorManaged  = errors.New("devapi: sign-in for this application is managed by the platform operators")
+	ErrAppHasNoSecret      = errors.New("devapi: only a confidential application has a client secret")
 )
 
 var reservedNameFragments = []string{
@@ -74,9 +76,20 @@ var reservedNameFragments = []string{
 	"官方", "official", "admin", "管理员",
 }
 
+// A nil Confidential keeps the type the application already has; a new sign-in
+// configuration is public.
 type UserLoginRequest struct {
 	RedirectURIs []string
 	Scopes       []string
+	Confidential *bool
+}
+
+func isConfidentialApp(app *siteModel.OAuthClient) bool {
+	return !app.IsPublic && app.HasAnyRedirectURI()
+}
+
+func isOperatorManaged(app *siteModel.OAuthClient) bool {
+	return app.SiteID != nil
 }
 
 func validateUserLogin(req UserLoginRequest) ([]string, error) {
@@ -158,7 +171,7 @@ func toUserLoginView(app *siteModel.OAuthClient) *userLoginView {
 			consent = append(consent, s)
 		}
 	}
-	return &userLoginView{RedirectURIs: uris, Scopes: consent, PKCERequired: true}
+	return &userLoginView{RedirectURIs: uris, Scopes: consent, PKCERequired: app.IsPublic, Confidential: !app.IsPublic}
 }
 
 func validateAppName(name string) error {

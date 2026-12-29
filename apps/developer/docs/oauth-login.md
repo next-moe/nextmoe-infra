@@ -22,7 +22,7 @@ description: 让用户用 NextMoe 账号登录你的网站或应用：自助创�
 
 1. 用你的 NextMoe 账号登录[控制台](/dashboard)，点「创建应用」，填一个名字。
 2. 点进应用详情页，在「用户登录」卡片上点「开启用户登录」。创建弹窗里没有这一项，很多人卡在这里。
-3. 填回调地址，勾选需要的 scope，保存。之后随时能改。
+3. 选应用类型（见[下文](#client-secret)），填回调地址，勾选需要的 scope，保存。之后随时能改。
 4. 复制详情页上的 `client_id`。
 
 > [!NOTE]
@@ -50,13 +50,18 @@ description: 让用户用 NextMoe 账号登录你的网站或应用：自助创�
 
 表单里勾选只代表**允许请求**，授权链接的 `scope` 参数里也要写上才会生效。
 
-## 2 · 没有 client_secret {#no-secret}
+## 2 · 要不要 client_secret {#client-secret}
 
-自助创建的应用一律是公开客户端（public client）：不发 `client_secret`，有服务端的网站也一样，由 PKCE 的 `code_verifier` 证明换码的人就是发起登录的人。控制台里找不到密钥是正常的，不是漏了哪一步。
+开启用户登录时要选应用类型，之后可以改：
 
-- 用现成的 OIDC 库时，把令牌端点的认证方式（`token_endpoint_auth_method`）设为 `none`，并打开 PKCE（`S256`）。
-- 不要把应用密钥 `nmk_live_…` 填进 `client_secret`，那是调用数据 API 用的，两者无关。
-- 有些建站程序必须填 `client_secret`，也不支持 PKCE，这类程序目前不能用自助应用接入。
+| 类型                             | 适合谁                                       | `client_secret`  | PKCE           |
+| -------------------------------- | -------------------------------------------- | ---------------- | -------------- |
+| 有自己服务端的网站               | 自己写的网站后端，以及必须填写密钥的建站程序 | 发放，只显示一次 | 可选，建议打开 |
+| 桌面、手机应用，或不用密钥的网站 | 程序会发到用户手里，或者你不想保管密钥       | 不发             | 强制，`S256`   |
+
+- 密钥在选择第一种类型时自动生成，**只显示一次**。丢了就在「用户登录」卡片上重新生成，旧的立即失效，没有宽限期。
+- 密钥只能放在服务端，不要写进前端代码、安装包或公开仓库。泄漏了就马上重新生成。
+- 它只用于登录（换令牌和刷新），不能用来调用 NextMoe 的其他接口。调用数据 API 用的是应用密钥 `nmk_live_…`，两者不能混用。
 
 ## 3 · 登录流程 {#flow}
 
@@ -100,6 +105,8 @@ grant_type=authorization_code
 &redirect_uri=<与授权时逐字相同>
 &code_verifier=<第一步存下的 code_verifier>
 ```
+
+有密钥的应用再加上 `client_secret`，放在请求体里或用 HTTP Basic 认证都可以。
 
 `code` 只能用一次，10 分钟内有效。成功时返回：
 
@@ -153,7 +160,7 @@ grant_type=refresh_token
 &refresh_token=<refresh_token>
 ```
 
-每次刷新都会换一个新的 `refresh_token`，必须立刻覆盖旧的。旧的只在很短的时间内还能重试，之后再用会让整个会话失效，用户要重新登录。`refresh_token` 是不透明的随机串，默认 90 天有效，只存在服务端。
+有密钥的应用同样要带 `client_secret`。每次刷新都会换一个新的 `refresh_token`，必须立刻覆盖旧的。旧的只在很短的时间内还能重试，之后再用会让整个会话失效，用户要重新登录。`refresh_token` 是不透明的随机串，默认 90 天有效，只存在服务端。
 
 ### 登出 {#logout}
 
@@ -176,6 +183,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 
 const CLIENT_ID = 'your-client-id'
+const CLIENT_SECRET = '' // 没有密钥的应用留空
 const OAUTH = 'https://account.nextmoe.com/api/v1/oauth'
 const REDIRECT_URI = 'http://127.0.0.1:3000/auth/callback'
 
@@ -219,7 +227,8 @@ const finishLogin = async (req, res, query) => {
       client_id: CLIENT_ID,
       code: query.get('code'),
       redirect_uri: REDIRECT_URI,
-      code_verifier: verifier
+      code_verifier: verifier,
+      ...(CLIENT_SECRET && { client_secret: CLIENT_SECRET })
     })
   })
   const token = await tokenRes.json()
@@ -258,15 +267,15 @@ createServer(async (req, res) => {
 
 用现成的 OIDC 库时，填这几项就够了：
 
-| 配置项                       | 值                                 |
-| ---------------------------- | ---------------------------------- |
-| issuer                       | `https://account.nextmoe.com`      |
-| client id                    | 控制台里的 `client_id`             |
-| client secret                | 留空                               |
-| `token_endpoint_auth_method` | `none`                             |
-| PKCE                         | 打开，`S256`                       |
-| scope                        | `openid profile email`             |
-| 用户信息来源                 | userinfo 端点，不要只读 `id_token` |
+| 配置项                       | 值                                                                    |
+| ---------------------------- | --------------------------------------------------------------------- |
+| issuer                       | `https://account.nextmoe.com`                                         |
+| client id                    | 控制台里的 `client_id`                                                |
+| client secret                | 有就填，没有留空                                                      |
+| `token_endpoint_auth_method` | 有密钥用 `client_secret_basic` 或 `client_secret_post`，没有用 `none` |
+| PKCE                         | 打开，`S256`                                                          |
+| scope                        | `openid profile email`                                                |
+| 用户信息来源                 | userinfo 端点，不要只读 `id_token`                                    |
 
 ## 5 · 本地调试 {#debug}
 
@@ -290,9 +299,9 @@ curl "https://account.nextmoe.com/api/v1/oauth/client-info?client_id=<client_id>
 | 授权时 `15002` 无效的回调地址               | `redirect_uri` 与登记的不一致                               | 逐字比对协议、域名、路径和尾斜杠                         |
 | 同意页上提示「无效的权限范围」（`15006`）   | 请求了应用没有勾选的 scope                                  | 到「用户登录」卡片勾上                                   |
 | 回调收到 `error=access_denied`              | 用户点了取消                                                | 回到登录页即可，不是故障                                 |
-| 换令牌 `401 invalid_client`                 | `client_id` 不对                                            | 核对 `client_id`                                         |
+| 换令牌或刷新 `401 invalid_client`           | `client_id` 不对，或者密钥没带、填错、已被重新生成          | 核对 `client_id`；有密钥的应用检查 `client_secret`       |
 | 换令牌 `400 invalid_grant`                  | `code` 用过或过期，`redirect_uri` 或 `code_verifier` 对不上 | 看 `error_description`；回调页被刷新或请求了两次时最常见 |
-| 换令牌 `400 invalid_request`，提示需要 PKCE | 授权链接里没有 `code_challenge`                             | 在库里打开 PKCE                                          |
+| 换令牌 `400 invalid_request`，提示需要 PKCE | 没有密钥的应用，授权链接里又没有 `code_challenge`           | 在库里打开 PKCE                                          |
 | 浏览器控制台报 CORS 错误                    | 在前端页面里直接请求了令牌端点                              | 改到服务端请求，见[限制](#limits)                        |
 | 用户信息里没有邮箱或用户名                  | 授权链接的 `scope` 没写 `email` 或 `profile`                | 补上并让用户重新授权；刷新令牌不会增加 scope             |
 | 登录十几分钟后调用 API 返回 `401`           | `access_token` 过期                                         | 按[刷新](#refresh)处理                                   |

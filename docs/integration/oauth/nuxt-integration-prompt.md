@@ -3,7 +3,7 @@
 > 本文档是给 AI 编码助手（如 Claude）的提示词，用于在 Nuxt 3/4 项目中实现 NextMoe·未萌 OAuth 登录功能。
 > 将本文件内容作为 context 提供给 AI，它就能正确编写对接代码。
 >
-> **只适用于一方站点**（管理台建的、带 `client_secret` 的客户端）。第三方网站在开发者平台自助创建应用，没有 `client_secret`，请改用 <https://developer.nextmoe.dev/docs/oauth-login>。
+> 适用于带 `client_secret` 的客户端。第三方网站在开发者平台创建应用时，应用类型选「有自己服务端的网站」，步骤见 <https://developer.nextmoe.dev/docs/oauth-login>。
 
 ---
 

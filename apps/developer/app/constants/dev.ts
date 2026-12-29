@@ -71,6 +71,26 @@ export const DEV_USER_LOGIN_SCOPES: {
   }
 ]
 
+export type DevClientType = 'public' | 'confidential'
+
+export const DEV_CLIENT_TYPE_OPTIONS: {
+  value: DevClientType
+  label: string
+  description: string
+}[] = [
+  {
+    value: 'public',
+    label: '桌面、手机应用，或不用密钥的网站',
+    description: '不发 client_secret，强制 PKCE'
+  },
+  {
+    value: 'confidential',
+    label: '有自己服务端的网站',
+    description:
+      '发放 client_secret，只能放在服务端。建站程序要求填写密钥时选这个'
+  }
+]
+
 export const MAX_REDIRECT_URIS_PER_APP = 5
 
 export const DEV_CAP_APP_CREATE = 'app.create'

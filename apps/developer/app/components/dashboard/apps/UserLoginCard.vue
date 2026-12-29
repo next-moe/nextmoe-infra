@@ -8,6 +8,7 @@ defineProps<{
 
 const emit = defineEmits<{
   edit: []
+  issueSecret: []
 }>()
 </script>
 
@@ -32,6 +33,18 @@ const emit = defineEmits<{
 
     <KunCard content-class="justify-start gap-0" class-name="p-6">
       <div v-if="app.user_login" class="space-y-4">
+        <div v-if="app.user_login.confidential">
+          <p class="text-default-400 text-xs">client_secret</p>
+          <div class="mt-1 flex flex-wrap items-center gap-3">
+            <p class="text-default-500 text-sm">
+              只在生成时显示一次，丢了就重新生成。
+            </p>
+            <KunButton variant="flat" size="sm" @click="emit('issueSecret')">
+              <KunIcon name="lucide:refresh-cw" class="mr-1 size-4" />
+              重新生成
+            </KunButton>
+          </div>
+        </div>
         <div>
           <p class="text-default-400 text-xs">回调地址</p>
           <div class="mt-1 space-y-1">
@@ -61,8 +74,12 @@ const emit = defineEmits<{
           </div>
         </div>
         <p class="text-default-500 text-xs">
-          PKCE 强制（S256）：授权请求必须携带 code_challenge。不发放
-          client_secret，库里的客户端认证方式选 none。
+          <template v-if="app.user_login.confidential">
+            有自己服务端的网站：换令牌和刷新都要带 client_secret。
+          </template>
+          <template v-else>
+            不用密钥的应用：强制 PKCE（S256），库里的客户端认证方式选 none。
+          </template>
           <NuxtLink to="/docs/oauth-login" class="text-primary hover:underline">
             接入步骤与示例
           </NuxtLink>

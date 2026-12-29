@@ -4,6 +4,7 @@ export interface DevUserLogin {
   redirect_uris: string[]
   scopes: string[]
   pkce_required: boolean
+  confidential: boolean
 }
 
 export interface DevApp {
