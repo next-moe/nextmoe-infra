@@ -45,6 +45,9 @@ const labelTail = "上中下前後巻〈〉《》()[]【】「」『』<> \t-‐
 // words are the series' own volume words (SeriesVolumeWord), such as 「life.」
 // in 「life.3」.
 //
+// 「第２式」 to 「第１０式」 had no ordinal in かぐや魔王式！; without 第, 「零式」 is a
+// name and no volume 0.
+//
 // 「（１）＜下＞」 is a label as printed, and its bracket hid the number: 13
 // volumes of 終わりのクロニクル had none.
 func OrdinalFitsLabel(ordinal float64, label, subtitle string, words ...string) bool {
@@ -52,7 +55,8 @@ func OrdinalFitsLabel(ordinal float64, label, subtitle string, words ...string) 
 	if m := kanaVolumeRe.FindStringSubmatch(l); m != nil {
 		return ordinal == kanaNumbers[m[1]+m[2]]
 	}
-	l = l[len(labelVolumeRe.FindString(l)):]
+	prefix := labelVolumeRe.FindString(l)
+	l = l[len(prefix):]
 	for _, w := range words {
 		if w != "" && strings.HasPrefix(strings.ToLower(l), strings.ToLower(w)) {
 			l = strings.TrimSpace(l[len(w):])
@@ -83,6 +87,9 @@ func OrdinalFitsLabel(ordinal float64, label, subtitle string, words ...string) 
 		return ordinal == n
 	}
 	rest = rest[len(labelCounterRe.FindString(rest)):]
+	if strings.HasPrefix(prefix, "第") {
+		rest = strings.TrimPrefix(rest, "式")
+	}
 	if strings.Trim(rest, labelTail) != "" {
 		return false
 	}
