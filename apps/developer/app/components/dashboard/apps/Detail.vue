@@ -3,6 +3,7 @@ import {
   API_CODE_VALIDATION_FAILED,
   DEV_CAP_APP_MANAGE,
   DEV_CAP_KEY_MINT,
+  DEV_CAP_OG_KEY_MINT,
   DEV_DISABLED_HINT,
   isAppUnderReview
 } from '~/constants/dev'
@@ -39,6 +40,14 @@ const mintDisabled = computed(() => policy(DEV_CAP_KEY_MINT) === 'disabled')
 
 const reviewStatus = computed(() => app.value?.review_status ?? '')
 const underReview = computed(() => isAppUnderReview(reviewStatus.value))
+
+const ogBlockedReason = computed(() => {
+  if (underReview.value) return '审核通过后可生成分享图密钥。'
+  if (policy(DEV_CAP_OG_KEY_MINT) === 'disabled') {
+    return `${DEV_DISABLED_HINT}：暂不能生成分享图密钥；已有密钥照常可用。`
+  }
+  return ''
+})
 
 const busy = ref(false)
 const showEditModal = ref(false)
@@ -312,6 +321,12 @@ const askDeleteApp = () => {
         @rotate="askRotate"
         @revoke="askRevoke"
         @delete="askDeleteKey"
+      />
+
+      <DashboardAppsOgKeys
+        :client-id="clientId"
+        :app-name="app.name"
+        :blocked-reason="ogBlockedReason"
       />
 
       <DashboardAppsUsage :client-id="clientId" />

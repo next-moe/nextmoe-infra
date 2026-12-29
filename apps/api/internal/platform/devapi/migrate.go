@@ -9,7 +9,7 @@ import (
 // Models returns the developer-platform models for AutoMigrate registration in
 // cmd/migrate (the developer-platform tables in kun_galgame_infra).
 func Models() []any {
-	return []any{&DeveloperAPIKey{}, &DeveloperAPIUsage{}, &PolicyOverride{}}
+	return []any{&DeveloperAPIKey{}, &DeveloperAPIUsage{}, &PolicyOverride{}, &OGKey{}}
 }
 
 // DropScopeApplications removes devapi_scope_applications, retired on

@@ -15,6 +15,7 @@ const (
 	CapabilityAppCreate = "app.create"
 	CapabilityAppManage = "app.manage"
 	CapabilityKeyMint   = "key.mint"
+	CapabilityOGKeyMint = "og_key.mint"
 )
 
 const (
@@ -69,6 +70,15 @@ var capabilities = []Capability{
 		LabelEN: "Mint own keys",
 		DescZH:  "用户能否为自己的应用铸造与轮换密钥;吊销不受此项影响,任何时候都可用。",
 		DescEN:  "Whether an owner may mint and rotate keys on their own applications. Revocation is never gated.",
+		Modes:   []string{PolicySelfService, PolicyDisabled},
+		Default: PolicySelfService,
+	},
+	{
+		Key:     CapabilityOGKeyMint,
+		LabelZH: "自助生成分享图密钥",
+		LabelEN: "Mint own share-card keys",
+		DescZH:  "用户能否为自己的应用生成 og.nextmoe.dev 的签名密钥;关闭后已有密钥照常使用,删除不受影响。",
+		DescEN:  "Whether an owner may mint signing keys for og.nextmoe.dev on their own applications. Existing keys keep working and deletion is never gated.",
 		Modes:   []string{PolicySelfService, PolicyDisabled},
 		Default: PolicySelfService,
 	},

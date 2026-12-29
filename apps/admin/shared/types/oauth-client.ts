@@ -75,8 +75,9 @@ export const SCOPE_LABELS: Record<string, string> = {
   preferences: '读写你在本应用里的界面偏好（以及全站通用偏好）',
   'chat:read': '读取你的私信和群聊',
   'chat:write': '以你的身份收发私信和群聊消息',
+  'og:registry': '读取所有站点的分享图签名密钥（只给分享图服务）',
 }
 
 export const KNOWN_SCOPES: readonly string[] = Object.keys(SCOPE_LABELS)
 
-export const REN_ONLY_SCOPES: readonly string[] = ['image:upload', 'artifact:upload', 'chat:read', 'chat:write']
+export const REN_ONLY_SCOPES: readonly string[] = ['image:upload', 'artifact:upload', 'chat:read', 'chat:write', 'og:registry']

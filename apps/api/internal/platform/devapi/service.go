@@ -278,6 +278,9 @@ func (s *AdminService) ArchiveApp(ctx context.Context, clientID string) (*siteMo
 			return nil, err
 		}
 	}
+	if err := s.repo.DeleteOGKeysByClient(ctx, app.ID); err != nil {
+		return nil, err
+	}
 	if err := s.repo.UpdateAppFields(ctx, app.ID, map[string]any{
 		"dev_enabled":               false,
 		"dev_archived_at":           time.Now().UTC(),

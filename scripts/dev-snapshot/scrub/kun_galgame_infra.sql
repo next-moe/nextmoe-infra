@@ -89,6 +89,10 @@ BEGIN
   IF to_regclass('config_secrets') IS NOT NULL THEN
     TRUNCATE config_secrets, config_secret_audit_logs, config_boot_snapshots;
   END IF;
+  -- Sites' signing keys for og.nextmoe.dev, sealed with the same prod key.
+  IF to_regclass('developer_og_keys') IS NOT NULL THEN
+    TRUNCATE developer_og_keys;
+  END IF;
 END $$;
 
 -- OAuth first-party dev callbacks: ensure each product repo's localhost callback

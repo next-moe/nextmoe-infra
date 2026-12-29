@@ -34,7 +34,7 @@ func TestPolicyRegistryIsComplete(t *testing.T) {
 		}
 	}
 
-	want := []string{CapabilityAppCreate, CapabilityAppManage, CapabilityKeyMint}
+	want := []string{CapabilityAppCreate, CapabilityAppManage, CapabilityKeyMint, CapabilityOGKeyMint}
 	for _, key := range want {
 		if !seen[key] {
 			t.Errorf("capability %q is missing from the matrix", key)

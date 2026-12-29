@@ -104,6 +104,10 @@ export const guideNav: GuideNavSection[] = [
         "label": "原生桌面应用接入"
       },
       {
+        "to": "/docs/share-cards",
+        "label": "分享图"
+      },
+      {
         "to": "/docs/best-practices",
         "label": "生产最佳实践"
       }
@@ -239,6 +243,12 @@ export const guideMeta: Record<string, GuideMeta> = {
     "title": "原生桌面应用接入",
     "eyebrow": "集成指南",
     "description": "Tauri / Wails 写的游戏管理器怎么读 /v2/catalog：用用户访问令牌而不是塞进二进制的应用密钥，环回回调 + PKCE 的完整流程与两份代码骨架。"
+  },
+  "/docs/share-cards": {
+    "slug": "share-cards",
+    "title": "分享图",
+    "eyebrow": "集成指南",
+    "description": "让链接分享到社交平台时带一张 1200×630 的预览图：自助生成密钥、给链接签名、写进 og:image，附 Node、PHP、Python、Go 示例与报错对照。"
   },
   "/docs/best-practices": {
     "slug": "best-practices",

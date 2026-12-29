@@ -46,6 +46,7 @@ export const GUIDE_SECTIONS = [
       'folders',
       'rankings',
       'native-app',
+      'share-cards',
       'best-practices'
     ]
   },
