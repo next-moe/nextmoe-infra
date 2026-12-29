@@ -138,19 +138,19 @@ func (r *runner) runLane(ln Lane) error {
 			ln.Source, ln.Entity, ln.Table, floorN, ln.Floor)
 	}
 	if ln.Freshness && refused == nil {
-		total, fresh, ferr := r.countFresh(ln)
+		total, fresh, finished, ferr := r.countFresh(ln)
 		if ferr != nil {
 			r.st.Errors++
 			return fmt.Errorf("%s/%s freshness: %w", ln.Source, ln.Entity, ferr)
 		}
-		if !FreshEnough(fresh, total) {
+		if !FreshEnough(fresh, total, finished) {
 			pct := 0.0
 			if total > 0 {
 				pct = 100 * float64(fresh) / float64(total)
 			}
 			refused = fmt.Errorf(
-				"%s/%s: refusing: %s is %.1f%% fresh (want >= 97%% under the 48-hour rule) — a crawl that died half way looks like mass deletion",
-				ln.Source, ln.Entity, ln.Table, pct)
+				"%s/%s: refusing: %s is %.1f%% fresh (want >= %d%% under the 48-hour rule, last pass read to the end: %t) — a crawl that died half way looks like mass deletion",
+				ln.Source, ln.Entity, ln.Table, pct, freshFloor(finished), finished)
 		}
 	}
 
@@ -288,15 +288,16 @@ func (r *runner) countMembership(ln Lane) (int64, error) {
 	return n, nil
 }
 
-func (r *runner) countFresh(ln Lane) (total, fresh int64, err error) {
+func (r *runner) countFresh(ln Lane) (total, fresh int64, finished bool, err error) {
 	var row struct {
-		Total int64 `gorm:"column:total"`
-		Fresh int64 `gorm:"column:fresh"`
+		Total    int64 `gorm:"column:total"`
+		Fresh    int64 `gorm:"column:fresh"`
+		Finished bool  `gorm:"column:finished"`
 	}
 	if err = r.eg.WithContext(r.ctx).Raw(FreshnessSQL(ln.Table)).Scan(&row).Error; err != nil {
-		return 0, 0, err
+		return 0, 0, false, err
 	}
-	return row.Total, row.Fresh, nil
+	return row.Total, row.Fresh, row.Finished, nil
 }
 
 func (r *runner) loadAlive(ln Lane) ([]string, error) {
