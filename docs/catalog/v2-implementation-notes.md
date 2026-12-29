@@ -3175,3 +3175,15 @@ An editor user reported that a VNDB or Bangumi link added in the editor stayed ã
 - The same rule covers person links (VNDB, Bangumi and ErogameScape person pages) and label links.
 
 Spec 2.94.2: one doc string. **No migration.** The 12 pending prod work refs were confirmed by hand on 2026-12-20.
+
+## An adult flag alone no longer mints a Bangumi game (2026-12-29)
+
+Signal A (2026-11-01, above) was meant for the odd adult game nothing else describes. In November 2026 someone entered Steam's adult catalogue on Bangumi in bulk, ids 720000 to 740999. The November backlog run minted 1,635 works on A alone with a title in Latin letters, and from 2026-11-29 the weekly survey wanted 565 to 700 more, over its ceiling of 150, so the whole group stopped and no real galgame from Bangumi got a work either.
+
+- **Do readers want them?** On LetMoe, which hosts works whose original language is neither Japanese nor Chinese, 24 of the 1,635 had a resource five weeks later, with 1.3 real page views each in 28 days over all of them. The 172 older, hand-picked works of the same kind have 58 and 19.7. One that has a resource is read as much as any other work.
+- **What tells them apart** is Steam's own page. Of the 24, the seven that could be looked up all support Chinese and six have over 100 recommendations. Of the 644 waiting, 12 support Chinese and 30 have over 100.
+- **The rule.** A subject only A admits, with no visual-novel meta tag and no Japanese or Chinese title, is minted when Steam lists it with Chinese support or at least 100 recommendations. The rest are counted as `held_adult_only` and stay in the pool: an answer older than 28 days is asked for again, so a game that gets a translation or an audience later is minted later.
+- **Where the answers live.** `--steam-facts FILE` (JSON lines, `/root/source-import/state/steam-facts.jsonl` in production), at most `--steam-max` questions a run, one every 1.6 seconds. Without the file nothing is admitted on A alone. The request names the US store: without a country Steam goes by the address and hides adult games from Germany, where production runs. Steam's `appreviews` endpoint no longer answers (302 to the front page).
+- **Original language.** A work admitted this way with English support is minted with `olang=en` and an English title. The lane used to write `ja` for every title, which sent such works to the wrong site.
+
+No spec change, no migration.

@@ -8,7 +8,6 @@ import (
 	"api/internal/platform/catalog/gamescope"
 	"api/internal/platform/catalog/model"
 	"api/internal/platform/catalog/service"
-	"api/internal/platform/catalog/srcbangumi"
 
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
@@ -65,6 +64,11 @@ type BgmGatedStats struct {
 	ToCreate              int
 	ToQuarantine          int
 	Quarantined           int
+
+	AdultOnSteam  int
+	HeldAdultOnly int
+	Held          []BgmGatedSample
+	Created       []BgmGatedSample
 
 	EditionGuarded     int
 	EditionAmbiguous   int
@@ -124,6 +128,7 @@ type wtNorm struct {
 type candidate struct {
 	row            poolRow
 	signals        string
+	lang           string
 	collidedWorkID int64
 }
 
@@ -151,6 +156,7 @@ func (im *Importer) RunBgmType4Gated(dlsiteDB *gorm.DB) (BgmGatedStats, error) {
 	}
 
 	var toCreate []candidate
+	var adultOnly []candidate
 	var toQuarantine []candidate
 	var toAttach []editionAttach
 	for _, r := range pool {
@@ -207,7 +213,7 @@ func (im *Importer) RunBgmType4Gated(dlsiteDB *gorm.DB) (BgmGatedStats, error) {
 				st.CollisionSamples = append(st.CollisionSamples, col)
 			}
 			toQuarantine = append(toQuarantine, candidate{
-				row: r, signals: signalString(p, t, x, a), collidedWorkID: col.WorkID,
+				row: r, signals: signalString(p, t, x, a), lang: "ja", collidedWorkID: col.WorkID,
 			})
 			continue
 		}
@@ -224,10 +230,22 @@ func (im *Importer) RunBgmType4Gated(dlsiteDB *gorm.DB) (BgmGatedStats, error) {
 			})
 			continue
 		}
-		toCreate = append(toCreate, candidate{row: r, signals: signalString(p, t, x, a)})
+		c := candidate{row: r, signals: signalString(p, t, x, a), lang: "ja"}
+		if adultFlagOnly(r, p, t, x, a) {
+			adultOnly = append(adultOnly, c)
+			continue
+		}
+		toCreate = append(toCreate, c)
 	}
 
-	toCreate = dropIntraCollisions(toCreate, &st)
+	admitted, err := im.admitOnSteam(adultOnly, &st)
+	if err != nil {
+		return st, err
+	}
+	toCreate = dropIntraCollisions(append(toCreate, admitted...), &st)
+	for _, c := range toCreate {
+		st.Created = append(st.Created, bgmSampleOf(c.row, c.signals))
+	}
 	st.ToCreate = len(toCreate)
 	st.ToQuarantine = len(toQuarantine)
 	st.RandomSample = pickRandomSample(toCreate)
@@ -279,7 +297,7 @@ func (im *Importer) createGatedChunk(tx *gorm.DB, chunk []candidate, st *BgmGate
 	works := make([]model.CatalogWork, len(chunk))
 	for i, c := range chunk {
 		display := c.row.Name
-		olang := "ja"
+		olang := c.lang
 		if display == "" {
 			display = c.row.NameCN
 			olang = "zh-Hans"
@@ -302,7 +320,7 @@ func (im *Importer) createGatedChunk(tx *gorm.DB, chunk []candidate, st *BgmGate
 	for i, c := range chunk {
 		wid := works[i].ID
 		if c.row.Name != "" {
-			titles = append(titles, model.CatalogWorkTitle{WorkID: wid, Lang: "ja", Title: c.row.Name, Kind: model.WorkTitleKindOfficial})
+			titles = append(titles, model.CatalogWorkTitle{WorkID: wid, Lang: c.lang, Title: c.row.Name, Kind: model.WorkTitleKindOfficial})
 		}
 		if c.row.NameCN != "" && c.row.NameCN != c.row.Name {
 			titles = append(titles, model.CatalogWorkTitle{WorkID: wid, Lang: "zh-Hans", Title: c.row.NameCN, Kind: model.WorkTitleKindOfficial})
@@ -365,21 +383,9 @@ func (im *Importer) createGatedChunk(tx *gorm.DB, chunk []candidate, st *BgmGate
 // Steam appids each subject's infobox states: the store lane writes them as
 // refs only later, and by then the work has been live for days.
 func (im *Importer) screenGatedChunk(tx *gorm.DB, chunk []candidate, works []model.CatalogWork, status int16, st *BgmGatedStats) error {
-	ids := make([]int64, len(chunk))
-	for i, c := range chunk {
-		ids[i] = c.row.ID
-	}
-	var boxes []struct {
-		ID      int64  `gorm:"column:id"`
-		Infobox []byte `gorm:"column:infobox_parsed"`
-	}
-	if err := tx.Raw(`SELECT id, infobox_parsed FROM src_bangumi.subject WHERE id IN ? AND infobox_parsed IS NOT NULL`, ids).
-		Scan(&boxes).Error; err != nil {
-		return fmt.Errorf("load infoboxes: %w", err)
-	}
-	appids := make(map[int64][]string, len(boxes))
-	for _, b := range boxes {
-		appids[b.ID] = srcbangumi.SteamAppIDs(b.Infobox)
+	appids, err := steamAppsOf(tx, chunk)
+	if err != nil {
+		return err
 	}
 	minted := make([]service.MintedWork, len(chunk))
 	for i, c := range chunk {
@@ -407,6 +413,7 @@ func logBgmGated(st *BgmGatedStats, dry bool) {
 		"p_only", st.POnly, "t_only", st.TOnly, "x_only", st.XOnly, "sig_a", st.SigA, "a_only", st.AOnly,
 		"skipped_ascii_xonly", st.SkippedASCIIXOnly,
 		"title_collisions", st.TitleCollisions, "skipped_intra_collision", st.SkippedIntraCollision,
+		"adult_on_steam", st.AdultOnSteam, "held_adult_only", st.HeldAdultOnly,
 		"to_create", st.ToCreate, "to_quarantine", st.ToQuarantine, "quarantined", st.Quarantined,
 		"screen_quarantined", st.ScreenQuarantined,
 		"edition_guarded", st.EditionGuarded, "edition_ambiguous", st.EditionAmbiguous,
