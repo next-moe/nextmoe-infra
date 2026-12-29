@@ -96,6 +96,10 @@ SRCS="dlsite:works:fetched_at getchu:items:fetched_at howlongtobeat:games:synced
 # 2026-09-24 to 2026-12-29 the HowLongToBeat crawl fetched nothing, and 13
 # weekly runs swapped in the same 95,910 rows and reported success.
 MAX_HOURS=${MAX_HOURS:-72}
+# HowLongToBeat refreshes known games and searches for new ones separately. On
+# 2026-12-29 the refresh worked and the search was cut off at page 61 of 3,934,
+# which no newest row shows. A complete search list is due every week.
+MAX_LIST_DAYS=${MAX_LIST_DAYS:-15}
 STALE=""
 
 for src in $SRCS; do
@@ -146,6 +150,12 @@ for src in $SRCS; do
     "SELECT COALESCE(floor(extract(epoch FROM now() - max($col)) / 3600)::int, 999999) FROM $tbl")
   echo "  newest $tbl.$col: ${AGE}h old (alert at >=${MAX_HOURS}h)"
   [ "$AGE" -lt "$MAX_HOURS" ] || STALE="$STALE $db:${AGE}h"
+  if [ "$db" = howlongtobeat ]; then
+    DAYS=$(docker exec "$PG" psql -U postgres -d "${db}_next" -tAc \
+      "SELECT COALESCE(floor(extract(epoch FROM now() - max(finished_at)) / 86400)::int, 999999) FROM sync_cursor")
+    echo "  search list last read to the end ${DAYS}d ago (alert at >=${MAX_LIST_DAYS}d)"
+    [ "$DAYS" -lt "$MAX_LIST_DAYS" ] || STALE="$STALE $db-search-list:${DAYS}d"
+  fi
 
   # 5. Swap. A rename needs the database to have no other sessions; the weekly
   #    consumers connect only while they run, so a leftover session here means
