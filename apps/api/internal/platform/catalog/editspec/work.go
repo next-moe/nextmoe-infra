@@ -53,6 +53,12 @@ func init() {
 	}
 }
 
+// KnownOLang reports whether a work's original language may be lang.
+func KnownOLang(lang string) bool {
+	_, ok := olangAllowed[lang]
+	return ok
+}
+
 func RegisterWork(reg *editing.Registry, db *gorm.DB) error {
 	fields := append(append(workFieldSpecs(), upstreamMediaFieldSpecs()...), workMediaOrderFieldSpecs()...)
 	fields = append(fields, creditsUpstreamFieldSpec())
