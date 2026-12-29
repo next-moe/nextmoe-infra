@@ -3184,6 +3184,7 @@ Signal A (2026-11-01, above) was meant for the odd adult game nothing else descr
 - **What tells them apart** is Steam's own page. Of the 24, the seven that could be looked up all support Chinese and six have over 100 recommendations. Of the 644 waiting, 12 support Chinese and 30 have over 100.
 - **The rule.** A subject only A admits, with no visual-novel meta tag and no Japanese or Chinese title, is minted when Steam lists it with Chinese support or at least 100 recommendations. The rest are counted as `held_adult_only` and stay in the pool: an answer older than 28 days is asked for again, so a game that gets a translation or an audience later is minted later.
 - **Where the answers live.** `--steam-facts FILE` (JSON lines, `/root/source-import/state/steam-facts.jsonl` in production), at most `--steam-max` questions a run, one every 1.6 seconds. Without the file nothing is admitted on A alone. The request names the US store: without a country Steam goes by the address and hides adult games from Germany, where production runs. Steam's `appreviews` endpoint no longer answers (302 to the front page).
+- **DLC.** A subject with "DLC" as a word in its title is left out (`excluded_dlc`): an add-on belongs to the game it extends.
 - **Original language.** A work admitted this way with English support is minted with `olang=en` and an English title. The lane used to write `ja` for every title, which sent such works to the wrong site.
 
 No spec change, no migration.

@@ -51,6 +51,7 @@ type BgmGatedStats struct {
 	PoolTotal             int
 	ExcludedConsoleMobile int
 	ExcludedNonVN         int
+	ExcludedDLC           int
 	EligiblePool          int
 
 	SigP, SigT, SigX, SigA     int
@@ -167,6 +168,10 @@ func (im *Importer) RunBgmType4Gated(dlsiteDB *gorm.DB) (BgmGatedStats, error) {
 		}
 		if !r.NSFW && !r.MetaVN && gamescope.NonVNGenre(r.Genre) {
 			st.ExcludedNonVN++
+			continue
+		}
+		if dlcTitle.MatchString(r.Name) || dlcTitle.MatchString(r.NameCN) {
+			st.ExcludedDLC++
 			continue
 		}
 		st.EligiblePool++
@@ -407,7 +412,7 @@ func (im *Importer) screenGatedChunk(tx *gorm.DB, chunk []candidate, works []mod
 func logBgmGated(st *BgmGatedStats, dry bool) {
 	slog.Info("bgm-type4-gated survey",
 		"dry", dry, "pool_total", st.PoolTotal, "excluded_console_mobile", st.ExcludedConsoleMobile,
-		"excluded_non_vn", st.ExcludedNonVN,
+		"excluded_non_vn", st.ExcludedNonVN, "excluded_dlc", st.ExcludedDLC,
 		"eligible_pool", st.EligiblePool, "sig_p", st.SigP, "sig_t", st.SigT, "sig_x", st.SigX,
 		"gated_total", st.GatedTotal, "p_and_t", st.PT, "p_and_x", st.PX, "t_and_x", st.TX, "all_three", st.All3,
 		"p_only", st.POnly, "t_only", st.TOnly, "x_only", st.XOnly, "sig_a", st.SigA, "a_only", st.AOnly,

@@ -79,3 +79,15 @@ func TestWithoutSteamAnAdultFlagAloneIsHeld(t *testing.T) {
 	assert.Zero(t, st.ToCreate)
 	assert.Equal(t, 1, st.HeldAdultOnly)
 }
+
+func TestADLCIsNotAWork(t *testing.T) {
+	clean(t)
+	require.NoError(t, testDB.Exec(`ALTER TABLE games ADD COLUMN IF NOT EXISTS gamename text`).Error)
+	seedSubject(t, 7001, "性処理用勇者-DLC02-", "", `["PC","VN","R18"]`, "", true)
+	seedSubject(t, 7002, "追加場面DLC「特典パック」", "", `["PC","VN","R18"]`, "", true)
+	seedSubject(t, 7003, "Handlcraft Story 物語", "", `["PC","VN","R18"]`, "", true)
+	st, err := New(testDB, testDB, Options{DryRun: true}).RunBgmType4Gated(testDB)
+	require.NoError(t, err)
+	assert.Equal(t, 2, st.ExcludedDLC)
+	assert.Equal(t, 1, st.ToCreate, "the letters inside a word do not count")
+}

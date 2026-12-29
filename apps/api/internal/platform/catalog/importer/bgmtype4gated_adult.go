@@ -2,6 +2,7 @@ package importer
 
 import (
 	"fmt"
+	"regexp"
 
 	"api/internal/platform/catalog/srcbangumi"
 	"api/internal/platform/catalog/steamfacts"
@@ -10,6 +11,10 @@ import (
 )
 
 const steamWantedRecommendations = 100
+
+// dlcTitle finds add-ons Bangumi lists as games of their own. The 2026-12-29
+// survey would have minted two, one named "性処理用勇者-DLC02-".
+var dlcTitle = regexp.MustCompile(`(?i)(^|[^a-z])DLC([^a-z]|$)`)
 
 // SteamBook answers what Steam's store says about an app.
 type SteamBook interface {
