@@ -41,14 +41,8 @@ func TestFetchUpstreamAvatar(t *testing.T) {
 		if err != nil {
 			t.Fatalf("fetch: %v", err)
 		}
-		defer body.Close()
-
-		n, err := io.Copy(io.Discard, body)
-		if err != nil {
-			t.Fatalf("read: %v", err)
-		}
-		if n != upstreamAvatarMaxBytes {
-			t.Fatalf("read %d bytes, want the %d cap", n, upstreamAvatarMaxBytes)
+		if len(body) != upstreamAvatarMaxBytes {
+			t.Fatalf("read %d bytes, want the %d cap", len(body), upstreamAvatarMaxBytes)
 		}
 		if ext != ".png" {
 			t.Fatalf("ext = %q, want .png", ext)
