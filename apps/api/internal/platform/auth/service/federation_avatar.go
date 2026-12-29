@@ -43,7 +43,7 @@ func (s *FederationService) WithImageClient(c *imageclient.Client) *FederationSe
 // login, not just registration, which is the only way the accounts created
 // before it existed ever get one.
 //
-// A provider's default picture is not adopted: 7,443 accounts were showing one
+// A provider's default picture is not adopted: 7,462 accounts were showing one
 // on 2026-12-29, and Google's puts the holder's real name on a public page.
 func (s *FederationService) adoptUpstreamAvatar(ctx context.Context, user *model.User, provider, rawURL string) {
 	if s.imgClient == nil || user == nil || rawURL == "" {
