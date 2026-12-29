@@ -101,8 +101,13 @@
   {"key": "aniplex", "kind": "company", "legacy_id": 38144, "names": [{"text": "Aniplex", "lang": "ja"}, {"text": "アニプレックス", "lang": "ja"}]},
   {"key": "genco", "kind": "company", "legacy_id": 38126, "names": [{"text": "ジェンコ", "lang": "ja"}, {"text": "GENCO", "lang": "ja"}]},
   {"key": "olm", "kind": "company", "legacy_id": 36603, "names": [{"text": "OLM", "lang": "ja"}]},
-  {"key": "radix", "kind": "company", "legacy_id": 37130, "names": [{"text": "RADIX", "lang": "ja"}]},
+  {"key": "radix", "kind": "company", "legacy_id": 37130, "names": [{"text": "RADIX", "lang": "ja"}, {"text": "RADIX企画室", "lang": "ja"}]},
   {"key": "cyberconnect2", "kind": "company", "legacy_id": 50182, "names": [{"text": "サイバーコネクトツー", "lang": "ja"}, {"text": "サイバーコネクト2", "lang": "ja"}]},
   {"key": "bec", "kind": "company", "names": [{"text": "ベック", "lang": "ja"}, {"text": "BEC", "lang": "ja"}]},
-  {"key": "reaction", "kind": "company", "names": [{"text": "リアクション", "lang": "ja"}]}
+  {"key": "reaction", "kind": "company", "names": [{"text": "リアクション", "lang": "ja"}]},
+  {"key": "good-smile-company", "kind": "company", "legacy_id": 175, "names": [{"text": "Good Smile Company", "lang": "ja"}, {"text": "グッドスマイルカンパニー", "lang": "ja"}]},
+  {"key": "production-ig", "kind": "company", "legacy_id": 37117, "names": [{"text": "Production I.G", "lang": "ja"}, {"text": "プロダクション・アイジー", "lang": "ja"}]},
+  {"key": "sonic-team", "kind": "brand", "names": [{"text": "SONIC TEAM", "lang": "ja"}, {"text": "ソニックチーム", "lang": "ja"}]},
+  {"key": "alfa-system", "kind": "company", "names": [{"text": "アルファ・システム", "lang": "ja"}]},
+  {"key": "m-o-e", "kind": "company", "names": [{"text": "m.o.e", "lang": "ja"}]}
 ]
