@@ -341,3 +341,14 @@ agent 的 `KUN_AGENT_CLIENT_ID` 既没导入存储也不在保留清单里,萌�
 生产已于 2026-11-16 走完这五步:导入 76 行(infra 72 + agent 4),Dokploy 只剩 18.9.3 那张表,
 compose 里原来的位置换成了 `# in the config store: …` 行。
 
+### 18.9.5 把一个作用域的值复制到另一个
+
+`tools`(定时脚本里的 cmd 工具)也要用某个服务的密钥时,不要在控制台手填:
+2026-12-11 `tools` 的 `KUN_CATALOG_IMAGE_CLIENT_ID` / `_SECRET` 被填成了另一个客户端,图片同步因此一直被拒。
+用工具从已有的作用域复制,全程不显示值。环境文件的做法同 18.9.4;先看计划,再加 `-apply`:
+
+```bash
+config-secrets copy -from catalog -to tools -keys KUN_CATALOG_IMAGE_CLIENT_ID,KUN_CATALOG_IMAGE_CLIENT_SECRET
+```
+
+
