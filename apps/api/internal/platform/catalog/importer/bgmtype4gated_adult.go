@@ -27,13 +27,14 @@ type SteamBook interface {
 // In November 2026 someone entered Steam's adult catalogue on Bangumi in bulk.
 // Of the 1,635 such works minted by 2026-11-22, 24 had a resource on LetMoe five
 // weeks later; the seven of those looked up on Steam all supported Chinese, and
-// six had over 100 recommendations, against 38 of the 644 still waiting.
+// six had over 100 recommendations, against 38 of the 644 still waiting. Twelve
+// of the 28 of those with no work yet were flagged for violence or crude jokes.
 func adultFlagOnly(r poolRow, p, t, x, a bool) bool {
 	return a && !p && !t && !x && !r.MetaVN && !hasCJK(r.Name) && !hasCJK(r.NameCN)
 }
 
 func steamWants(f steamfacts.Facts) bool {
-	return f.Found && (f.Chinese || f.Recommendations >= steamWantedRecommendations)
+	return f.Found && f.Sexual && (f.Chinese || f.Recommendations >= steamWantedRecommendations)
 }
 
 // admitOnSteam keeps the adult-only candidates Steam vouches for and counts the

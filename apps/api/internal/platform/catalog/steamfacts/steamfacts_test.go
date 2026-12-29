@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const page = `{%q:{"success":true,"data":{"name":"x","supported_languages":"English<strong>*</strong>, Simplified Chinese","recommendations":{"total":321}}}}`
+const page = `{%q:{"success":true,"data":{"name":"x","supported_languages":"English<strong>*</strong>, Simplified Chinese","recommendations":{"total":321},"content_descriptors":{"ids":[1,3,5],"notes":"x"}}}}`
 
 func book(t *testing.T, path string, max int, h http.HandlerFunc) *Book {
 	t.Helper()
@@ -35,7 +35,7 @@ func TestAnAnswerIsKeptAndAskedAgainWhenOld(t *testing.T) {
 	b := book(t, path, 5, serve)
 	f, ok := b.Look("10")
 	require.True(t, ok)
-	assert.True(t, f.Found && f.Chinese && f.English)
+	assert.True(t, f.Found && f.Chinese && f.English && f.Sexual)
 	assert.Equal(t, 321, f.Recommendations)
 
 	again := book(t, path, 5, serve)
@@ -84,4 +84,13 @@ func TestTheRunAsksNoMoreThanItsShare(t *testing.T) {
 	}
 	assert.Equal(t, 2, n)
 	assert.Equal(t, 2, b.Asked())
+}
+
+func TestAMatureLabelForViolenceIsNotSexual(t *testing.T) {
+	b := book(t, filepath.Join(t.TempDir(), "f"), 5, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"8":{"success":true,"data":{"supported_languages":"English","recommendations":{"total":133},"content_descriptors":{"ids":[1,2,5]}}}}`)
+	})
+	f, ok := b.Look("8")
+	assert.True(t, ok && f.Found)
+	assert.False(t, f.Sexual)
 }

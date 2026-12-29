@@ -222,7 +222,7 @@ func TestBgmType4GatedAdultSignal(t *testing.T) {
 
 	setSteamApp(t, 4001, "101")
 	setSteamApp(t, 4002, "102")
-	steam := steamBook{"101": {Found: true, English: true, Recommendations: 100}, "102": {Found: true, Chinese: true}}
+	steam := steamBook{"101": {Found: true, Sexual: true, English: true, Recommendations: 100}, "102": {Found: true, Sexual: true, Chinese: true}}
 
 	dry, err := New(testDB, testDB, Options{DryRun: true, Steam: steam}).RunBgmType4Gated(testDB)
 	require.NoError(t, err)

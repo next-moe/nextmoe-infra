@@ -32,26 +32,27 @@ func TestAnAdultFlagAloneNeedsSteamToVouch(t *testing.T) {
 
 	for id, name := range map[int64]string{
 		5001: "Supports Chinese", 5002: "Well Recommended", 5003: "Almost Recommended",
-		5004: "Gone From The Store", 5005: "Never Asked About", 5006: "No Store Link",
+		5004: "Gone From The Store", 5005: "Never Asked About", 5006: "No Store Link", 5009: "Adult For Its Violence",
 	} {
 		seedSubject(t, id, name, "", `["PC","R18","游戏"]`, "", true)
 	}
 	seedSubject(t, 5007, "Tagged As A Novel", "", `["PC","AVG","游戏"]`, "", true)
 	seedSubject(t, 5008, "Has A Chinese Name", "有中文名的游戏", `["PC","游戏"]`, "", true)
-	for i, id := range []int64{5001, 5002, 5003, 5004, 5005} {
+	for i, id := range []int64{5001, 5002, 5003, 5004, 5005, 5009} {
 		setSteamApp(t, id, fmt.Sprint(201+i))
 	}
 	steam := steamBook{
-		"201": {Found: true, Chinese: true, English: true},
-		"202": {Found: true, English: true, Recommendations: 100},
-		"203": {Found: true, English: true, Recommendations: 99},
+		"201": {Found: true, Sexual: true, Chinese: true, English: true},
+		"202": {Found: true, Sexual: true, English: true, Recommendations: 100},
+		"203": {Found: true, Sexual: true, English: true, Recommendations: 99},
 		"204": {Recommendations: 500},
+		"206": {Found: true, English: true, Chinese: true, Recommendations: 500},
 	}
 
 	st, err := New(testDB, testDB, Options{Steam: steam}).RunBgmType4Gated(testDB)
 	require.NoError(t, err)
 	assert.Equal(t, 2, st.AdultOnSteam)
-	assert.Equal(t, 4, st.HeldAdultOnly, "5003 to 5006")
+	assert.Equal(t, 5, st.HeldAdultOnly, "5003 to 5006, 5009")
 	assert.Equal(t, 4, st.WorksCreated)
 	for ext, lang := range map[string]string{"5001": "en", "5002": "en", "5007": "ja", "5008": "ja"} {
 		id := workIDByBgmExt(t, ext)
@@ -62,7 +63,7 @@ func TestAnAdultFlagAloneNeedsSteamToVouch(t *testing.T) {
 		assert.Equal(t, []string{lang, lang}, []string{olang, title}, ext)
 	}
 
-	steam["203"] = steamfacts.Facts{Found: true, English: true, Recommendations: 150}
+	steam["203"] = steamfacts.Facts{Found: true, Sexual: true, English: true, Recommendations: 150}
 	st, err = New(testDB, testDB, Options{Steam: steam}).RunBgmType4Gated(testDB)
 	require.NoError(t, err)
 	assert.Equal(t, 1, st.WorksCreated, "a held subject is asked about again")

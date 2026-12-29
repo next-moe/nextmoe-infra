@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -25,15 +26,21 @@ const (
 	maxAge = 28 * 24 * time.Hour
 	// Steam allows about 200 store requests per address in five minutes.
 	defaultGap = 1600 * time.Millisecond
+
+	adultOnlySexual = 3
+	frequentSexual  = 4
 )
 
 type Facts struct {
-	App             string    `json:"app"`
-	Found           bool      `json:"found"`
-	Chinese         bool      `json:"chinese"`
-	English         bool      `json:"english"`
-	Recommendations int       `json:"recommendations"`
-	AskedAt         time.Time `json:"asked_at"`
+	App             string `json:"app"`
+	Found           bool   `json:"found"`
+	Chinese         bool   `json:"chinese"`
+	English         bool   `json:"english"`
+	Recommendations int    `json:"recommendations"`
+	// Sexual is Steam's own label, frequent or adult-only sexual content. Its
+	// mature flag also covers violence and crude jokes.
+	Sexual  bool      `json:"sexual"`
+	AskedAt time.Time `json:"asked_at"`
 }
 
 // Book holds the answers. It asks Steam for the missing and the old ones, at
@@ -102,7 +109,7 @@ func (b *Book) Look(app string) (Facts, bool) {
 // ask names the US store: without a country Steam goes by the address, and it
 // hides adult games from Germany, where production runs.
 func (b *Book) ask(app string) (Facts, error) {
-	q := url.Values{"appids": {app}, "filters": {"basic,recommendations"}, "l": {"english"}, "cc": {"us"}}
+	q := url.Values{"appids": {app}, "filters": {"basic,recommendations,content_descriptors"}, "l": {"english"}, "cc": {"us"}}
 	resp, err := b.http.Get(b.base + "/api/appdetails?" + q.Encode())
 	if err != nil {
 		return Facts{}, err
@@ -122,6 +129,9 @@ func (b *Book) ask(app string) (Facts, error) {
 			Recommendations struct {
 				Total int `json:"total"`
 			} `json:"recommendations"`
+			Descriptors struct {
+				IDs []int `json:"ids"`
+			} `json:"content_descriptors"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &answer); err != nil {
@@ -136,6 +146,7 @@ func (b *Book) ask(app string) (Facts, error) {
 		Chinese:         strings.Contains(a.Data.Languages, "Chinese"),
 		English:         strings.Contains(a.Data.Languages, "English"),
 		Recommendations: a.Data.Recommendations.Total,
+		Sexual:          slices.Contains(a.Data.Descriptors.IDs, adultOnlySexual) || slices.Contains(a.Data.Descriptors.IDs, frequentSexual),
 	}, nil
 }
 
