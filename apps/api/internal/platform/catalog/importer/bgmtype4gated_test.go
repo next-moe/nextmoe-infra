@@ -220,15 +220,20 @@ func TestBgmType4GatedAdultSignal(t *testing.T) {
 	seedSubject(t, 4006, "Ascii Adult Corpus Hit", "", `["PC","游戏"]`, "", true)
 	seedDLsiteGame(t, "Ascii Adult Corpus Hit")
 
-	dry, err := New(testDB, testDB, Options{DryRun: true}).RunBgmType4Gated(testDB)
+	setSteamApp(t, 4001, "101")
+	setSteamApp(t, 4002, "102")
+	steam := steamBook{"101": {Found: true, Sexual: true, English: true, Recommendations: 100}, "102": {Found: true, Sexual: true, Chinese: true}}
+
+	dry, err := New(testDB, testDB, Options{DryRun: true, Steam: steam}).RunBgmType4Gated(testDB)
 	require.NoError(t, err)
 	assert.Equal(t, 1, dry.ExcludedConsoleMobile, "4004 mobile-only")
 	assert.Equal(t, 4, dry.SigA, "4001,4002,4003,4006")
 	assert.Equal(t, 3, dry.AOnly)
 	assert.Zero(t, dry.SkippedASCIIXOnly, "an adult subject is not an X-only hit")
 	assert.Equal(t, 4, dry.ToCreate)
+	assert.Equal(t, 2, dry.AdultOnSteam)
 
-	st, err := New(testDB, testDB, Options{}).RunBgmType4Gated(testDB)
+	st, err := New(testDB, testDB, Options{Steam: steam}).RunBgmType4Gated(testDB)
 	require.NoError(t, err)
 	assert.Equal(t, 4, st.WorksCreated)
 	for _, ext := range []string{"4001", "4002", "4003", "4006"} {
