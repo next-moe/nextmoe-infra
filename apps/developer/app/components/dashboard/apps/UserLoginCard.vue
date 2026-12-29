@@ -61,12 +61,19 @@ const emit = defineEmits<{
           </div>
         </div>
         <p class="text-default-500 text-xs">
-          PKCE 强制（S256）：授权请求必须携带 code_challenge。
+          PKCE 强制（S256）：授权请求必须携带 code_challenge。不发放
+          client_secret，库里的客户端认证方式选 none。
+          <NuxtLink to="/docs/oauth-login" class="text-primary hover:underline">
+            接入步骤与示例
+          </NuxtLink>
         </p>
       </div>
       <p v-else class="text-default-500 text-sm">
         开启后，应用可通过 OAuth 授权码 + PKCE 流程让 NextMoe
         用户登录；回调地址与 scope 在此自助配置，无需联系平台。
+        <NuxtLink to="/docs/oauth-login" class="text-primary hover:underline">
+          接入步骤与示例
+        </NuxtLink>
       </p>
     </KunCard>
   </section>

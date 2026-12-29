@@ -16,7 +16,11 @@ export const GUIDES_DIR = join(__dirname, '..', 'docs')
 
 // Order here is the order in the sidebar, in llms.txt, and in prev/next.
 export const GUIDE_SECTIONS = [
-  { key: 'start', label: '开始', slugs: ['quickstart', 'authentication'] },
+  {
+    key: 'start',
+    label: '开始',
+    slugs: ['quickstart', 'authentication', 'oauth-login']
+  },
   { key: 'concepts', label: '核心概念', slugs: ['concepts', 'design'] },
   {
     key: 'protocol',

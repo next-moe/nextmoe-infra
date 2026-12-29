@@ -56,6 +56,7 @@
 
 - [快速上手](https://developer.nextmoe.dev/docs/quickstart.md) — 不注册、不带密钥，一分钟发出第一个 NextMoe API v2 请求：读懂响应、按需取块、用外部 id 反查；量大了再自助铸密钥。
 - [鉴权与凭据](https://developer.nextmoe.dev/docs/authentication.md) — NextMoe API v2 的三种身份：不带凭据（读目录就够）、应用密钥 nmk_ 与用户 OAuth 访问令牌，各自覆盖哪些路径前缀、怎么获取、失败时返回什么。
+- [接入 NextMoe 登录](https://developer.nextmoe.dev/docs/oauth-login.md) — 让用户用 NextMoe 账号登录你的网站或应用：自助创建应用、授权码 + PKCE 全流程、可直接运行的示例、本地调试方法与报错对照。
 - [数据模型](https://developer.nextmoe.dev/docs/concepts.md) — NextMoe 目录的领域模型：六源对齐与出处、实体族与它们之间的边、外部 id 反查、合并与重定向、内容分级与认领。
 - [API 设计原则](https://developer.nextmoe.dev/docs/design.md) — NextMoe 开放 API v2 的设计公理、对调用方的稳定性承诺、客户端必须遵守的三条契约，以及我们承诺不会做的事。
 - [请求与响应](https://developer.nextmoe.dev/docs/conventions.md) — NextMoe API v2 的通用线格式：无信封、object 判别符、字符串 id、时间格式、null 语义、参数解析规则与请求关联头。
@@ -90,6 +91,7 @@
 - https://developer.nextmoe.dev/docs/mcp.md — AI / MCP 接入
 - https://developer.nextmoe.dev/docs/quickstart.md — 快速上手
 - https://developer.nextmoe.dev/docs/authentication.md — 鉴权与凭据
+- https://developer.nextmoe.dev/docs/oauth-login.md — 接入 NextMoe 登录
 - https://developer.nextmoe.dev/docs/concepts.md — 数据模型
 - https://developer.nextmoe.dev/docs/design.md — API 设计原则
 - https://developer.nextmoe.dev/docs/conventions.md — 请求与响应

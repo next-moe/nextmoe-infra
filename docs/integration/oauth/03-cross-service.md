@@ -76,7 +76,7 @@
 **注意**：响应中**不包含** `email`、`moemoepoint` 等隐私字段（`created_at` 是公开的注册时间，**已包含**——见上表）。
 若调用方需要邮箱（如发邮件通知），应该走专门的 RPC 而不是渲染管线。
 
-**客户端实现**：OAuth 这边**不发布 SDK 代码**。每个 consumer 自己实现一个薄客户端（30 行起步，按工作负载需要加 TTL 缓存 / singleflight / 分片）。完整的实现指南、可直接复用的 Go 参考代码、以及决定层级的判断标准，见 [docs/migration/user/08-downstream-integration.md §4](../../migration/user/08-downstream-integration.md#4-客户端实现指南)。
+**客户端实现**：OAuth 这边**不发布 SDK 代码**。每个 consumer 自己实现一个薄客户端（30 行起步，按工作负载需要加 TTL 缓存 / singleflight / 分片）。完整的实现指南、可直接复用的 Go 参考代码、以及决定层级的判断标准，见 [18-user-client.md](./18-user-client.md)。
 
 ---
 
