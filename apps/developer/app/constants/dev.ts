@@ -96,6 +96,7 @@ export const MAX_REDIRECT_URIS_PER_APP = 5
 export const DEV_CAP_APP_CREATE = 'app.create'
 export const DEV_CAP_APP_MANAGE = 'app.manage'
 export const DEV_CAP_KEY_MINT = 'key.mint'
+export const DEV_CAP_OG_KEY_MINT = 'og_key.mint'
 
 // A row written before the approval flow existed carries an empty status and is
 // a live application, so the portal must read it as approved rather than as an

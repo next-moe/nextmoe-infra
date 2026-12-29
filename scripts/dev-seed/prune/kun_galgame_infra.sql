@@ -87,13 +87,13 @@ TRUNCATE store_coupons, store_coupon_shares, store_coupon_batches,
          store_coupon_links, store_link_daily_stats, store_purchase_links;
 
 -- 2026-12-22: the hours each account was online (a million rows, which nothing
--- here would have stopped), and the config store.
+-- here would have stopped), and the config store. 2026-12-29: share-card keys.
 DO $$
 DECLARE
     present text;
 BEGIN
     SELECT string_agg(format('public.%I', t), ', ') INTO present
-    FROM unnest(ARRAY['user_active_hours', 'config_secrets', 'config_secret_audit_logs', 'config_boot_snapshots']) AS t
+    FROM unnest(ARRAY['user_active_hours', 'config_secrets', 'config_secret_audit_logs', 'config_boot_snapshots', 'developer_og_keys']) AS t
     WHERE to_regclass('public.' || t) IS NOT NULL;
     IF present IS NOT NULL THEN
         EXECUTE 'TRUNCATE TABLE ' || present;

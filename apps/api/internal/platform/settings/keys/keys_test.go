@@ -107,6 +107,8 @@ var goldenNames = []string{
 	"community.flag_hide_threshold",
 	"developer.credential_cache_ttl_seconds",
 	"developer.credential_cache_negative_ttl_seconds",
+	"developer.og_renders_per_minute",
+	"developer.og_renders_per_day",
 	"app.kungal.home_topic_count",
 	"app.kungal.home_work_rows",
 	"app.kungal.home_rating_count",

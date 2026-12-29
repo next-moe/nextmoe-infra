@@ -306,6 +306,9 @@ func (s *SelfServiceService) ArchiveApp(ctx context.Context, ownerUserID uint, c
 	// five-slot-forever behaviour made impossible. The guard is the same one
 	// AdminService.DeleteApp uses, so the row that disappears here is exactly
 	// the row an operator would have been allowed to delete anyway.
+	if err := s.repo.DeleteOGKeysByClient(ctx, app.ID); err != nil {
+		return err
+	}
 	refs, err := s.repo.AppReferences(ctx, app.ID)
 	if err != nil {
 		return err

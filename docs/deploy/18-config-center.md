@@ -29,7 +29,7 @@ ERROR 日志。数据库里的一行若类型不符、越界或枚举外,会被�
 存储,见 [18.9](#189-环境变量与密钥启动期存储)。只有**启动接线**(数据库连接与主密钥)和**拓扑**
 (各服务的 host/port、`KUN_ENV`)永远留在 compose / Dokploy。
 
-## 18.1 现有键(127 个,2026-10-21)
+## 18.1 现有键
 
 | 域 | 键数 | 来源 |
 |---|---|---|
@@ -40,7 +40,7 @@ ERROR 日志。数据库里的一行若类型不符、越界或枚举外,会被�
 | `trust` | 11 | W1 4 + W3-a 7 |
 | `ai` | 6 | W1 3 + W3-a 1 + W3-b 2(模型名) |
 | `store` | 7 | W1 1 + W3-b 6(价格面) |
-| `apiv2` / `catalog` / `community` / `developer` | 4 / 7 / 7 / 2 | W3-a 新域 |
+| `apiv2` / `catalog` / `community` / `developer` | 4 / 7 / 7 / 4 | W3-a 新域;`developer` 2026-12-29 加 2(分享图限额) |
 | `jobs` | 32 | W2,16 任务 × 2 |
 | `app` | 3 | 2026-10-21,一方原生 App 的产品参数(只下发给该 App,见 18.8) |
 
@@ -97,7 +97,7 @@ ERROR 日志。数据库里的一行若类型不符、越界或枚举外,会被�
 - `ai.moderate_max_tokens`
 - `community.*`:`sandbox_max_links` / `sandbox_max_images` / `sandbox_max_mentions` / `sandbox_max_topics_per_day` / `sandbox_max_replies_per_day` / `sandbox_window_hours` / `flag_hide_threshold`
 - `catalog.*`:`totals_cache_ttl_seconds` / `merge_cooling_off_hours` / `merge_undo_window_days` / `deletion_cooling_off_hours` / `split_requests_per_day` / `split_requests_per_day_editor` / `split_requests_per_day_reviewer` / `discussion_posts_per_hour` / `write_quota_window_hours` / `claim_writes_per_day` / `claim_writes_per_day_trusted` / `proposals_per_day` / `proposals_per_day_editor` / `proposals_per_day_reviewer` / `direct_edits_per_day_editor` / `open_proposals_max_user` / `open_proposals_max_editor` / `open_proposals_max_reviewer`(2026-10-19 按用户/编辑者/审核者分档,取代 `proposals_per_day_trusted`) / `news_submissions_per_day` / `news_image_uploads_per_day` / `edit_merge_reward` / `edit_merge_reward_window_days`(2026-10-20 编辑奖励统一由 infra 发放) / `deletion_cooling_off_hours` / `deletion_requests_per_day` / `deletion_requests_per_day_editor` / `deletion_requests_per_day_reviewer`(2026-10-21 删除请求)
-- `developer.*`:`credential_cache_ttl_seconds` / `credential_cache_negative_ttl_seconds`
+- `developer.*`:`credential_cache_ttl_seconds` / `credential_cache_negative_ttl_seconds` / `og_renders_per_minute` / `og_renders_per_day`(2026-12-29,每个应用的分享图限额,见 [developer-platform/11](../developer-platform/11-share-card-keys.md))
 
 ### 启动期旋钮收编(W3-b,13 个)
 
