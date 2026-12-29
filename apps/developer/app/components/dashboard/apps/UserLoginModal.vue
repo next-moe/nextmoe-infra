@@ -1,22 +1,29 @@
 <script setup lang="ts">
 import {
+  DEV_CLIENT_TYPE_OPTIONS,
   DEV_USER_LOGIN_SCOPES,
-  MAX_REDIRECT_URIS_PER_APP
+  MAX_REDIRECT_URIS_PER_APP,
+  type DevClientType
 } from '~/constants/dev'
 import type { DevApp } from '~~/shared/types/dev'
 
 const props = defineProps<{ app: DevApp }>()
-const emit = defineEmits<{ updated: [DevApp] }>()
+const emit = defineEmits<{ updated: [DevApp]; secretNeeded: [] }>()
 
 const open = defineModel<boolean>('open', { required: true })
 const api = useApi()
 
 const redirectUris = ref<string[]>([''])
 const scopes = ref<string[]>([])
+const clientType = ref<DevClientType>('public')
 const error = ref('')
 const isLoading = ref(false)
 
 const isConfigured = computed(() => Boolean(props.app.user_login))
+const wasConfidential = computed(() =>
+  Boolean(props.app.user_login?.confidential)
+)
+const isConfidential = computed(() => clientType.value === 'confidential')
 
 const reset = () => {
   const configured = props.app.user_login?.redirect_uris ?? []
@@ -25,6 +32,7 @@ const reset = () => {
   scopes.value = DEV_USER_LOGIN_SCOPES.filter((s) =>
     granted.includes(s.value)
   ).map((s) => s.value)
+  clientType.value = wasConfidential.value ? 'confidential' : 'public'
   error.value = ''
 }
 
@@ -110,12 +118,18 @@ const handleSubmit = async () => {
   isLoading.value = true
   try {
     const res = await api.patch<DevApp>(`/dev/apps/${props.app.client_id}`, {
-      user_login: { redirect_uris: uris, scopes: scopes.value }
+      user_login: {
+        redirect_uris: uris,
+        scopes: scopes.value,
+        confidential: isConfidential.value
+      }
     })
     if (res.code === 0 && res.data) {
+      const needsSecret = isConfidential.value && !wasConfidential.value
       useKunMessage(isConfigured.value ? '已保存' : '用户登录已开启', 'success')
       open.value = false
       emit('updated', res.data)
+      if (needsSecret) emit('secretNeeded')
     } else {
       error.value = res.message || '保存失败'
     }
@@ -131,6 +145,13 @@ const handleSubmit = async () => {
       <h2 class="text-foreground text-xl font-bold">
         {{ isConfigured ? '编辑用户登录' : '开启用户登录' }}
       </h2>
+
+      <KunRadioGroup
+        v-model="clientType"
+        label="应用类型"
+        variant="card"
+        :options="DEV_CLIENT_TYPE_OPTIONS"
+      />
 
       <div>
         <span class="text-default-500 mb-1 block text-sm font-medium">
@@ -210,9 +231,20 @@ const handleSubmit = async () => {
       </div>
 
       <p class="bg-default-100 text-default-500 rounded-lg p-3 text-sm">
-        开启后强制 PKCE（S256），授权请求必须携带
-        <code class="font-mono">code_challenge</code>；应用一律按 public client
-        处理，不需要 <code class="font-mono">client_secret</code>。
+        <template v-if="isConfidential && !wasConfidential">
+          保存后会生成
+          <code class="font-mono">client_secret</code
+          >，只显示一次。在你的服务端填好它之前，登录会失败。
+        </template>
+        <template v-else-if="isConfidential">
+          换令牌和刷新都要带上
+          <code class="font-mono">client_secret</code>。PKCE 可选，建议打开。
+        </template>
+        <template v-else>
+          授权请求必须携带
+          <code class="font-mono">code_challenge</code>（S256），不校验
+          <code class="font-mono">client_secret</code>。
+        </template>
       </p>
 
       <div v-if="error" class="bg-danger-50 text-danger rounded-lg p-3 text-sm">

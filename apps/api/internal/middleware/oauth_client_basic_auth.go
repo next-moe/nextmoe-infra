@@ -27,7 +27,7 @@ func OAuthClientBasicAuth(repo *siteRepo.OAuthClientRepository) fiber.Handler {
 			return response.Unauthorized(c, errors.ErrOAuthInvalidClient)
 		}
 
-		if !client.VerifySecret(secret) {
+		if !client.VerifyServiceSecret(secret) {
 			return response.Unauthorized(c, errors.ErrOAuthInvalidClientSecret)
 		}
 

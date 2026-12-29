@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -88,7 +89,7 @@ func (s *SelfServiceService) CreateApp(ctx context.Context, ownerUserID uint, na
 		redirectURIs = string(encoded)
 		grants = `["authorization_code","refresh_token"]`
 		userScopes = strings.Join(scopes, " ")
-		isPublic = true
+		isPublic = login.Confidential == nil || !*login.Confidential
 	}
 	n, err := s.repo.CountAppsByOwner(ctx, ownerUserID)
 	if err != nil {
@@ -102,7 +103,7 @@ func (s *SelfServiceService) CreateApp(ctx context.Context, ownerUserID uint, na
 	if err != nil {
 		return nil, err
 	}
-	secret, err := generateHex(32)
+	_, secretHash, err := newClientSecret()
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +116,7 @@ func (s *SelfServiceService) CreateApp(ctx context.Context, ownerUserID uint, na
 	app := &siteModel.OAuthClient{
 		ID:              clientID,
 		Name:            name,
-		Secret:          siteModel.HashOAuthClientSecret(secret),
+		Secret:          secretHash,
 		RedirectURIs:    datatypes.JSON([]byte(redirectURIs)),
 		Grants:          datatypes.JSON([]byte(grants)),
 		IsPublic:        isPublic,
@@ -180,6 +181,9 @@ func (s *SelfServiceService) UpdateApp(ctx context.Context, ownerUserID uint, cl
 	}
 	fields := map[string]any{}
 	if login != nil {
+		if isOperatorManaged(app) {
+			return nil, ErrAppOperatorManaged
+		}
 		scopes, err := validateUserLogin(*login)
 		if err != nil {
 			return nil, err
@@ -191,7 +195,19 @@ func (s *SelfServiceService) UpdateApp(ctx context.Context, ownerUserID uint, cl
 		fields["redirect_uris"] = datatypes.JSON(encoded)
 		fields["grants"] = datatypes.JSON([]byte(`["authorization_code","refresh_token"]`))
 		fields["allowed_scopes"] = datatypes.JSON(appAllowedScopes(strings.Join(scopes, " ")))
-		fields["is_public"] = true
+		confidential := isConfidentialApp(app)
+		if login.Confidential != nil {
+			confidential = *login.Confidential
+		}
+		fields["is_public"] = !confidential
+		if confidential && !isConfidentialApp(app) {
+			// A secret issued before the application turned public must not come back to life.
+			_, hash, err := newClientSecret()
+			if err != nil {
+				return nil, err
+			}
+			fields["secret"] = hash
+		}
 	}
 	if name != nil {
 		fields["name"] = *name
@@ -203,6 +219,31 @@ func (s *SelfServiceService) UpdateApp(ctx context.Context, ownerUserID uint, cl
 		return nil, err
 	}
 	return s.repo.GetApp(ctx, app.ID)
+}
+
+// IssueClientSecret replaces the client secret and is the only place a
+// self-service application's plaintext leaves the server. Not gated by
+// app.manage, like key revocation: it is how an owner stops a leaked secret.
+func (s *SelfServiceService) IssueClientSecret(ctx context.Context, ownerUserID uint, clientID string) (string, error) {
+	app, err := s.repo.GetAppByOwner(ctx, clientID, ownerUserID)
+	if err != nil {
+		return "", err
+	}
+	if isOperatorManaged(app) {
+		return "", ErrAppOperatorManaged
+	}
+	if !isConfidentialApp(app) {
+		return "", ErrAppHasNoSecret
+	}
+	secret, hash, err := newClientSecret()
+	if err != nil {
+		return "", err
+	}
+	if err := s.repo.UpdateAppFields(ctx, app.ID, map[string]any{"secret": hash}); err != nil {
+		return "", err
+	}
+	slog.Info("devapi client secret issued", "client_id", app.ID, "owner", ownerUserID)
+	return secret, nil
 }
 
 // ArchiveApp is the portal's "delete application". It revokes every live key,
@@ -399,6 +440,14 @@ func validateAppMetaPtr(name, description *string) error {
 		return ErrDescTooLong
 	}
 	return nil
+}
+
+func newClientSecret() (secret, hash string, err error) {
+	secret, err = generateHex(32)
+	if err != nil {
+		return "", "", err
+	}
+	return secret, siteModel.HashOAuthClientSecret(secret), nil
 }
 
 func generateHex(n int) (string, error) {

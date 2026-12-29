@@ -41,7 +41,7 @@
 
 三件事在这里定死:
 
-1. **`is_public=true`、强制 PKCE**。给了 `user_login` 的应用一律是 public client,OAuth 服务在缺 `code_challenge` 时**拒签授权码**。你**不需要**、也**不应该**在客户端里放 `client_secret`。
+1. **应用类型选公开客户端(默认)、强制 PKCE**。`is_public=true`,OAuth 服务在缺 `code_challenge` 时**拒绝换码**。你**不需要**、也**不应该**在客户端里放 `client_secret`。
 2. **回调只收环回**。`http://127.0.0.1/callback` 与 `http://[::1]/callback` 是仅有的明文形状;`localhost` 按名拒(它过主机名解析,可以被指向别处),自定义 scheme(`myapp://callback`)**不支持**——注册时就被拒。
 3. **端口无关匹配**(RFC 8252 §7.3)。注册时写不写端口都行,服务端比对环回回调时**忽略端口**,scheme / host / path / query 仍精确匹配。运行时监听哪个临时端口由你决定,不必回门户改注册。
 

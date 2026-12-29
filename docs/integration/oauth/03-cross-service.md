@@ -4,7 +4,7 @@
 
 服务到服务（kungal / moyu / galgame_wiki 等）批量拉用户公开资料的端点。这些下游服务**不在本地缓存** `users.name` / `users.avatar`，渲染时按 `user_id` 列表回拉。
 
-**鉴权**：OAuth Client Basic Auth（`Authorization: Basic base64(client_id:client_secret)`），**不是**终端用户 JWT。任何已注册的 OAuth Client 都可以调用。
+**鉴权**：OAuth Client Basic Auth（`Authorization: Basic base64(client_id:client_secret)`），**不是**终端用户 JWT。管理台建的 OAuth Client 都可以调用；开发者平台的自助应用不行（401），它们的 `client_secret` 只用于登录。
 
 | 端点 | 方法 | 用途 |
 |------|------|------|

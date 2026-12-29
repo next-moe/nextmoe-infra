@@ -25,6 +25,25 @@ func TestOAuthClientVerifySecret(t *testing.T) {
 		t.Fatal("hashed: empty secret accepted")
 	}
 
+	owner, site := uint(7), uint(3)
+	for _, c := range []struct {
+		name   string
+		client OAuthClient
+		want   bool
+	}{
+		{"operator client", OAuthClient{}, true},
+		{"self-service app", OAuthClient{OwnerUserID: &owner}, false},
+		{"self-service app an operator bound to a site", OAuthClient{OwnerUserID: &owner, SiteID: &site}, true},
+	} {
+		c.client.Secret = hashed.Secret
+		if got := c.client.VerifyServiceSecret(secret); got != c.want {
+			t.Errorf("%s: VerifyServiceSecret = %v, want %v", c.name, got, c.want)
+		}
+		if c.client.VerifyServiceSecret(secret + "x") {
+			t.Errorf("%s: wrong secret accepted", c.name)
+		}
+	}
+
 	legacy := &OAuthClient{Secret: secret}
 	if !legacy.VerifySecret(secret) {
 		t.Fatal("legacy plaintext: correct secret rejected")

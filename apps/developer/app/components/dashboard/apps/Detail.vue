@@ -55,6 +55,21 @@ const reveal = (minted: DevKeyMinted, rotated: boolean) => {
   showReveal.value = true
 }
 
+const showSecret = ref(false)
+const clientSecret = ref('')
+
+const issueSecret = async () => {
+  const res = await api.post<{ client_secret: string }>(
+    `/dev/apps/${clientId.value}/client-secret`
+  )
+  if (res.code === 0 && res.data) {
+    clientSecret.value = res.data.client_secret
+    showSecret.value = true
+  } else {
+    useKunMessage(res.message || '生成失败', 'error')
+  }
+}
+
 interface ConfirmDialog {
   title: string
   body: string
@@ -109,6 +124,15 @@ const askRotate = (key: DevKey) => {
         useKunMessage(res.message || '轮换失败', 'error')
       }
     }
+  })
+}
+
+const askIssueSecret = () => {
+  askConfirm({
+    title: '重新生成 client_secret',
+    body: '旧的 client_secret 立即失效，没有宽限期。在你的服务端换上新的之前，用户登录和刷新都会失败。',
+    danger: true,
+    run: issueSecret
   })
 }
 
@@ -252,6 +276,7 @@ const askDeleteApp = () => {
         :app="app"
         :disabled="manageDisabled"
         @edit="showUserLoginModal = true"
+        @issue-secret="askIssueSecret"
       />
 
       <div class="flex items-center justify-between">
@@ -304,6 +329,12 @@ const askDeleteApp = () => {
       v-model:open="showUserLoginModal"
       :app="app"
       @updated="handleEdited"
+      @secret-needed="issueSecret"
+    />
+
+    <DashboardAppsClientSecretModal
+      v-model:open="showSecret"
+      :secret="clientSecret"
     />
 
     <KeysMintModal
