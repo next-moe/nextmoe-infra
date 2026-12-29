@@ -61,6 +61,7 @@ export const DOCS_REFERENCE_NAV = [
 export const DOCS_GUIDE_ICONS: Record<string, string> = {
   '/docs/quickstart': 'lucide:rocket',
   '/docs/authentication': 'lucide:key-round',
+  '/docs/oauth-login': 'lucide:log-in',
   '/docs/concepts': 'lucide:network',
   '/docs/design': 'lucide:drafting-compass',
   '/docs/conventions': 'lucide:file-json',

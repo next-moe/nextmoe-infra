@@ -16,6 +16,10 @@ export const guideNav: GuideNavSection[] = [
       {
         "to": "/docs/authentication",
         "label": "鉴权与凭据"
+      },
+      {
+        "to": "/docs/oauth-login",
+        "label": "接入 NextMoe 登录"
       }
     ]
   },
@@ -133,6 +137,12 @@ export const guideMeta: Record<string, GuideMeta> = {
     "title": "鉴权与凭据",
     "eyebrow": "开始",
     "description": "NextMoe API v2 的三种身份：不带凭据（读目录就够）、应用密钥 nmk_ 与用户 OAuth 访问令牌，各自覆盖哪些路径前缀、怎么获取、失败时返回什么。"
+  },
+  "/docs/oauth-login": {
+    "slug": "oauth-login",
+    "title": "接入 NextMoe 登录",
+    "eyebrow": "开始",
+    "description": "让用户用 NextMoe 账号登录你的网站或应用：自助创建应用、授权码 + PKCE 全流程、可直接运行的示例、本地调试方法与报错对照。"
   },
   "/docs/concepts": {
     "slug": "concepts",

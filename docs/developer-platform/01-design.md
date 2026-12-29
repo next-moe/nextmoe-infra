@@ -87,7 +87,7 @@
 
 **为什么是 `nextmoe.dev` 族**:
 - 对第三方 app,base URL 会被写死在代码里——今天用 `kungal.org` 系,将来迁 NextMoe 品牌就是一次对全部第三方的 Sunset 级破坏性变更;现在改只需要动本文档。
-- `.dev` 语义贴合开发者面;文档门户已在 `nextmoe.dev` 族(`docs-kungal.nextmoe.dev`),品牌连续。
+- `.dev` 语义贴合开发者面;文档门户已在 `nextmoe.dev` 族(`docs.nextmoe.dev`),品牌连续。
 - `nextmoe.com` 按既定决策留给 NextMoe 本体揭幕,不提前消费。
 
 ---
