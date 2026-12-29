@@ -193,7 +193,8 @@ begin_group eg
 # daily crawler has not re-synced within 48 hours of the table max is treated
 # as deleted upstream (the crawler never DELETEs). Organic EG deletions are a
 # few a week; a dry-run ceiling of 500 on marked_total trips a mass event
-# (a half-finished crawl is also refused by the 97% freshness guard).
+# (a half-finished crawl is also refused by the freshness guard: 97%, or 90%
+# once a pass has read the table to the end).
 if [ "$GROUP_FAIL" -eq 0 ]; then
   if dry_ok eg-liveness sh -c "$DSNSH"'; audit-anchor-liveness --dsn "$CAT" --source erogamescape --eg-dsn "$EG"' \
      && check_counters eg-liveness "$last_dry_log" marked_total=500; then

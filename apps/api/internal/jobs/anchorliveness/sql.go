@@ -42,7 +42,9 @@ func FloorSQL(table string) string {
 }
 
 func FreshnessSQL(table string) string {
-	return `SELECT count(*) AS total, count(*) FILTER (WHERE synced_at >= (SELECT max(synced_at) FROM ` + table + `) - interval '48 hours') AS fresh FROM ` + table
+	since := `(SELECT max(synced_at) FROM ` + table + `) - interval '48 hours'`
+	return `SELECT count(*) AS total, count(*) FILTER (WHERE synced_at >= ` + since + `) AS fresh, ` +
+		`EXISTS (SELECT 1 FROM sync_cursor WHERE table_name = '` + table + `' AND finished_at >= ` + since + `) AS finished FROM ` + table
 }
 
 func AliveSQL(table, idColumn string, numeric bool) string {

@@ -13,7 +13,9 @@
 # max(synced_at) moved daily, this job reported success, and the weekly import
 # refused ErogameScape as "33.6% fresh". So the four daily tables are judged by
 # the share of rows a recent pass touched, the measure audit-anchor-liveness
-# refuses on, and every table by when a pass last read it to the end.
+# refuses on, and every table by when a pass last read it to the end. Rows the
+# origin deleted stay in the mirror and are never touched again, so once a pass
+# has read a table to the end 90% is enough, as in audit-anchor-liveness.
 #
 # It runs no Go tool, so like ymgal-pending-watch it sits outside the
 # infra-tools invariant: one count via `docker exec`, no DSN, no password.
@@ -32,6 +34,7 @@ LOCKED=1
 
 MAX_HOURS=${MAX_HOURS:-48}
 MIN_FRESH=${MIN_FRESH:-97}
+MIN_FINISHED=${MIN_FINISHED:-90}
 MAX_DAYS=${MAX_DAYS:-15}
 
 on_exit() {
@@ -50,7 +53,7 @@ PG=kun-visual-novel-infra-vqvqbc-postgres-1
 REPORT="$BASE/state/age-$(date -u +%F).txt"
 
 docker exec -i "$PG" psql -X -w -U postgres -d erogamescape -At -v ON_ERROR_STOP=1 \
-  -v hours="$MAX_HOURS" -v fresh="$MIN_FRESH" -v days="$MAX_DAYS" > "$REPORT" <<'SQL'
+  -v hours="$MAX_HOURS" -v fresh="$MIN_FRESH" -v finished="$MIN_FINISHED" -v days="$MAX_DAYS" > "$REPORT" <<'SQL'
 WITH daily AS (
   SELECT 'games' AS tbl, synced_at FROM games
   UNION ALL SELECT 'brands', synced_at FROM brands
@@ -60,10 +63,16 @@ WITH daily AS (
   SELECT tbl, count(*) AS total,
          count(*) FILTER (WHERE synced_at >= now() - make_interval(hours => :hours)) AS fresh
     FROM daily GROUP BY tbl
+), judged AS (
+  SELECT share.*, CASE WHEN EXISTS (
+           SELECT 1 FROM sync_cursor c WHERE c.table_name = share.tbl
+              AND c.finished_at >= now() - make_interval(hours => :hours))
+         THEN :finished ELSE :fresh END AS need
+    FROM share
 )
-SELECT CASE WHEN fresh * 100 < total * :fresh THEN 'STALE ' ELSE 'ok ' END
-       || tbl || ' ' || round(100.0 * fresh / total, 1) || '% synced within ' || :hours || 'h'
-  FROM share
+SELECT CASE WHEN fresh * 100 < total * need THEN 'STALE ' ELSE 'ok ' END
+       || tbl || ' ' || round(100.0 * fresh / total, 1) || '% synced within ' || :hours || 'h (needs ' || need || '%)'
+  FROM judged
 UNION ALL
 SELECT 'STALE ' || table_name || ' last read to the end '
        || COALESCE(to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'), 'never')
