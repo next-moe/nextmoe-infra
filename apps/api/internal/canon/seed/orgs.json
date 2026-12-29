@@ -8,6 +8,8 @@
   {"key": "chingwin", "kind": "company", "legacy_id": 37617, "names": [{"text": "青文出版社", "lang": "zh-Hant"}, {"text": "青文出版社股份有限公司", "lang": "zh-Hant"}]},
   {"key": "tongli", "kind": "company", "legacy_id": 37151, "names": [{"text": "東立出版社", "lang": "zh-Hant"}, {"text": "東立出版社有限公司", "lang": "zh-Hant"}]},
   {"key": "dengeki", "kind": "label", "parent": "kadokawa", "names": [{"text": "電撃文庫", "lang": "ja"}]},
+  {"key": "dengeki-game", "kind": "label", "parent": "kadokawa", "legacy_id": 37663, "names": [{"text": "電撃ゲーム文庫", "lang": "ja"}]},
+  {"key": "dengeki-gs", "kind": "label", "parent": "kadokawa", "names": [{"text": "電撃Ｇ’Ｓ文庫", "lang": "ja"}]},
   {"key": "sneaker", "kind": "label", "parent": "kadokawa", "legacy_id": 9931, "names": [{"text": "角川スニーカー文庫", "lang": "ja"}]},
   {"key": "fantasia", "kind": "label", "parent": "kadokawa", "legacy_id": 19918, "names": [{"text": "ファンタジア文庫", "lang": "ja"}, {"text": "富士見ファンタジア文庫", "lang": "ja"}]},
   {"key": "mf-j", "kind": "label", "parent": "kadokawa", "legacy_id": 2426, "names": [{"text": "MF文庫J", "lang": "ja"}]},

@@ -128,6 +128,9 @@ func (f *Fanin) property(ctx context.Context, r *run, entity, key string, c cont
 		return commit.Value{Raw: c.Value, Tier: registry.TierOfficial}, checked{}, nil
 	}
 	ck, rf := r.check(ctx, p, c)
+	if rf == nil && entity == "book_release" && key == "label_id" {
+		rf = r.ownImprint(ctx, c, ck)
+	}
 	return ck.value, ck, rf
 }
 

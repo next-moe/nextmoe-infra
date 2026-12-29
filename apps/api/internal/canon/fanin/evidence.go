@@ -175,6 +175,24 @@ func (r *run) supported(ctx context.Context, p registry.Property, c contract.Can
 	return out, nil
 }
 
+// ownImprint holds the cited pages against the imprint their own title names.
+func (r *run) ownImprint(ctx context.Context, c contract.Candidate, ck checked) *refusal {
+	var org int64
+	if err := json.Unmarshal(c.Value, &org); err != nil {
+		return refuse("VALUE_NOT_ENTAILED", "label %s: %v", string(c.Value), err)
+	}
+	names, err := r.names(ctx, "org", org)
+	if err != nil {
+		return refuse("SNAPSHOT_MISSING", "%v", err)
+	}
+	for _, s := range ck.snaps {
+		if own, ok := verify.PageImprint(s.Lines); ok && !verify.Names(names, verify.Excerpt{Lines: []string{own}}, true) {
+			return refuse("VALUE_NOT_ENTAILED", "the page's title names the imprint %s", own)
+		}
+	}
+	return nil
+}
+
 // image checks a cover: the pool holds bytes that hash to the value and are an
 // image, and a cited page line carries the address they were fetched from.
 func (r *run) image(ctx context.Context, c contract.Candidate, hash string) (checked, *refusal) {

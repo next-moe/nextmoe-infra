@@ -360,3 +360,37 @@ func TestATitleRunIntoItsPartsLabelNamesTheWork(t *testing.T) {
 		}
 	}
 }
+
+func TestThePageTitleDecidesTheImprint(t *testing.T) {
+	client, _ := canontest.Client(t)
+	canontest.Mode(t, client, "ln-pilot", registry.ModeAuto)
+	ctx := context.Background()
+	menuName, ownName := canontest.Title("文庫"), canontest.Title("ゲーム文庫")
+	menu, own := labelOrg(t, client, menuName), labelOrg(t, client, ownName)
+	pool := canontest.NewPool()
+	pool.AddRecord("ndl:i", "ndl", map[string]any{"label": menuName})
+	page := pool.AddSnapshot("https://www.kadokawa.co.jp/product/"+canontest.ISBN()+"/", "「庭」山田花 ["+ownName+"] - KADOKAWA", menuName, ownName)
+	cite := func(label int64, line int) contract.Candidate {
+		return contract.Candidate{Value: canontest.Val(label), Evidence: []contract.Evidence{{SnapshotID: page.Hash, LineFrom: line, LineTo: line}}}
+	}
+	book := func(lead string, label contract.Candidate) {
+		pool.Changeset(lead,
+			canontest.New("r", "release", props{"lang": canontest.Cite("ndl:i", "ja", "label"), "format": canontest.Cite("ndl:i", "paperback", "label")}),
+			canontest.New("b", "book_release", props{"release_id": canontest.Ref("r"), "label_id": label}))
+	}
+	book("menu", cite(menu, 2))
+	book("own", cite(own, 1))
+	if _, err := New(fresh("imprint"), pool, client).RunOnce(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	want := []struct{ result, code string }{{"refused", "VALUE_NOT_ENTAILED"}, {"written", ""}}
+	got := pool.Take()
+	if len(got) != len(want) {
+		t.Fatalf("answers %+v", got)
+	}
+	for i, w := range want {
+		if g := got[i]; g.Result != w.result || g.Code != w.code {
+			t.Errorf("row %d: %s %s %s, want %s %s", i+1, g.Result, g.Code, g.Detail, w.result, w.code)
+		}
+	}
+}
