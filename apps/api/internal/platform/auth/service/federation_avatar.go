@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -41,6 +42,9 @@ func (s *FederationService) WithImageClient(c *imageclient.Client) *FederationSe
 // A user who already has an avatar keeps it — this runs on every federated
 // login, not just registration, which is the only way the accounts created
 // before it existed ever get one.
+//
+// A provider's default picture is not adopted: 7,443 accounts were showing one
+// on 2026-12-29, and Google's puts the holder's real name on a public page.
 func (s *FederationService) adoptUpstreamAvatar(ctx context.Context, user *model.User, provider, rawURL string) {
 	if s.imgClient == nil || user == nil || rawURL == "" {
 		return
@@ -57,11 +61,26 @@ func (s *FederationService) adoptUpstreamAvatar(ctx context.Context, user *model
 		slog.Warn("federation avatar fetch failed", "provider", provider, "user_id", user.ID, "err", err)
 		return
 	}
-	defer body.Close()
+	if isGeneratedAvatar(body) {
+		return
+	}
 
-	result, err := s.imgClient.Upload(ctx, body, provider+"-avatar"+ext, "avatar")
+	result, err := s.imgClient.Upload(ctx, bytes.NewReader(body), provider+"-avatar"+ext, "avatar")
 	if err != nil {
 		slog.Warn("federation avatar upload failed", "provider", provider, "user_id", user.ID, "err", err)
+		return
+	}
+
+	if isProviderDefaultHash(result.Hash) {
+		return
+	}
+	holders, err := s.userRepo.CountByAvatarHash(ctx, result.Hash, user.ID)
+	if err != nil {
+		slog.Warn("federation avatar lookup failed", "provider", provider, "user_id", user.ID, "err", err)
+		return
+	}
+	if holders >= sharedAvatarUsers {
+		slog.Info("federation avatar shared by many accounts, not adopted", "provider", provider, "hash", result.Hash, "holders", holders)
 		return
 	}
 
@@ -75,7 +94,7 @@ func (s *FederationService) adoptUpstreamAvatar(ctx context.Context, user *model
 	slog.Info("federation avatar adopted", "provider", provider, "user_id", user.ID, "hash", result.Hash)
 }
 
-func fetchUpstreamAvatar(ctx context.Context, rawURL string) (io.ReadCloser, string, error) {
+func fetchUpstreamAvatar(ctx context.Context, rawURL string) ([]byte, string, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, "", err
@@ -95,21 +114,21 @@ func fetchUpstreamAvatar(ctx context.Context, rawURL string) (io.ReadCloser, str
 	if err != nil {
 		return nil, "", err
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
 		return nil, "", fmt.Errorf("avatar fetch status %d", resp.StatusCode)
 	}
 
 	ct := resp.Header.Get("Content-Type")
 	if !strings.HasPrefix(ct, "image/") {
-		resp.Body.Close()
 		return nil, "", fmt.Errorf("avatar content-type %q is not an image", ct)
 	}
 
-	return struct {
-		io.Reader
-		io.Closer
-	}{io.LimitReader(resp.Body, upstreamAvatarMaxBytes), resp.Body}, avatarExt(ct), nil
+	body, err := io.ReadAll(io.LimitReader(resp.Body, upstreamAvatarMaxBytes))
+	if err != nil {
+		return nil, "", err
+	}
+	return body, avatarExt(ct), nil
 }
 
 func avatarExt(contentType string) string {
