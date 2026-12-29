@@ -19,15 +19,17 @@ var (
 	subtitleMarkRe = regexp.MustCompile(`(?:[〈《(\[【<]\s*[上中下前後]編?\s*[〉》)\]】>]|(?:^|\s)(?:[上中下]巻|[前後]編))\s*$`)
 )
 
-// spelledVolumes are whole labels that spell the number: でぃ・えっち・えぃ runs
-// 「そのに！」 to 「そのなな！」, らでぃかる☆ぷりんせす！ 「せかんど」 and 「さーど」, and
-// both had their numbers filed as subtitles.
-var spelledVolumes = map[string]float64{
-	"そのいち": 1, "そのに": 2, "そのさん": 3, "そのよん": 4, "そのご": 5,
-	"そのろく": 6, "そのなな": 7, "そのはち": 8, "そのきゅう": 9, "そのじゅう": 10,
-	"ふぁーすと": 1, "せかんど": 2, "さーど": 3, "ふぉーす": 4,
-	"ファースト": 1, "セカンド": 2, "サード": 3, "フォース": 4,
-}
+// A label can spell its number: でぃ・えっち・えぃ runs 「そのに！」 to 「そのなな！」,
+// 大奥のサクラ 「まるいちっ！」 to 「まるろくっ！」, らでぃかる☆ぷりんせす！ 「せかんど」 and
+// 「さーど」. 19 volumes had no ordinal, or the number filed as a subtitle.
+var (
+	kanaVolumeRe = regexp.MustCompile(`^(?:(?:その|まる|巻[之のノ])?(いち|に|さん|よん|ご|ろく|なな|はち|きゅう|じゅう)っ?|(ふぁーすと|せかんど|さーど|ふぉーす|ファースト|セカンド|サード|フォース))[!?☆★♪ ]*$`)
+	kanaNumbers  = map[string]float64{
+		"いち": 1, "に": 2, "さん": 3, "よん": 4, "ご": 5, "ろく": 6, "なな": 7, "はち": 8, "きゅう": 9, "じゅう": 10,
+		"ふぁーすと": 1, "せかんど": 2, "さーど": 3, "ふぉーす": 4,
+		"ファースト": 1, "セカンド": 2, "サード": 3, "フォース": 4,
+	}
+)
 
 const labelTail = "上中下前後巻〈〉《》()[]【】「」『』<> \t-‐–—―"
 
@@ -47,8 +49,8 @@ const labelTail = "上中下前後巻〈〉《》()[]【】「」『』<> \t-‐
 // volumes of 終わりのクロニクル had none.
 func OrdinalFitsLabel(ordinal float64, label, subtitle string, words ...string) bool {
 	l := unbracketed(label)
-	if n, ok := spelledVolumes[strings.TrimRight(l, "!?☆★♪ ")]; ok {
-		return ordinal == n
+	if m := kanaVolumeRe.FindStringSubmatch(l); m != nil {
+		return ordinal == kanaNumbers[m[1]+m[2]]
 	}
 	l = l[len(labelVolumeRe.FindString(l)):]
 	for _, w := range words {

@@ -75,6 +75,14 @@ func TestOrdinalFitsLabel(t *testing.T) {
 		{3, "さーど", true},
 		{3, "サード・インパクト", false},
 		{3, "へりっしゅ！", false},
+		{1, "そのいちっ！", true},
+		{6, "まるろくっ！", true},
+		{2, "にっ！", true},
+		{3, "さんっ！", true},
+		{4, "巻ノよん", true},
+		{2, "まるろくっ！", false},
+		{2, "にゃん", false},
+		{5, "ごちゃまぜ", false},
 	}
 	for _, c := range cases {
 		if got := OrdinalFitsLabel(c.ordinal, c.label, ""); got != c.want {
