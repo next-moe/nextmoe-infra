@@ -111,5 +111,11 @@
   {"key": "production-ig", "kind": "company", "legacy_id": 37117, "names": [{"text": "Production I.G", "lang": "ja"}, {"text": "プロダクション・アイジー", "lang": "ja"}]},
   {"key": "sonic-team", "kind": "brand", "names": [{"text": "SONIC TEAM", "lang": "ja"}, {"text": "ソニックチーム", "lang": "ja"}]},
   {"key": "alfa-system", "kind": "company", "names": [{"text": "アルファ・システム", "lang": "ja"}]},
-  {"key": "m-o-e", "kind": "company", "names": [{"text": "m.o.e", "lang": "ja"}]}
+  {"key": "m-o-e", "kind": "company", "names": [{"text": "m.o.e", "lang": "ja"}]},
+  {"key": "jc-staff", "kind": "company", "legacy_id": 3, "names": [{"text": "J.C.STAFF", "lang": "ja"}, {"text": "JCスタッフ", "lang": "ja"}, {"text": "ジェー・シー・スタッフ", "lang": "ja"}]},
+  {"key": "sony-computer-entertainment", "kind": "company", "legacy_id": 9, "names": [{"text": "ソニー・コンピュータエンタテインメント", "lang": "ja"}, {"text": "ソニー・インタラクティブエンタテインメント", "lang": "ja"}]},
+  {"key": "cave", "kind": "company", "legacy_id": 37840, "names": [{"text": "ケイブ", "lang": "ja"}, {"text": "株式会社ケイブ", "lang": "ja"}]},
+  {"key": "com2us", "kind": "company", "names": [{"text": "Com2uS", "lang": "ja"}]},
+  {"key": "sting", "kind": "company", "legacy_id": 13305, "names": [{"text": "スティング", "lang": "ja"}, {"text": "Sting", "lang": "ja"}]},
+  {"key": "marcus", "kind": "company", "names": [{"text": "マーカス", "lang": "ja"}]}
 ]

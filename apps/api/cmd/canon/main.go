@@ -54,6 +54,7 @@ func main() {
 			"review":   func(a []string) error { return runReview(context.Background(), db, a) },
 			"program":  func(a []string) error { return runProgram(context.Background(), db, a) },
 			"undo":     func(a []string) error { return runUndo(context.Background(), db, a) },
+			"rename":   func(a []string) error { return runRename(context.Background(), db, a) },
 			"rollback": func(a []string) error { return runRollback(context.Background(), db, a) },
 			"safety":   func([]string) error { return judgeTitles(context.Background(), db, 0) },
 			"org-seed": func([]string) error { return runOrgSeed(context.Background(), db) },

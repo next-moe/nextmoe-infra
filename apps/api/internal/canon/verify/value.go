@@ -10,10 +10,12 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"api/internal/canon/registry"
 
 	"golang.org/x/text/language"
+	"golang.org/x/text/unicode/norm"
 )
 
 type Error struct {
@@ -35,6 +37,24 @@ var (
 	refRe         = regexp.MustCompile(`^ref:[A-Za-z0-9_.-]{1,64}$`)
 )
 
+// isName refuses the 「-」 of 「譯者：-」 and the note 「p.14黑白插圖）」, both once
+// offered as a translator. Symbols alone can be a name: 「△○□×」 draws.
+func isName(s string) bool {
+	depth := 0
+	for _, r := range norm.NFKC.String(s) {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		}
+		if depth < 0 {
+			return false
+		}
+	}
+	return depth == 0 && strings.ContainsFunc(s, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsSymbol(r) })
+}
+
 // Value decodes raw for p and returns the normalized Go value a column takes.
 func Value(p registry.Property, raw json.RawMessage) (any, *Error) {
 	switch p.Shape {
@@ -42,6 +62,9 @@ func Value(p registry.Property, raw json.RawMessage) (any, *Error) {
 		s, err := str(raw)
 		if err != nil || strings.TrimSpace(s) == "" {
 			return nil, refuse("VALUE_NOT_ENTAILED", "want a non-empty string")
+		}
+		if p.Shape == registry.ShapePersonName && !isName(s) {
+			return nil, refuse("VALUE_NOT_ENTAILED", "%q is not a person's name", s)
 		}
 		return strings.TrimSpace(s), nil
 	case registry.ShapePartialDate:

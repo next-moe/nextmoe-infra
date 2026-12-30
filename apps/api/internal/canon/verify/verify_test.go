@@ -21,6 +21,10 @@ func TestValueShapes(t *testing.T) {
 	}{
 		{registry.ShapeISBN13, "", `"978-4-04-916467-1"`, "9784049164671", ""},
 		{registry.ShapeISBN13, "", `"9784049164672"`, nil, "VALUE_NOT_ENTAILED"},
+		{registry.ShapePersonName, "", `"△○□×"`, "△○□×", ""},
+		{registry.ShapePersonName, "", `"ねめ猫（６）"`, "ねめ猫（６）", ""},
+		{registry.ShapePersonName, "", `"-"`, nil, "VALUE_NOT_ENTAILED"},
+		{registry.ShapePersonName, "", `"p.14黑白插圖）"`, nil, "VALUE_NOT_ENTAILED"},
 		{registry.ShapePartialDate, "", `"2025-08"`, "2025-08", ""},
 		{registry.ShapePartialDate, "", `"2025/08/10"`, nil, "VALUE_NOT_ENTAILED"},
 		{registry.ShapeVocab, "format", `"paperback"`, "paperback", ""},

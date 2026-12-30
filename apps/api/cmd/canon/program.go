@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -87,4 +88,33 @@ func runOrgSeed(ctx context.Context, db *pgxpool.Pool) error {
 	ids, err := seed.Orgs(ctx, db)
 	fmt.Printf("%d organizations: %v\n", len(ids), ids)
 	return err
+}
+
+func runRename(ctx context.Context, db *pgxpool.Pool, args []string) error {
+	fs := flag.NewFlagSet("rename", flag.ExitOnError)
+	file := fs.String("file", "", "names to change, one <spelling>\\t<new spelling> a line")
+	by := fs.String("by", "", "person who decides it, e.g. user:<id>")
+	note := fs.String("note", "", "why")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *file == "" || *by == "" || *note == "" {
+		return errors.New("rename needs -file, -by and -note")
+	}
+	b, err := os.ReadFile(*file)
+	if err != nil {
+		return err
+	}
+	for line := range strings.Lines(string(b)) {
+		from, to, ok := strings.Cut(strings.TrimRight(line, "\r\n"), "\t")
+		if !ok || from == "" || to == "" {
+			return fmt.Errorf("want <spelling><tab><new spelling>, got %q", line)
+		}
+		n, err := seed.Rename(ctx, db, from, to, *by, *note)
+		if err != nil {
+			return fmt.Errorf("%s: %w", from, err)
+		}
+		fmt.Printf("%s\t%s\t%d\n", from, to, n)
+	}
+	return nil
 }

@@ -76,6 +76,21 @@ func NameKey(name string) string {
 	return strings.ToLower(strings.Join(strings.Fields(norm.NFKC.String(name)), ""))
 }
 
+// NameKeys adds the name's letters and digits alone. Stores spell one
+// illustrator 「ぽんかん⑧」 and 「ぽんかん（８）」, 「よし☆ヲ」 and 「よしヲ」, an author
+// 「和ヶ原」 and 「和ケ原」; by NameKey alone each became two people unasked.
+func NameKeys(name string) []string {
+	k := NameKey(name)
+	if k == "" {
+		return nil
+	}
+	loose := strings.NewReplacer("ヶ", "ケ", "ヵ", "カ").Replace(TitleKey(name))
+	if loose == "" || loose == k {
+		return []string{k}
+	}
+	return []string{k, loose}
+}
+
 func trimmed(re *regexp.Regexp, k string) string {
 	m := re.FindStringSubmatch(k)
 	if m == nil || len([]rune(m[1])) < 2 {

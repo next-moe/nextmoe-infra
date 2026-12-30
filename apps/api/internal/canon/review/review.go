@@ -189,6 +189,12 @@ func ask(ctx context.Context, db *pgxpool.Pool, t store.Todo, cs commit.Changese
 	return Invalid("something of this name was made since: " + refused.Error())
 }
 
+func numOf(v commit.Value) int64 {
+	var n int64
+	_ = json.Unmarshal(v.Raw, &n)
+	return n
+}
+
 func refOf(v commit.Value) string {
 	var s string
 	if json.Unmarshal(v.Raw, &s) != nil {
@@ -271,6 +277,13 @@ func resolve(ctx context.Context, db *pgxpool.Pool, cs commit.Changeset, questio
 				return cs, err
 			}
 			if work == 0 {
+				left, err := identity.NotOf(ctx, db, slices.Clone(q.Candidates), numOf(cs.Changes[i].Values["person_id"]))
+				if err != nil {
+					return cs, err
+				}
+				if q.Entity == "person_alias" && len(left) == 0 {
+					continue
+				}
 				return cs, Invalid("question " + q.Ref + " is not answered")
 			}
 			a = Answer{Use: work}

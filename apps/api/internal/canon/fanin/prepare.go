@@ -328,6 +328,11 @@ func (f *Fanin) asksAbout(ctx context.Context, r *run, it *item, ch commit.Chang
 	if err != nil {
 		return nil, err
 	}
+	if entity == "person_alias" {
+		if found, err = identity.NotOf(ctx, f.DB, found, num(ch.Values["person_id"])); err != nil {
+			return nil, err
+		}
+	}
 	// A new organization is a person's call even when nothing resembles it (06 §5).
 	if len(found) == 0 && entity != "org" {
 		return nil, nil

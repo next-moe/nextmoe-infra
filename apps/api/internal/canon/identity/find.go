@@ -35,7 +35,9 @@ func Keys(entity, text string) (kind string, keys []string) {
 	switch entity {
 	case "work":
 		return KindTitle, TitleKeys(text)
-	case "person_alias", "org":
+	case "person_alias":
+		return KindName, NameKeys(text)
+	case "org":
 		if k := NameKey(text); k != "" {
 			return KindName, []string{k}
 		}
@@ -72,6 +74,27 @@ func Find(ctx context.Context, q Querier, entity, medium, text string, self int6
 		}
 	}
 	return out, nil
+}
+
+// NotOf leaves out the names person already has: a further spelling of a
+// person's own name asks nothing.
+func NotOf(ctx context.Context, q Querier, found []Candidate, person int64) ([]Candidate, error) {
+	if person == 0 || len(found) == 0 {
+		return found, nil
+	}
+	ids := make([]int64, len(found))
+	for i, c := range found {
+		ids[i] = c.ID
+	}
+	owned, err := store.New(q).PersonsOfAliases(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	own := map[int64]bool{}
+	for _, a := range owned {
+		own[a.ID] = a.PersonID == person
+	}
+	return slices.DeleteFunc(found, func(c Candidate) bool { return c.Origin == OriginCanon && own[c.ID] }), nil
 }
 
 // ByAuthority finds the alias a registry authority (an NDL authority number)

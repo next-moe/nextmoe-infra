@@ -298,6 +298,12 @@ func (a *applier) judge(ctx context.Context, i int, ch Change, id int64, saved m
 		if err != nil {
 			return err
 		}
+		if j.root == "person_alias" {
+			_, person := rootOf(ch.Entity, id, saved)
+			if found, err = identity.NotOf(ctx, a.tx, found, person); err != nil {
+				return err
+			}
+		}
 		distinct := append(slices.Clone(ch.Distinct), a.created[entityKey(j.root, rootID)].Distinct...)
 		found = slices.DeleteFunc(found, func(c identity.Candidate) bool {
 			_, mine := a.created[entityKey(j.root, c.ID)]
