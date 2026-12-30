@@ -22,6 +22,7 @@ type Part struct {
 	Subtitle   string   `json:"subtitle" doc:"The part's own subtitle as printed; empty when it has none."`
 	Released   *string  `json:"released" doc:"YYYY, YYYY-MM, YYYY-MM-DD or unknown; precision as stated."`
 	ReleaseIDs []string `json:"release_ids"`
+	Credits    []Credit `json:"credits" doc:"Who is credited on this part alone, e.g. the author of one volume of a shared series."`
 }
 
 type AliasRef struct {
@@ -37,6 +38,7 @@ type Credit struct {
 	WorkID    *string   `json:"work_id"`
 	PartID    *string   `json:"part_id"`
 	ReleaseID *string   `json:"release_id"`
+	PartWork  *string   `json:"part_work_id" doc:"The work part_id belongs to; null unless part_id is set."`
 	Alias     *AliasRef `json:"alias"`
 	OrgID     *string   `json:"org_id" doc:"Set, and alias null, when an organization is credited instead of a person."`
 	Org       *OrgRef   `json:"org"`
@@ -63,7 +65,7 @@ type Work struct {
 	Cover         *Image    `json:"cover" doc:"The hosted cover of the first part that has one, from a release in the original language when there is one."`
 	Book          *BookWork `json:"book"`
 	Parts         []Part    `json:"parts"`
-	Credits       []Credit  `json:"credits"`
+	Credits       []Credit  `json:"credits" doc:"Who is credited on the whole work; a part's own authors are on the part, an edition's translators on the release."`
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
@@ -94,6 +96,7 @@ type Release struct {
 	Cover         *Image       `json:"cover" doc:"The cover as the image service hosts it; null until it is hosted, and while it is taken down."`
 	Book          *BookRelease `json:"book"`
 	Contents      []Content    `json:"contents"`
+	Credits       []Credit     `json:"credits" doc:"Who is credited on this edition alone, e.g. its translator."`
 	UpdatedAt     time.Time    `json:"updated_at"`
 }
 
@@ -133,13 +136,31 @@ func idp(n *int64) *string {
 	return &s
 }
 
-func shapeCredit(c store.CreditsOfWorksRow) Credit {
-	out := Credit{ID: id(c.ID), Role: c.Role, WorkID: idp(c.WorkID), PartID: idp(c.PartID), ReleaseID: idp(c.ReleaseID), OrgID: idp(c.OrgID)}
+func shapeCredit(c store.CreditsOnRow) Credit {
+	out := Credit{ID: id(c.ID), Role: c.Role, WorkID: idp(c.WorkID), PartID: idp(c.PartID), ReleaseID: idp(c.ReleaseID), PartWork: idp(c.PartWorkID), OrgID: idp(c.OrgID)}
 	if c.AliasID != nil {
 		out.Alias = &AliasRef{ID: id(*c.AliasID), Name: store.Text(c.AliasName), Latin: store.Text(c.AliasLatin), PersonID: store.Text(idp(c.AliasPersonID))}
 	}
 	if c.OrgID != nil {
 		out.Org = &OrgRef{ID: id(*c.OrgID), Name: c.OrgName}
+	}
+	return out
+}
+
+func shapeCredits(rows []store.CreditsOnRow) []Credit {
+	out := make([]Credit, 0, len(rows))
+	for _, c := range rows {
+		out = append(out, shapeCredit(c))
+	}
+	return out
+}
+
+func creditsBy(rows []store.CreditsOnRow, on func(store.CreditsOnRow) *int64) map[int64][]store.CreditsOnRow {
+	out := map[int64][]store.CreditsOnRow{}
+	for _, c := range rows {
+		if n := on(c); n != nil {
+			out[*n] = append(out[*n], c)
+		}
 	}
 	return out
 }

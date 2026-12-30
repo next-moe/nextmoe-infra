@@ -210,7 +210,7 @@ func (a *API) shapePersons(ctx context.Context, ps []store.Person) ([]Person, er
 		for _, al := range aliasesOf[p.ID] {
 			v.Aliases = append(v.Aliases, Alias{ID: id(al.ID), Name: al.Name, Latin: store.Text(al.Latin), Lang: store.Text(al.Lang)})
 			for _, c := range creditsOf[al.ID] {
-				v.Credits = append(v.Credits, Credit{ID: id(c.ID), Role: c.Role, WorkID: idp(c.WorkID), PartID: idp(c.PartID), ReleaseID: idp(c.ReleaseID),
+				v.Credits = append(v.Credits, Credit{ID: id(c.ID), Role: c.Role, WorkID: idp(c.WorkID), PartID: idp(c.PartID), ReleaseID: idp(c.ReleaseID), PartWork: idp(c.PartWorkID),
 					Alias: &AliasRef{ID: id(al.ID), Name: al.Name, Latin: store.Text(al.Latin), PersonID: id(al.PersonID)}})
 			}
 		}

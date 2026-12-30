@@ -9,6 +9,40 @@ import (
 	"context"
 )
 
+const aliasesNamed = `-- name: AliasesNamed :many
+SELECT id, name, latin, lang, field_state, version, created_at, updated_at, person_id FROM canon.person_alias WHERE name = $1 ORDER BY id
+`
+
+func (q *Queries) AliasesNamed(ctx context.Context, name string) ([]PersonAlias, error) {
+	rows, err := q.db.Query(ctx, aliasesNamed, name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PersonAlias{}
+	for rows.Next() {
+		var i PersonAlias
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Latin,
+			&i.Lang,
+			&i.FieldState,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.PersonID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const aliasesOfPersons = `-- name: AliasesOfPersons :many
 SELECT id, name, latin, lang, field_state, version, created_at, updated_at, person_id FROM canon.person_alias WHERE person_id = ANY($1::bigint[]) ORDER BY id
 `
@@ -44,16 +78,19 @@ func (q *Queries) AliasesOfPersons(ctx context.Context, personIds []int64) ([]Pe
 }
 
 const creditsOfAliases = `-- name: CreditsOfAliases :many
-SELECT id, role, work_id, part_id, release_id, alias_id FROM canon.credit WHERE alias_id = ANY($1::bigint[]) ORDER BY id
+SELECT c.id, c.role, c.work_id, c.part_id, c.release_id, c.alias_id, p.work_id AS part_work_id
+FROM canon.credit c LEFT JOIN canon.work_part p ON p.id = c.part_id
+WHERE c.alias_id = ANY($1::bigint[]) ORDER BY c.id
 `
 
 type CreditsOfAliasesRow struct {
-	ID        int64
-	Role      string
-	WorkID    *int64
-	PartID    *int64
-	ReleaseID *int64
-	AliasID   *int64
+	ID         int64
+	Role       string
+	WorkID     *int64
+	PartID     *int64
+	ReleaseID  *int64
+	AliasID    *int64
+	PartWorkID *int64
 }
 
 func (q *Queries) CreditsOfAliases(ctx context.Context, aliasIds []int64) ([]CreditsOfAliasesRow, error) {
@@ -72,6 +109,7 @@ func (q *Queries) CreditsOfAliases(ctx context.Context, aliasIds []int64) ([]Cre
 			&i.PartID,
 			&i.ReleaseID,
 			&i.AliasID,
+			&i.PartWorkID,
 		); err != nil {
 			return nil, err
 		}

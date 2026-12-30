@@ -11,11 +11,16 @@ ORDER BY id LIMIT @max_rows::bigint;
 -- name: AliasesOfPersons :many
 SELECT * FROM canon.person_alias WHERE person_id = ANY(@person_ids::bigint[]) ORDER BY id;
 
+-- name: AliasesNamed :many
+SELECT * FROM canon.person_alias WHERE name = @name ORDER BY id;
+
 -- name: PersonsOfAliases :many
 SELECT id, person_id FROM canon.person_alias WHERE id = ANY(@alias_ids::bigint[]);
 
 -- name: CreditsOfAliases :many
-SELECT id, role, work_id, part_id, release_id, alias_id FROM canon.credit WHERE alias_id = ANY(@alias_ids::bigint[]) ORDER BY id;
+SELECT c.id, c.role, c.work_id, c.part_id, c.release_id, c.alias_id, p.work_id AS part_work_id
+FROM canon.credit c LEFT JOIN canon.work_part p ON p.id = c.part_id
+WHERE c.alias_id = ANY(@alias_ids::bigint[]) ORDER BY c.id;
 
 -- name: OrgByID :one
 SELECT * FROM canon.org WHERE id = @id;

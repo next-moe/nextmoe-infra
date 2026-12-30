@@ -69,16 +69,16 @@ func (q *Queries) CoversOfReleases(ctx context.Context, ids []int64) ([]CoversOf
 	return items, nil
 }
 
-const creditsOfWorks = `-- name: CreditsOfWorks :many
-SELECT c.id, c.role, c.work_id, c.part_id, c.release_id, c.alias_id, c.org_id,
+const creditsOn = `-- name: CreditsOn :many
+SELECT c.id, c.role, c.work_id, c.part_id, c.release_id, c.alias_id, c.org_id, p.work_id AS part_work_id,
 	a.name AS alias_name, a.latin AS alias_latin, a.person_id AS alias_person_id,
 	COALESCE((SELECT n.text FROM canon.org_name n WHERE n.org_id = c.org_id ORDER BY n.position, n.id LIMIT 1), '')::text AS org_name
-FROM canon.credit c LEFT JOIN canon.person_alias a ON a.id = c.alias_id
-WHERE c.work_id = ANY($1::bigint[])
+FROM canon.credit c LEFT JOIN canon.person_alias a ON a.id = c.alias_id LEFT JOIN canon.work_part p ON p.id = c.part_id
+WHERE c.work_id = ANY($1::bigint[]) OR c.part_id = ANY($2::bigint[]) OR c.release_id = ANY($3::bigint[])
 ORDER BY c.position, c.id
 `
 
-type CreditsOfWorksRow struct {
+type CreditsOnRow struct {
 	ID            int64
 	Role          string
 	WorkID        *int64
@@ -86,21 +86,22 @@ type CreditsOfWorksRow struct {
 	ReleaseID     *int64
 	AliasID       *int64
 	OrgID         *int64
+	PartWorkID    *int64
 	AliasName     *string
 	AliasLatin    *string
 	AliasPersonID *int64
 	OrgName       string
 }
 
-func (q *Queries) CreditsOfWorks(ctx context.Context, workIds []int64) ([]CreditsOfWorksRow, error) {
-	rows, err := q.db.Query(ctx, creditsOfWorks, workIds)
+func (q *Queries) CreditsOn(ctx context.Context, workIds []int64, partIds []int64, releaseIds []int64) ([]CreditsOnRow, error) {
+	rows, err := q.db.Query(ctx, creditsOn, workIds, partIds, releaseIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []CreditsOfWorksRow{}
+	items := []CreditsOnRow{}
 	for rows.Next() {
-		var i CreditsOfWorksRow
+		var i CreditsOnRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Role,
@@ -109,6 +110,7 @@ func (q *Queries) CreditsOfWorks(ctx context.Context, workIds []int64) ([]Credit
 			&i.ReleaseID,
 			&i.AliasID,
 			&i.OrgID,
+			&i.PartWorkID,
 			&i.AliasName,
 			&i.AliasLatin,
 			&i.AliasPersonID,

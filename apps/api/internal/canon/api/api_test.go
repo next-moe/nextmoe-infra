@@ -49,6 +49,8 @@ func TestReadFaces(t *testing.T) {
 		{Ref: "person", Entity: "person", Values: map[string]commit.Value{}},
 		{Ref: "alias", Entity: "person_alias", Values: map[string]commit.Value{"person_id": v("ref:person"), "name": v(author)}},
 		{Entity: "credit", Values: map[string]commit.Value{"work_id": v("ref:w"), "alias_id": v("ref:alias"), "role": v("author")}},
+		{Entity: "credit", Values: map[string]commit.Value{"part_id": v("ref:p"), "alias_id": v("ref:alias"), "role": v("illustrator")}},
+		{Entity: "credit", Values: map[string]commit.Value{"release_id": v("ref:r"), "alias_id": v("ref:alias"), "role": v("translator")}},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -64,6 +66,13 @@ func TestReadFaces(t *testing.T) {
 		len(work.Credits) != 1 || work.Credits[0].Alias.Name != author || work.Credits[0].Alias.PersonID != id(res.IDs["person"]) {
 		t.Errorf("work %+v", work)
 	}
+	if on := work.Parts[0].Credits; len(on) != 1 || on[0].Role != "illustrator" || on[0].PartWork == nil || *on[0].PartWork != id(w) {
+		t.Errorf("the volume's own credits %+v", on)
+	}
+	var rel Release
+	if c := get(t, h, fmt.Sprintf("/v3/catalog/releases/%d", res.IDs["r"]), &rel); c != http.StatusOK || len(rel.Credits) != 1 || rel.Credits[0].Role != "translator" {
+		t.Errorf("the edition's translator: %d %+v", c, rel.Credits)
+	}
 	var rels ReleaseList
 	hyphenated := code[:3] + "-" + code[3:4] + "-" + code[4:]
 	if c := get(t, h, "/v3/catalog/releases?isbn="+hyphenated, &rels); c != http.StatusOK || len(rels.Items) != 1 || rels.Items[0].Contents[0].WorkID != id(w) {
@@ -73,6 +82,9 @@ func TestReadFaces(t *testing.T) {
 	if c := get(t, h, fmt.Sprintf("/v3/catalog/persons?alias_ids=%d", res.IDs["alias"]), &people); c != http.StatusOK ||
 		len(people.Items) != 1 || people.Items[0].Credits[0].WorkID == nil || *people.Items[0].Credits[0].WorkID != id(w) {
 		t.Errorf("person by alias: %d %+v", c, people)
+	}
+	if on := people.Items[0].Credits; len(on) != 3 || on[1].WorkID != nil || on[1].PartWork == nil || *on[1].PartWork != id(w) || on[2].PartWork != nil {
+		t.Errorf("a volume's credit names its work: %+v", on)
 	}
 	var page WorkList
 	if c := get(t, h, "/v3/catalog/works?medium=novel&limit=1", &page); c != http.StatusOK || len(page.Items) != 1 {

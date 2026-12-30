@@ -199,6 +199,11 @@ components:
           type:
             - string
             - "null"
+        part_work_id:
+          description: The work part_id belongs to; null unless part_id is set.
+          type:
+            - string
+            - "null"
         release_id:
           type:
             - string
@@ -223,6 +228,7 @@ components:
         - work_id
         - part_id
         - release_id
+        - part_work_id
         - alias
         - org_id
         - org
@@ -634,6 +640,13 @@ components:
     Part:
       additionalProperties: false
       properties:
+        credits:
+          description: Who is credited on this part alone, e.g. the author of one volume of a shared series.
+          items:
+            $ref: "#/components/schemas/Credit"
+          type:
+            - array
+            - "null"
         id:
           type: string
         kind:
@@ -678,6 +691,7 @@ components:
         - subtitle
         - released
         - release_ids
+        - credits
       type: object
     PartProgress:
       additionalProperties: false
@@ -1183,6 +1197,13 @@ components:
             - $ref: "#/components/schemas/Image"
             - type: "null"
           description: The cover as the image service hosts it; null until it is hosted, and while it is taken down.
+        credits:
+          description: Who is credited on this edition alone, e.g. its translator.
+          items:
+            $ref: "#/components/schemas/Credit"
+          type:
+            - array
+            - "null"
         edition_kind:
           enum:
             - standard
@@ -1229,6 +1250,7 @@ components:
         - cover
         - book
         - contents
+        - credits
         - updated_at
       type: object
     ReleaseList:
@@ -1854,6 +1876,7 @@ components:
             - type: "null"
           description: The hosted cover of the first part that has one, from a release in the original language when there is one.
         credits:
+          description: Who is credited on the whole work; a part's own authors are on the part, an edition's translators on the release.
           items:
             $ref: "#/components/schemas/Credit"
           type:

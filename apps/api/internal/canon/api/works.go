@@ -100,7 +100,7 @@ func (a *API) shapeWorks(ctx context.Context, ws []store.Work) ([]Work, error) {
 	if err != nil {
 		return nil, err
 	}
-	credits, err := a.st.CreditsOfWorks(ctx, ids)
+	credits, err := a.st.CreditsOn(ctx, ids, idsOf(allParts, func(p store.WorkPart) int64 { return p.ID }), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -125,11 +125,12 @@ func (a *API) shapeWorks(ctx context.Context, ws []store.Work) ([]Work, error) {
 	titlesOf := groupBy(titles, func(t store.TitlesOfWorksRow) int64 { return t.WorkID })
 	bookOf := groupBy(books, func(b store.BooksOfWorksRow) int64 { return b.WorkID })
 	partsOf := groupBy(allParts, func(p store.WorkPart) int64 { return p.WorkID })
-	creditsOf := groupBy(credits, func(c store.CreditsOfWorksRow) int64 { return *c.WorkID })
+	creditsOf := creditsBy(credits, func(c store.CreditsOnRow) *int64 { return c.WorkID })
+	partCredits := creditsBy(credits, func(c store.CreditsOnRow) *int64 { return c.PartID })
 	out := make([]Work, 0, len(ws))
 	for _, w := range ws {
 		v := Work{ID: id(w.ID), Medium: w.Medium, Status: w.Status, ContentRating: w.ContentRating, DisplaySafety: w.DisplaySafety, Olang: store.Text(w.Olang),
-			Titles: []Title{}, Parts: []Part{}, Credits: []Credit{}, UpdatedAt: w.UpdatedAt}
+			Titles: []Title{}, Parts: []Part{}, Credits: shapeCredits(creditsOf[w.ID]), UpdatedAt: w.UpdatedAt}
 		for _, t := range titlesOf[w.ID] {
 			v.Titles = append(v.Titles, Title{Text: t.Text, Lang: t.Lang, Kind: t.Kind})
 		}
@@ -153,13 +154,10 @@ func (a *API) shapeWorks(ctx context.Context, ws []store.Work) ([]Work, error) {
 				}
 			}
 			v.Parts = append(v.Parts, Part{ID: id(p.ID), ParentID: idp(p.ParentID), Kind: p.Kind, Ordinal: p.Ordinal,
-				Label: store.Text(p.Label), Subtitle: store.Text(p.Subtitle), Released: p.Released, ReleaseIDs: rel})
+				Label: store.Text(p.Label), Subtitle: store.Text(p.Subtitle), Released: p.Released, ReleaseIDs: rel, Credits: shapeCredits(partCredits[p.ID])})
 		}
 		if v.Cover == nil {
 			v.Cover = fallback
-		}
-		for _, c := range creditsOf[w.ID] {
-			v.Credits = append(v.Credits, shapeCredit(c))
 		}
 		out = append(out, v)
 	}

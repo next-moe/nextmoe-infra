@@ -117,12 +117,17 @@ func (a *API) shapeReleases(ctx context.Context, rs []store.Release) ([]Release,
 	if err != nil {
 		return nil, err
 	}
+	credits, err := a.st.CreditsOn(ctx, nil, nil, ids)
+	if err != nil {
+		return nil, err
+	}
+	creditsOf := creditsBy(credits, func(c store.CreditsOnRow) *int64 { return c.ReleaseID })
 	bookOf := groupBy(books, func(b store.BooksOfReleasesRow) int64 { return b.ReleaseID })
 	contentsOf := groupBy(contents, func(c store.ContentsOfReleasesRow) int64 { return c.ReleaseID })
 	out := make([]Release, 0, len(rs))
 	for _, r := range rs {
 		v := Release{ID: id(r.ID), Lang: r.Lang, EditionKind: r.EditionKind, Format: r.Format, Released: r.Released, ReleaseStatus: r.ReleaseStatus,
-			Title: store.Text(r.Title), OfficialURL: store.Text(r.OfficialURL), Cover: covers[store.Text(r.CoverImage)], Contents: []Content{}, UpdatedAt: r.UpdatedAt}
+			Title: store.Text(r.Title), OfficialURL: store.Text(r.OfficialURL), Cover: covers[store.Text(r.CoverImage)], Contents: []Content{}, Credits: shapeCredits(creditsOf[r.ID]), UpdatedAt: r.UpdatedAt}
 		for _, b := range bookOf[r.ID] {
 			v.Book = &BookRelease{ISBN13: b.Isbn13, JAN: b.Jan, LabelNumber: store.Text(b.LabelNumber), Pages: b.Pages,
 				PublisherID: idp(b.PublisherID), LabelID: idp(b.LabelID)}
