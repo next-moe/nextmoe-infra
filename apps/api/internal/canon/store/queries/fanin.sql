@@ -36,6 +36,9 @@ SELECT EXISTS (SELECT 1 FROM canon.credit c JOIN canon.person_alias a ON a.id = 
 -- name: PartLabels :many
 SELECT label::text AS label FROM canon.work_part WHERE work_id = @work_id AND label IS NOT NULL ORDER BY id;
 
+-- name: PartNames :one
+SELECT COALESCE(label, '')::text AS label, COALESCE(subtitle, '')::text AS subtitle FROM canon.work_part WHERE id = @id;
+
 -- name: CreditedNames :many
 SELECT a.id, a.name, c.role FROM canon.credit c JOIN canon.person_alias a ON a.id = c.alias_id
 WHERE c.work_id = @work_id::bigint ORDER BY c.id;

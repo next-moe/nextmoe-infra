@@ -3,6 +3,7 @@ package fanin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"api/internal/canon/store"
 	"api/internal/canon/verify"
 
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -43,11 +45,21 @@ func (r *run) names(ctx context.Context, entity string, val any) ([]string, erro
 	return n.inCanon(r.st, ctx, id)
 }
 
-// partNamed is the label and subtitle the changeset gives the part a volume
-// holds, each proven on its own evidence.
+// partNamed is the label and subtitle of the part a volume holds, proven when
+// the part was made: by this changeset, or by an earlier one for a part canon
+// has. Read from the changeset alone, the Taiwanese edition of a volume canon
+// had, 「誰殺了勇者 賢者之章」, was refused its work.
 type partNamed struct{ label, subtitle string }
 
-func (r *run) partOf(part contract.Candidate) partNamed {
+func (r *run) partOf(ctx context.Context, part contract.Candidate) (partNamed, error) {
+	var id int64
+	if json.Unmarshal(part.Value, &id) == nil && id != 0 {
+		p, err := r.st.PartNames(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return partNamed{}, nil
+		}
+		return partNamed{p.Label, p.Subtitle}, err
+	}
 	ref := strings.TrimPrefix(unquoted(part), "ref:")
 	one := func(property string) string {
 		if v := r.rowNames("work_part", "", property, ref); len(v) == 1 {
@@ -55,7 +67,7 @@ func (r *run) partOf(part contract.Candidate) partNamed {
 		}
 		return ""
 	}
-	return partNamed{one("label"), one("subtitle")}
+	return partNamed{one("label"), one("subtitle")}, nil
 }
 
 type newTitle struct {

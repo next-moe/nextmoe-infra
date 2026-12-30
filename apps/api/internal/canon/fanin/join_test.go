@@ -108,3 +108,38 @@ func TestTheSameTitleAuthorAndLabelIsTheSameWork(t *testing.T) {
 		t.Errorf("a symbol tells two series apart: %+v", a)
 	}
 }
+
+func TestAnEditionOfAVolumeCanonHasIsNamedByThatVolumesSubtitle(t *testing.T) {
+	client, _ := canontest.Client(t)
+	canontest.Mode(t, client, "ln-pilot", registry.ModeAuto)
+	labelName := canontest.Title("文庫")
+	label := labelOrg(t, client, labelName)
+	work := canontest.Insert(t, client, "work", map[string]any{"medium": "novel"})
+	title := canontest.Title("殺了勇者")
+	canontest.Insert(t, client, "work_title", map[string]any{"work_id": work, "text": title, "lang": "zh-Hant", "kind": "translated"})
+	part := canontest.Insert(t, client, "work_part", map[string]any{"work_id": work, "kind": "volume", "subtitle": "賢者の章"})
+	other := canontest.Insert(t, client, "work_part", map[string]any{"work_id": work, "kind": "volume", "subtitle": "勇者の章"})
+	pool := canontest.NewPool()
+	f := New(fresh("edition"), pool, client)
+	edition := func(lead string, of int64) contract.InboxRow {
+		isbn := canontest.ISBN()
+		rec := "jpro:" + isbn
+		pool.AddRecord(rec, "jpro", map[string]any{"title": title + " 賢者之章", "isbn": isbn, "label": labelName})
+		c := func(x any, path string) contract.Candidate { return canontest.Cite(rec, x, path) }
+		pool.Changeset(lead,
+			canontest.New("release.1", "release", props{"lang": c("ja", "title"), "format": c("paperback", "label")}),
+			canontest.New("content.1", "release_content", props{"release_id": canontest.Ref("release.1"), "work_id": c(work, "title"), "part_id": {Value: canontest.Val(of)}}),
+			canontest.New("book.1", "book_release", props{"release_id": canontest.Ref("release.1"), "isbn13": c(isbn, "isbn"), "label_id": c(label, "label")}))
+		if _, err := f.RunOnce(context.Background(), 10); err != nil {
+			t.Fatal(err)
+		}
+		a := pool.Take()
+		return a[len(a)-1]
+	}
+	if a := edition("a", part); a.Result != "written" {
+		t.Errorf("the volume of that subtitle: %+v", a)
+	}
+	if a := edition("b", other); a.Code != "VALUE_NOT_ENTAILED" {
+		t.Errorf("a volume of another subtitle: %+v", a)
+	}
+}

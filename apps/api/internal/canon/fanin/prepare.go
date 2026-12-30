@@ -65,7 +65,10 @@ func (f *Fanin) prepare(ctx context.Context, r *run, row contract.OutboxRow) (*i
 			}
 			r.part = partNamed{}
 			if ne.Entity == "release_content" && key == "work_id" {
-				r.part = r.partOf(ne.Properties["part_id"])
+				var err error
+				if r.part, err = r.partOf(ctx, ne.Properties["part_id"]); err != nil {
+					return nil, nil, err
+				}
 			}
 			v, ck, rf := f.property(ctx, r, ne.Entity, key, c)
 			if rf != nil {

@@ -229,6 +229,22 @@ func (q *Queries) PartLabels(ctx context.Context, workID int64) ([]string, error
 	return items, nil
 }
 
+const partNames = `-- name: PartNames :one
+SELECT COALESCE(label, '')::text AS label, COALESCE(subtitle, '')::text AS subtitle FROM canon.work_part WHERE id = $1
+`
+
+type PartNamesRow struct {
+	Label    string
+	Subtitle string
+}
+
+func (q *Queries) PartNames(ctx context.Context, id int64) (PartNamesRow, error) {
+	row := q.db.QueryRow(ctx, partNames, id)
+	var i PartNamesRow
+	err := row.Scan(&i.Label, &i.Subtitle)
+	return i, err
+}
+
 const personAliasByID = `-- name: PersonAliasByID :one
 SELECT id, name, latin, lang, field_state, version, created_at, updated_at, person_id FROM canon.person_alias WHERE id = $1
 `
