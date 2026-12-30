@@ -48,11 +48,13 @@ func JoinWork(ctx context.Context, db store.DBTX, cs commit.Changeset, ref strin
 			}
 		}
 	}
+	for alias, id := range cite {
+		if cs, err = CiteAlias(ctx, db, cs, alias, id); err != nil {
+			return cs, err
+		}
+	}
 	if len(duplicate) > 0 {
 		cs, _ = cs.Omitting(duplicate...)
-	}
-	for alias, id := range cite {
-		cs = cs.Citing(alias, id)
 	}
 	return cs.Citing(ref, work), nil
 }

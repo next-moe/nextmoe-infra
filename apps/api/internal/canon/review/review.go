@@ -284,7 +284,7 @@ func resolve(ctx context.Context, db *pgxpool.Pool, cs commit.Changeset, questio
 			if cs, err = cite(ctx, db, cs, q, a.Use); err != nil {
 				return cs, err
 			}
-			err = usePerson(ctx, db, before, q, a.Use, &cs)
+			cs = usePerson(before, cs, q, a.Use)
 		case a.Adopt != 0:
 			// Taken over by a todo accepted before this one: the same entity,
 			// now canon's, under the same id.
@@ -295,7 +295,7 @@ func resolve(ctx context.Context, db *pgxpool.Pool, cs commit.Changeset, questio
 				if cs, err = cite(ctx, db, cs, q, a.Adopt); err != nil {
 					return cs, err
 				}
-				err = usePerson(ctx, db, before, q, a.Adopt, &cs)
+				cs = usePerson(before, cs, q, a.Adopt)
 				break
 			}
 			err = adopt(ctx, db, &cs, q, a.Adopt, by)
@@ -322,8 +322,16 @@ func resolve(ctx context.Context, db *pgxpool.Pool, cs commit.Changeset, questio
 }
 
 func cite(ctx context.Context, db *pgxpool.Pool, cs commit.Changeset, q fanin.Question, id int64) (commit.Changeset, error) {
-	if q.Entity == "work" {
+	switch q.Entity {
+	case "work":
 		return fanin.JoinWork(ctx, db, cs, q.Ref, id)
+	case "person_alias":
+		if ok, err := store.New(db).PersonAliasExists(ctx, id); err != nil {
+			return cs, err
+		} else if !ok {
+			return cs, Invalid(fmt.Sprintf("person alias %d does not exist", id))
+		}
+		return fanin.CiteAlias(ctx, db, cs, q.Ref, id)
 	}
 	return cs.Citing(q.Ref, id), nil
 }
@@ -351,21 +359,16 @@ func settleCited(cs commit.Changeset, i int, q fanin.Question, a Answer) (commit
 
 // usePerson records the authority the name was printed under on the alias it
 // turned out to be.
-func usePerson(ctx context.Context, db *pgxpool.Pool, before commit.Changeset, q fanin.Question, alias int64, cs *commit.Changeset) error {
+func usePerson(before, cs commit.Changeset, q fanin.Question, alias int64) commit.Changeset {
 	if q.Entity != "person_alias" {
-		return nil
-	}
-	if ok, err := store.New(db).PersonAliasExists(ctx, alias); err != nil {
-		return err
-	} else if !ok {
-		return Invalid(fmt.Sprintf("person alias %d does not exist", alias))
+		return cs
 	}
 	for _, ch := range before.Changes {
 		if ch.Ref == q.Ref && ch.Authority != "" {
 			cs.Changes = append(slices.Clone(cs.Changes), commit.Change{Entity: "person_alias", ID: alias, Authority: ch.Authority})
 		}
 	}
-	return nil
+	return cs
 }
 
 // learnPersons adds the person behind every alias that was cited instead of

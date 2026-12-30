@@ -397,10 +397,14 @@ func CiteByAuthority(ctx context.Context, db store.DBTX, cs commit.Changeset) (c
 			return cs, err
 		}
 		if identity.NameKey(a.Name) == identity.NameKey(str(ch.Values["name"])) {
-			cs = cs.Citing(ch.Ref, a.ID)
+			if cs, err = CiteAlias(ctx, db, cs, ch.Ref, a.ID); err != nil {
+				return cs, err
+			}
 			i = -1
 		} else if p := str(ch.Values["person_id"]); p != "" {
-			cs = cs.Citing(strings.TrimPrefix(p, "ref:"), a.PersonID)
+			if cs, err = citePerson(ctx, db, cs, strings.TrimPrefix(p, "ref:"), a.PersonID); err != nil {
+				return cs, err
+			}
 			i = -1
 		}
 	}

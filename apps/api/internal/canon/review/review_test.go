@@ -318,6 +318,49 @@ func TestAFirstTranslationUnderANameOnlyItBringsIsAsked(t *testing.T) {
 	}
 }
 
+func TestASecondSpellingGoesToThePersonTheFirstOneIs(t *testing.T) {
+	w := newWorld(t, registry.ModeReview)
+	n := canontest.ISBN()
+	who, also := "和ヶ原 "+n+"郎", "和ケ原"+n+"郎"
+	w.book("a", canontest.Title("の庭"), canontest.ISBN(), who, "")
+	w.run()
+	first, err := review.Accept(ctx, w.client, w.one().ID, grok, review.Decision{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	series := canontest.Title("の森")
+	var work int64
+	for _, lead := range []struct{ name, title string }{{"b", series}, {"c", series + " ２"}, {"d", canontest.Title("の海")}} {
+		isbn := canontest.ISBN()
+		w.book(lead.name, lead.title, isbn, who, "")
+		w.pool.AddRecord("ndl:"+isbn+"b", "ndl", map[string]any{"creators": []map[string]any{{"name": also}}})
+		cs := w.pool.Rows[len(w.pool.Rows)-1].Row.Changeset
+		cs.Entities = append(cs.Entities, canontest.New("alias.a.r1", "person_alias",
+			props{"person_id": canontest.Ref("person.a"), "name": canontest.Cite("ndl:"+isbn+"b", also, "creators.0.name")}))
+		w.run()
+		answers := map[string]review.Answer{"alias.a": {Use: first["alias.a"]}}
+		if lead.name == "c" {
+			answers = map[string]review.Answer{"work": {Use: work}}
+		}
+		got, err := review.Accept(ctx, w.client, w.one().ID, grok, review.Decision{Answers: answers})
+		if err != nil {
+			t.Fatalf("%s: %v (%v)", lead.name, err, questions(t, w.one()))
+		}
+		if lead.name == "b" {
+			work = got["work"]
+		}
+		if got["person.a"] != first["person.a"] {
+			t.Errorf("%s: the pool learns person %d, want %d", lead.name, got["person.a"], first["person.a"])
+		}
+	}
+	if n := canontest.Count(t, w.client, `person_alias WHERE person_id = $1`, first["person.a"]); n != 2 {
+		t.Errorf("the person has %d names, want the two spellings", n)
+	}
+	if n := canontest.Count(t, w.client, `person_alias WHERE name = $1 AND person_id <> $2`, also, first["person.a"]); n != 0 {
+		t.Errorf("%d people made for the second spelling", n)
+	}
+}
+
 func TestALegacyNameAndItsPersonKeepTheirIDs(t *testing.T) {
 	w := newWorld(t, registry.ModeReview)
 	who := author()
