@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	_ "embed"
+	"regexp"
 	"strings"
 
 	"api/internal/canon/store"
@@ -50,7 +51,8 @@ func Search(ctx context.Context, q Querier, entity, medium, text string, limit i
 }
 
 // searchPattern lets a name key's punctuation (「・」, "-") be left out; a title
-// key has none.
+// key has none. Symbols alone find only the name that is just those symbols:
+// two illustrators are credited as 「▽」 and 「△○□×」.
 func searchPattern(text string) string {
 	var parts []string
 	for _, r := range TitleKey(text) {
@@ -59,6 +61,9 @@ func searchPattern(text string) string {
 		} else {
 			parts = append(parts, string(r))
 		}
+	}
+	if k := NameKey(text); len(parts) == 0 && k != "" {
+		return "^" + regexp.QuoteMeta(k) + "$"
 	}
 	return strings.Join(parts, `[-・.,'&]*`)
 }

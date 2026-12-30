@@ -19,12 +19,15 @@ func TestSearchPattern(t *testing.T) {
 		{"エリック・メイ", NameKey("エリックメイ"), true},
 		{"ゼロの", TitleKey("ゼロから始める"), false},
 		{"a.*b", TitleKey("axxb"), false},
+		{"・", NameKey("エリック・メイ"), false},
+		{"△○□×", NameKey("△○□×"), true},
+		{".*", NameKey("エリック・メイ"), false},
 	} {
 		if got := regexp.MustCompile(searchPattern(c.typed)).MatchString(c.key); got != c.want {
 			t.Errorf("%q in %q: %v", c.typed, c.key, got)
 		}
 	}
-	if p := searchPattern("※！？"); p != "" {
-		t.Errorf("symbols alone give the pattern %q, which would match every name", p)
+	if p := searchPattern(" \u3000"); p != "" {
+		t.Errorf("spaces alone give the pattern %q, which would match every name", p)
 	}
 }

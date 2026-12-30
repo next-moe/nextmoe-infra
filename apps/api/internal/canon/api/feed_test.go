@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"api/internal/canon/canontest"
@@ -93,6 +94,23 @@ func TestSearchReadsWidthScriptAndNames(t *testing.T) {
 	get(t, h, "/v3/catalog/persons?q="+url.QueryEscape("！？"), &persons)
 	if len(persons.Items) != 0 {
 		t.Errorf("symbols alone found %d persons", len(persons.Items))
+	}
+
+	symbols := strings.Map(func(r rune) rune { return '△' + r - '0' }, tag)
+	made, err := commit.New(client).Apply(ctx, commit.Changeset{Actor: commit.Actor{Kind: commit.ActorSystem, Key: "t"}, Changes: []commit.Change{
+		{Ref: "s", Entity: "person", Values: map[string]commit.Value{}},
+		{Entity: "person_alias", Values: map[string]commit.Value{"person_id": v("ref:s"), "name": v(symbols), "lang": v("ja")}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	get(t, h, "/v3/catalog/persons?q="+url.QueryEscape(symbols), &persons)
+	if len(persons.Items) != 1 || persons.Items[0].ID != id(made.IDs["s"]) {
+		t.Errorf("a name of symbols alone found %+v", persons.Items)
+	}
+	get(t, h, "/v3/catalog/persons?q="+url.QueryEscape(symbols[:len(symbols)-3]), &persons)
+	if len(persons.Items) != 0 {
+		t.Errorf("part of a name of symbols found %d persons", len(persons.Items))
 	}
 }
 
