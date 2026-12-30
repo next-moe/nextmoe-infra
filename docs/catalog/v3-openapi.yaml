@@ -208,6 +208,7 @@ components:
             - author
             - illustrator
             - original_work
+            - original_concept
             - character_design
             - translator
             - publisher
