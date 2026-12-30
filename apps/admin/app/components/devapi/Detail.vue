@@ -322,6 +322,17 @@ const handleConfigUpdated = () => {
         @revoke="askRevoke"
         @delete="askDeleteKey"
       />
+
+      <DevapiOgKeys
+        v-if="!isArchived"
+        :client-id="clientId"
+        :app-name="app.name"
+        :blocked-reason="
+          app.dev_enabled
+            ? ''
+            : '应用未启用：暂不能生成分享图密钥，已有密钥也不可用。'
+        "
+      />
     </template>
 
     <DevapiConfigModal

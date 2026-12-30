@@ -4,6 +4,7 @@ export interface DevUserLogin {
   redirect_uris: string[]
   scopes: string[]
   pkce_required: boolean
+  confidential: boolean
 }
 
 export interface DevApp {
@@ -23,7 +24,7 @@ export interface DevApp {
 
 export type DevPolicyMode = 'self_service' | 'approval' | 'disabled'
 
-// Keyed by capability (app.create / app.manage / key.mint).
+// Keyed by capability (app.create / app.manage / key.mint / og_key.mint).
 export type DevPolicies = Record<string, DevPolicyMode>
 
 export interface DevKey {

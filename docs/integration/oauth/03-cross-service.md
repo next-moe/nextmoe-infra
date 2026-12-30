@@ -4,7 +4,7 @@
 
 服务到服务（kungal / moyu / galgame_wiki 等）批量拉用户公开资料的端点。这些下游服务**不在本地缓存** `users.name` / `users.avatar`，渲染时按 `user_id` 列表回拉。
 
-**鉴权**：OAuth Client Basic Auth（`Authorization: Basic base64(client_id:client_secret)`），**不是**终端用户 JWT。任何已注册的 OAuth Client 都可以调用。
+**鉴权**：OAuth Client Basic Auth（`Authorization: Basic base64(client_id:client_secret)`），**不是**终端用户 JWT。管理台建的 OAuth Client 都可以调用；开发者平台的自助应用不行（401），它们的 `client_secret` 只用于登录。
 
 | 端点 | 方法 | 用途 |
 |------|------|------|
@@ -76,7 +76,7 @@
 **注意**：响应中**不包含** `email`、`moemoepoint` 等隐私字段（`created_at` 是公开的注册时间，**已包含**——见上表）。
 若调用方需要邮箱（如发邮件通知），应该走专门的 RPC 而不是渲染管线。
 
-**客户端实现**：OAuth 这边**不发布 SDK 代码**。每个 consumer 自己实现一个薄客户端（30 行起步，按工作负载需要加 TTL 缓存 / singleflight / 分片）。完整的实现指南、可直接复用的 Go 参考代码、以及决定层级的判断标准，见 [docs/migration/user/08-downstream-integration.md §4](../../migration/user/08-downstream-integration.md#4-客户端实现指南)。
+**客户端实现**：OAuth 这边**不发布 SDK 代码**。每个 consumer 自己实现一个薄客户端（30 行起步，按工作负载需要加 TTL 缓存 / singleflight / 分片）。完整的实现指南、可直接复用的 Go 参考代码、以及决定层级的判断标准，见 [18-user-client.md](./18-user-client.md)。
 
 ---
 

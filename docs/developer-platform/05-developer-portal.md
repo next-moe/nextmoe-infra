@@ -61,14 +61,18 @@
     "scopes": ["openid", "profile"] } }
 ```
 
-给出它 → app 置 `is_public=true`、`grants=["authorization_code","refresh_token"]`,scope 并入 `allowed_scopes`(`openid` 自动补)。**不给 → 完全保持原样**,本字段出现前注册的每个 app 行为逐字节不变。`user_login` 是**整体替换**而非 patch:否则删掉一个回调将永远做不到,而废弃的回调正是最该能删的东西。**但整块关不掉**——至少要一个回调 URI,没有「取消登录能力」这条路;自 2026-08-29 起这一位还决定了这个应用**永远删不掉、只能归档**,见 [§9.5](#95-应用生命周期删除取代停用2026-08-29)。
+给出它 → app 置 `grants=["authorization_code","refresh_token"]`,scope 并入 `allowed_scopes`(`openid` 自动补),`is_public` 由可选的 `confidential` 决定(见下)。**不给 → 完全保持原样**,本字段出现前注册的每个 app 行为逐字节不变。`user_login` 是**整体替换**而非 patch:否则删掉一个回调将永远做不到,而废弃的回调正是最该能删的东西。**但整块关不掉**——至少要一个回调 URI,没有「取消登录能力」这条路;自 2026-08-29 起这一位还决定了这个应用**永远删不掉、只能归档**,见 [§9.5](#95-应用生命周期删除取代停用2026-08-29)。
 
 **门户表面(2026-09-09 补齐)**:建应用弹窗仍只收 `name` / `description`,`user_login` 的开启与编辑在**应用详情页的「用户登录」卡片**上,提交的就是本节这个 `PATCH /dev/apps/:client_id`(闸同 §9 的编辑/删除,即 `app.manage`);既然整块关不掉,卡片上也就没有「关闭」这个动作。在这之前本节只有 API、门户没有任何入口,而 [10 §18.2](./10-native-app-integration.md) 写着「在门户建一个带 `user_login` 的应用」——2026-09 一个下游据此判定回调地址只能由运营代注册,补这张表单就是为了关掉这条缝。
+
+**应用类型与 `client_secret`(2026-12-29)**:`user_login.confidential` 选 `true` 即机密客户端(`is_public=false`),PKCE 变为可选;不传则保持应用现有的类型,首次开启时是公开客户端。响应的 `user_login` 带 `confidential` 与 `pkce_required`。密钥只从 `POST /api/v1/dev/apps/:client_id/client-secret` 发出,响应 `{ "client_secret": "…" }` 是唯一一次明文;再调一次就换一把新的,旧的立即失效。公开客户端调用它是 400。它和吊销密钥一样**不受 `app.manage` 策略控制**,否则关掉策略就没法止损。从公开改回机密时旧密钥不会复活。
+
+**自助应用的密钥只能用来登录**。`/users/batch`、萌萌点、商店、社区、T&S、AI、图床、artifact 这些服务面用的是同一对 `client_id` / `client_secret`,所以它们改用 `VerifyServiceSecret`:自助应用(`owner_user_id` 非空)除非被运营绑定到站点(`site_id` 非空),否则一律 401。漏用会被 `internal/archtest` 的 `TestServiceFacesUseTheServiceSecret` 拦下。绑定了站点的应用由运营管理,门户不能改它的登录配置,也不能换它的密钥。
 
 **四道护栏**(开放自助注册的代价,一个都不能省):
 
 1. **回调白名单**:只收 `https://`(且不是裸 IP)与 `http://` 到 `127.0.0.1` / `[::1]` 环回。拒绝通配、fragment(隐式流的令牌通道)、userinfo(`https://example.com@evil.com/cb` 在人眼里是前者)、以及到任何非环回主机的明文 http —— 授权码就走在这个 URL 里。**`localhost` 也拒**:它过主机名解析,可以被指向别处,`127.0.0.1` 不能。
-2. **强制 PKCE**:桌面应用把二进制发给用户,里面没有秘密。标 `is_public` 即让 OAuth 服务在无 `code_challenge` 时**拒绝**它的授权码。环回回调按 **RFC 8252 §7.3 端口无关**匹配(端口是运行时才选的),scheme/host/path/query 仍精确匹配 —— 非环回 URI 永远走不到这个分支。
+2. **公开客户端强制 PKCE**:桌面应用把二进制发给用户,里面没有秘密。标 `is_public` 即让 OAuth 服务在无 `code_challenge` 时**拒绝**它的授权码。环回回调按 **RFC 8252 §7.3 端口无关**匹配(端口是运行时才选的),scheme/host/path/query 仍精确匹配 —— 非环回 URI 永远走不到这个分支。
 3. **保留名**:同意页把应用名显示在用户账号旁边,「NextMoe 官方助手」就是我们自己托管的钓鱼页。含 nextmoe / 未萌 / kungal / 官方 / official / admin 等片段一律拒。这是地板不是滤网(存心的冒充者会用同形字),配套的是同意页上不靠猜意图的**第三方标记**(`owner_user_id` 非空)。
 4. **同意 scope 白名单**(`selfServiceUserScopes`):`openid` / `profile` / `email` / `playtime:read` / `playtime:write` / **`catalog:edit`(wave R3,2026-08-17 起)** / **`catalog:read`(2026-09-06 起,见 [10 §18](./10-native-app-integration.md))** / **`preferences`(2026-09-23 起,见 [oauth 15](../integration/oauth/15-content-preferences.md))**。**`playtime:read` / `playtime:write` 仍可申请,但调 `/v2/me/playtimes` 不再需要它们**(`/v1/playtime` 已于 2026-08-27 退役)——任何已开通用户登录的应用都能读写该用户自己的时长。这两个词留在白名单里只是为了让旧授权 URL 不 400。**注意仍不在其中的**:`image:upload`、`artifact:upload` —— 自助注册不能向人索取花我们存储的权限。往这张表里加一项是**政策决定**,不是改配置;`catalog:edit` 就是这样一次政策决定,其代价已在面上收讫:第三方令牌永远 `ModerationCapped`(只能提案、不能裁决),且每用户未决提案帽 20(429)。写共享语料因此始终隔着一道人审。
 

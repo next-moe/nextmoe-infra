@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -33,17 +34,83 @@ type row struct {
 }
 
 func main() {
-	if len(os.Args) < 2 || os.Args[1] != "import" {
-		fmt.Fprintln(os.Stderr, "usage: docker inspect <containers> | config-secrets import [-apply] [-global=false] [-keys K1,K2]")
-		os.Exit(2)
+	if len(os.Args) < 2 {
+		usage()
 	}
+	switch os.Args[1] {
+	case "import":
+		runImport(os.Args[2:])
+	case "copy":
+		runCopy(os.Args[2:])
+	default:
+		usage()
+	}
+}
+
+func usage() {
+	fmt.Fprintln(os.Stderr, "usage: docker inspect <containers> | config-secrets import [-apply] [-global=false] [-keys K1,K2]")
+	fmt.Fprintln(os.Stderr, "       config-secrets copy -from <scope> -to <scope> -keys K1,K2 [-apply]")
+	os.Exit(2)
+}
+
+func runImport(args []string) {
 	fs := flag.NewFlagSet("import", flag.ExitOnError)
 	apply := fs.Bool("apply", false, "write the rows; without it only the plan is printed")
 	global := fs.Bool("global", true, "store a value every container shares once for every service; turn off when importing a project that does not share the infra environment")
 	extra := fs.String("keys", "", "comma-separated non-secret variables to import as well (secrets are always imported)")
 	note := fs.String("note", "imported from the running deployment", "audit note")
-	_ = fs.Parse(os.Args[2:])
+	_ = fs.Parse(args)
 
+	var containers []container
+	if err := json.NewDecoder(os.Stdin).Decode(&containers); err != nil {
+		slog.Error("read docker inspect JSON from stdin", "error", err)
+		os.Exit(1)
+	}
+	store, kek, existing := openStore()
+	write(store, kek, existing, plan(containers, *global, wanted(*extra)), *note, *apply)
+}
+
+// runCopy gives one scope the values another already holds, without anyone
+// seeing them. On 2026-12-11 the image client missing from `tools` was typed in
+// by hand with another service's id and secret, and the image mirror was refused
+// for the next weeks.
+func runCopy(args []string) {
+	fs := flag.NewFlagSet("copy", flag.ExitOnError)
+	from := fs.String("from", "", "scope that holds the values")
+	to := fs.String("to", "", "scope to write them to")
+	keys := fs.String("keys", "", "comma-separated variables")
+	apply := fs.Bool("apply", false, "write the rows; without it only the plan is printed")
+	_ = fs.Parse(args)
+	if *from == *to || !(goServices[*to] || *to == config.ScopeTools) {
+		usage()
+	}
+	store, kek, existing := openStore()
+	rows, err := copyPlan(existing, kek, *from, *to, strings.Split(*keys, ","))
+	if err != nil {
+		slog.Error("plan", "error", err)
+		os.Exit(1)
+	}
+	write(store, kek, existing, rows, "copied from scope "+*from, *apply)
+}
+
+func copyPlan(existing []envconfig.SecretRow, kek []byte, from, to string, keys []string) ([]row, error) {
+	var out []row
+	for _, key := range keys {
+		key = strings.TrimSpace(key)
+		i := slices.IndexFunc(existing, func(e envconfig.SecretRow) bool { return e.Scope == from && e.Key == key })
+		if i < 0 {
+			return nil, fmt.Errorf("scope %q holds no %q", from, key)
+		}
+		value, err := secretbox.Open(kek, existing[i].Cipher)
+		if err != nil {
+			return nil, fmt.Errorf("open %s: %w", key, err)
+		}
+		out = append(out, row{to, key, value})
+	}
+	return out, nil
+}
+
+func openStore() (*envconfig.Store, []byte, []envconfig.SecretRow) {
 	cfg, err := config.Load()
 	if err != nil {
 		slog.Error("load config", "error", err)
@@ -54,26 +121,21 @@ func main() {
 		slog.Error(config.KEKEnv + " is not set")
 		os.Exit(1)
 	}
-
-	var containers []container
-	if err := json.NewDecoder(os.Stdin).Decode(&containers); err != nil {
-		slog.Error("read docker inspect JSON from stdin", "error", err)
-		os.Exit(1)
-	}
-	rows := plan(containers, *global, wanted(*extra))
-
 	db, err := database.NewPostgresDB(cfg.Database)
 	if err != nil {
 		slog.Error("connect", "error", err)
 		os.Exit(1)
 	}
-	defer db.Close()
 	store := envconfig.NewStore(db.DB())
 	existing, err := store.Secrets(context.Background())
 	if err != nil {
 		slog.Error("read config_secrets", "error", err)
 		os.Exit(1)
 	}
+	return store, kek, existing
+}
+
+func write(store *envconfig.Store, kek []byte, existing []envconfig.SecretRow, rows []row, note string, apply bool) {
 	have := map[string]string{}
 	for _, e := range existing {
 		have[e.Scope+"\x00"+e.Key] = e.Fingerprint
@@ -94,18 +156,18 @@ func main() {
 			}
 		}
 		fmt.Printf("%-8s %-40s %-18s %s\n", action, r.key, scope, fp)
-		if !*apply || action == "same" {
+		if !apply || action == "same" {
 			continue
 		}
 		if _, err := store.Put(context.Background(), kek, envconfig.PutInput{
-			Action: envconfig.ActionImport, Scope: r.scope, Key: r.key, Value: r.value, Note: *note,
+			Action: envconfig.ActionImport, Scope: r.scope, Key: r.key, Value: r.value, Note: note,
 		}); err != nil {
 			slog.Error("write", "key", r.key, "scope", r.scope, "error", err)
 			os.Exit(1)
 		}
 		written++
 	}
-	if !*apply {
+	if !apply {
 		fmt.Println("dry run — nothing written; rerun with -apply")
 		return
 	}

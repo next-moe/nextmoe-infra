@@ -240,6 +240,7 @@ func (r *Repository) AppReferences(ctx context.Context, clientID string) (AppRef
 		into  *int64
 	}{
 		{"developer_api_keys", &out.Keys},
+		{"developer_og_keys", &out.Keys},
 		{"developer_api_usage", &out.Usage},
 		{"store_purchase_links", &out.StoreLinks},
 		{"store_coupon_links", &out.StoreLinks},

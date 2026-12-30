@@ -56,6 +56,7 @@
 
 - [快速上手](https://developer.nextmoe.dev/docs/quickstart.md) — 不注册、不带密钥，一分钟发出第一个 NextMoe API v2 请求：读懂响应、按需取块、用外部 id 反查；量大了再自助铸密钥。
 - [鉴权与凭据](https://developer.nextmoe.dev/docs/authentication.md) — NextMoe API v2 的三种身份：不带凭据（读目录就够）、应用密钥 nmk_ 与用户 OAuth 访问令牌，各自覆盖哪些路径前缀、怎么获取、失败时返回什么。
+- [接入 NextMoe 登录](https://developer.nextmoe.dev/docs/oauth-login.md) — 让用户用 NextMoe 账号登录你的网站或应用：自助创建应用、授权码 + PKCE 全流程、可直接运行的示例、本地调试方法与报错对照。
 - [数据模型](https://developer.nextmoe.dev/docs/concepts.md) — NextMoe 目录的领域模型：六源对齐与出处、实体族与它们之间的边、外部 id 反查、合并与重定向、内容分级与认领。
 - [API 设计原则](https://developer.nextmoe.dev/docs/design.md) — NextMoe 开放 API v2 的设计公理、对调用方的稳定性承诺、客户端必须遵守的三条契约，以及我们承诺不会做的事。
 - [请求与响应](https://developer.nextmoe.dev/docs/conventions.md) — NextMoe API v2 的通用线格式：无信封、object 判别符、字符串 id、时间格式、null 语义、参数解析规则与请求关联头。
@@ -72,6 +73,7 @@
 - [收藏夹](https://developer.nextmoe.dev/docs/folders.md) — /v2/me/folders 的收藏夹与条目、folder:read / folder:write、公开读取、持有者名单，以及审核面。
 - [评分排行榜](https://developer.nextmoe.dev/docs/rankings.md) — 用 /v2/catalog/rankings 做游戏排行：跨 VNDB、Bangumi、DLsite、批评空间、NextMoe、HowLongToBeat 的共识分，或任一来源单独排名；每个数字怎么读、常见榜单的现成查询、全部筛选项。
 - [原生桌面应用接入](https://developer.nextmoe.dev/docs/native-app.md) — Tauri / Wails 写的游戏管理器怎么读 /v2/catalog：用用户访问令牌而不是塞进二进制的应用密钥，环回回调 + PKCE 的完整流程与两份代码骨架。
+- [分享图](https://developer.nextmoe.dev/docs/share-cards.md) — 让链接分享到社交平台时带一张 1200×630 的预览图：自助生成密钥、给链接签名、写进 og:image，附 Node、PHP、Python、Go 示例与报错对照。
 - [生产最佳实践](https://developer.nextmoe.dev/docs/best-practices.md) — 把 NextMoe API 接进生产环境前该检查的事：密钥保管、客户端契约、请求数、错误处理、缓存与监控。
 - [moyu 补丁面接入](https://developer.nextmoe.dev/docs/moyu-patches.md) — 接入 /v2/moyu 只读面：一部游戏在 鲲 Galgame 补丁（www.moyu.moe）上有哪些补丁资源。任意有效应用密钥即可调用，无需 scope；refs= 批量反查、catalog_work_id 回填游戏信息、两种错误方言与缓存约定。
 - [sticker 表情包面接入](https://developer.nextmoe.dev/docs/sticker-packs.md) — 接入 /v2/sticker 只读面：按 catalog 作品与角色身份索引的 Galgame 表情包素材。任意有效应用密钥即可调用，无需 scope；多语言标题、cursor 翻页、与 catalog 的连接方式、错误与缓存。
@@ -90,6 +92,7 @@
 - https://developer.nextmoe.dev/docs/mcp.md — AI / MCP 接入
 - https://developer.nextmoe.dev/docs/quickstart.md — 快速上手
 - https://developer.nextmoe.dev/docs/authentication.md — 鉴权与凭据
+- https://developer.nextmoe.dev/docs/oauth-login.md — 接入 NextMoe 登录
 - https://developer.nextmoe.dev/docs/concepts.md — 数据模型
 - https://developer.nextmoe.dev/docs/design.md — API 设计原则
 - https://developer.nextmoe.dev/docs/conventions.md — 请求与响应
@@ -106,6 +109,7 @@
 - https://developer.nextmoe.dev/docs/folders.md — 收藏夹
 - https://developer.nextmoe.dev/docs/rankings.md — 评分排行榜
 - https://developer.nextmoe.dev/docs/native-app.md — 原生桌面应用接入
+- https://developer.nextmoe.dev/docs/share-cards.md — 分享图
 - https://developer.nextmoe.dev/docs/best-practices.md — 生产最佳实践
 - https://developer.nextmoe.dev/docs/moyu-patches.md — moyu 补丁面接入
 - https://developer.nextmoe.dev/docs/sticker-packs.md — sticker 表情包面接入

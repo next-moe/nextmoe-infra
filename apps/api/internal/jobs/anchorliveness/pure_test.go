@@ -96,11 +96,14 @@ func TestValidateOptsDSNAndEGDSN(t *testing.T) {
 }
 
 func TestFreshEnoughThreshold(t *testing.T) {
-	assert.False(t, FreshEnough(0, 0))
-	assert.False(t, FreshEnough(969, 1000), "96.9% must refuse")
-	assert.True(t, FreshEnough(970, 1000), "97% must pass")
-	assert.False(t, FreshEnough(96, 100))
-	assert.True(t, FreshEnough(97, 100))
+	assert.False(t, FreshEnough(0, 0, false))
+	assert.False(t, FreshEnough(0, 0, true))
+	assert.False(t, FreshEnough(969, 1000, false), "96.9% must refuse")
+	assert.True(t, FreshEnough(970, 1000, false), "97% must pass")
+	assert.False(t, FreshEnough(96, 100, false))
+	assert.True(t, FreshEnough(97, 100, false))
+	assert.True(t, FreshEnough(900, 1000, true), "a finished pass passes at 90%")
+	assert.False(t, FreshEnough(899, 1000, true), "a finished pass that lost a page must refuse")
 }
 
 func TestSQLBuilders(t *testing.T) {

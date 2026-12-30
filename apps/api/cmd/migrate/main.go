@@ -385,6 +385,9 @@ func getAllModels() []any {
 		&devapi.DeveloperAPIKey{},
 		&devapi.DeveloperAPIUsage{},
 		&devapi.PolicyOverride{},
+		// 2026-12-29: developer_og_keys, the keys sites sign nextmoe-og share-card
+		// URLs with, sealed with KUN_CONFIG_KEK. A new table, nothing to convert.
+		&devapi.OGKey{},
 
 		// NOTE: artifact models (Artifact/Manifest) moved to the dedicated
 		// kun_artifacts DB — migrated by cmd/artifact's AutoMigrate, not here.

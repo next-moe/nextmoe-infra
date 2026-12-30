@@ -40,6 +40,8 @@ type Options struct {
 	ResolveAmbiguous bool
 	ConflictsOut     string
 	StaleAnchorsOut  string
+	// Steam lets bgm-type4-gated admit a subject on its adult flag alone.
+	Steam SteamBook
 }
 
 type Stats struct {
@@ -80,13 +82,14 @@ type Importer struct {
 	resolveAmbiguous bool
 	conflictsOut     string
 	staleAnchorsOut  string
+	steam            SteamBook
 }
 
 func New(catalog, eg *gorm.DB, opts Options) *Importer {
 	return &Importer{
 		catalog: catalog, eg: eg, dryRun: opts.DryRun, limit: opts.Limit,
 		resolveAmbiguous: opts.ResolveAmbiguous, conflictsOut: opts.ConflictsOut,
-		staleAnchorsOut: opts.StaleAnchorsOut,
+		staleAnchorsOut: opts.StaleAnchorsOut, steam: opts.Steam,
 	}
 }
 

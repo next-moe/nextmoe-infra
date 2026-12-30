@@ -70,7 +70,7 @@ description: Tauri / Wails 写的游戏管理器怎么读 /v2/catalog：用用�
 }
 ```
 
-- **强制 PKCE**。开了用户登录的应用一律是 public client，OAuth 服务在缺 `code_challenge` 时拒签授权码。你**不需要**、也**不应该**在客户端里放 `client_secret`。
+- **应用类型选「桌面、手机应用」**，这是默认值，强制 PKCE：换令牌时没有 `code_verifier` 就拒绝。你**不需要**、也**不应该**在客户端里放 `client_secret`。
 - **回调只收环回**。`http://127.0.0.1/callback` 与 `http://[::1]/callback` 是仅有的明文形状。`localhost` 按名拒——它过主机名解析，可以被指向别处，`127.0.0.1` 不能。自定义 scheme（`myapp://callback`）**不支持**，注册时就被拒。
 - **端口无关匹配**（RFC 8252 §7.3）。注册时写不写端口都行，服务端比对环回回调时忽略端口，scheme / host / path / query 仍精确匹配。运行时监听哪个临时端口由你决定，不必回控制台改注册。
 

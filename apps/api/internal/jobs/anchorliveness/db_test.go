@@ -229,6 +229,52 @@ func TestEGFreshnessGuardRefusesAndWritesNothing(t *testing.T) {
 	assert.Nil(t, deadAt(t, model.EntityTypeWork, w, src, "100"))
 }
 
+func TestEGFinishedPassMarksRowsGoneUpstream(t *testing.T) {
+	requireDB(t)
+	ctx := context.Background()
+	ln := withFloor(findLane(t, SourceEG, EntityWork), 1)
+	now := time.Now()
+	for _, tc := range []struct {
+		name     string
+		gone     int
+		finished time.Duration
+		refused  bool
+	}{
+		{"finished pass, 6 of 100 gone", 6, time.Hour, false},
+		{"last finished pass is too old", 6, 5 * 24 * time.Hour, true},
+		{"finished pass that lost a page", 11, time.Hour, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clean(t)
+			src := sourceID(t, SourceEG)
+			for i := 1; i <= 100; i++ {
+				ts := now
+				if i > 100-tc.gone {
+					ts = now.Add(-150 * 24 * time.Hour)
+				}
+				require.NoError(t, testDB.Exec(
+					`INSERT INTO anchorliveness_eg.games (id, synced_at) VALUES (?, ?)`, i, ts).Error)
+			}
+			require.NoError(t, testDB.Exec(
+				`INSERT INTO anchorliveness_eg.sync_cursor (table_name, finished_at) VALUES ('games', ?), ('brands', ?)`,
+				now.Add(-tc.finished), now).Error)
+			w := mkEntity(t, model.EntityTypeWork, "gone")
+			mkRef(t, model.EntityTypeWork, model.LinkKindExact, w, src, "100", false)
+
+			st, err := RunWithDB(ctx, testDB, testEG, runOpts(t, SourceEG, true, []Lane{ln}))
+			if tc.refused {
+				require.Error(t, err)
+				assert.EqualValues(t, 1, st.LanesRefused)
+				assert.Nil(t, deadAt(t, model.EntityTypeWork, w, src, "100"))
+				return
+			}
+			require.NoError(t, err)
+			assert.EqualValues(t, 1, st.Per[EntityWork].Mark)
+			assert.NotNil(t, deadAt(t, model.EntityTypeWork, w, src, "100"))
+		})
+	}
+}
+
 func TestReceiptsOneLinePerWrite(t *testing.T) {
 	requireDB(t)
 	clean(t)

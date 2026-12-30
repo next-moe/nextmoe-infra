@@ -151,7 +151,7 @@ was starting a second copy of one that was already up.
 
 - **To change a contract**: edit only these source files here → go to `../nextmoe-docs` and run `pnpm docs:sync --write` (pushes the mirrors out to forum/patch) → `pnpm docs:audit` (`docs:check` verifies mirror consistency + `docs:verify` verifies source == code) should report 0 error. If another session may be writing the same sibling repos, hold only the paths you touch and never switch a shared checkout's branch.
 - The **source of truth for active contracts is in the code** (`cmd/oauth`, `cmd/image`, `cmd/artifact`, `cmd/catalog`, and their handlers). `internal/galgameapp` now implements only the public 410 tombstone. When code changes, update the owning source docs in the same PR; `docs:verify` catches code/doc drift.
-- Unified docs portal: `docs-kungal.nextmoe.dev`; read the full ownership model (Tier A/B/C) from the sibling checkout at `../nextmoe-docs/docs/_meta/ownership.md` (relative to this repository root).
+- Two public doc sites, split by purpose: `docs.nextmoe.dev` (repo `nextmoe-docs`) explains architecture and design; everything about integrating and debugging lives on the developer platform, `developer.nextmoe.dev/docs` (`apps/developer/docs`). Read the full ownership model (Tier A/B/C) from the sibling checkout at `../nextmoe-docs/docs/_meta/ownership.md` (relative to this repository root).
 
 ## Database schema changes → you must remind about migrations
 

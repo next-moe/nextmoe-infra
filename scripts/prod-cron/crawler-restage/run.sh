@@ -88,12 +88,25 @@ on_exit() {
 trap on_exit EXIT
 echo "=== crawler restage start $(date -u '+%F %T')Z ==="
 
-# Each entry is <database>:<table whose row count is the health of the copy>.
-SRCS="dlsite:works getchu:items howlongtobeat:games"
+# Each entry is <database>:<table whose row count is the health of the copy>:
+# <column the crawler moves on every pass that fetched something>.
+SRCS="dlsite:works:fetched_at getchu:items:fetched_at howlongtobeat:games:synced_at"
+
+# A dead crawler passes every check below: its copy is whole, only old. From
+# 2026-09-24 to 2026-12-29 the HowLongToBeat crawl fetched nothing, and 13
+# weekly runs swapped in the same 95,910 rows and reported success.
+MAX_HOURS=${MAX_HOURS:-72}
+# HowLongToBeat refreshes known games and searches for new ones separately. On
+# 2026-12-29 the refresh worked and the search was cut off at page 61 of 3,934,
+# which no newest row shows. A complete search list is due every week.
+MAX_LIST_DAYS=${MAX_LIST_DAYS:-15}
+STALE=""
 
 for src in $SRCS; do
   db=${src%%:*}
-  tbl=${src##*:}
+  rest=${src#*:}
+  tbl=${rest%%:*}
+  col=${rest#*:}
   echo "--- $db ---"
 
   # 1. Pull. -Fc so the restore can run in parallel later if it ever needs to,
@@ -133,6 +146,16 @@ for src in $SRCS; do
     MIN=$((OLD * 70 / 100))
     [ "$NEW" -ge "$MIN" ] || { echo "FATAL: $db.$tbl new=$NEW < 70% of live=$OLD"; exit 1; }
   fi
+  AGE=$(docker exec "$PG" psql -U postgres -d "${db}_next" -tAc \
+    "SELECT COALESCE(floor(extract(epoch FROM now() - max($col)) / 3600)::int, 999999) FROM $tbl")
+  echo "  newest $tbl.$col: ${AGE}h old (alert at >=${MAX_HOURS}h)"
+  [ "$AGE" -lt "$MAX_HOURS" ] || STALE="$STALE $db:${AGE}h"
+  if [ "$db" = howlongtobeat ]; then
+    DAYS=$(docker exec "$PG" psql -U postgres -d "${db}_next" -tAc \
+      "SELECT COALESCE(floor(extract(epoch FROM now() - max(finished_at)) / 86400)::int, 999999) FROM sync_cursor")
+    echo "  search list last read to the end ${DAYS}d ago (alert at >=${MAX_LIST_DAYS}d)"
+    [ "$DAYS" -lt "$MAX_LIST_DAYS" ] || STALE="$STALE $db-search-list:${DAYS}d"
+  fi
 
   # 5. Swap. A rename needs the database to have no other sessions; the weekly
   #    consumers connect only while they run, so a leftover session here means
@@ -150,6 +173,11 @@ for src in $SRCS; do
   rm -f "dump/$db.dump"
   echo "  swapped"
 done
+
+if [ -n "$STALE" ]; then
+  echo "no new data from:$STALE"
+  /root/lib/alert.sh "[crawler] no new data from:$STALE" "$BASE/$LOG" || echo "alert delivery failed"
+fi
 
 echo "=== crawler restage done $(date -u '+%F %T')Z ==="
 find logs -name 'run-*.log' ! -name "run-$(date -u +%F).log" -exec gzip -qf {} \;
