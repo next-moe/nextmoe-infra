@@ -134,7 +134,7 @@ func Legacy(t *testing.T, db *sql.DB) {
 		CREATE TABLE catalog_work (id bigint PRIMARY KEY, medium_id smallint, display_name text, deleted_at timestamptz);
 		CREATE TABLE catalog_work_title (work_id bigint, title text, mt_model text);
 		CREATE TABLE catalog_person (id bigint PRIMARY KEY, deleted_at timestamptz);
-		CREATE TABLE catalog_credit_name (id bigint PRIMARY KEY, person_id bigint, name text,
+		CREATE TABLE catalog_credit_name (id bigint PRIMARY KEY, person_id bigint, name text, link_visibility smallint NOT NULL DEFAULT 0,
 			name_norm text GENERATED ALWAYS AS (lower(normalize(name, NFKC))) STORED);
 		CREATE TABLE catalog_name_alias (credit_name_id bigint, name_norm text);
 		CREATE TABLE catalog_credit (credit_name_id bigint, work_id bigint);

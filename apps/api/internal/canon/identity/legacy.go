@@ -155,11 +155,12 @@ func Adoptable(ctx context.Context, q Querier, entity, medium string, id int64) 
 }
 
 // LegacyPerson is the person a legacy credit name hangs under; 0 when it
-// stands alone and gets a person of its own (D19).
+// stands alone, or the legacy catalog hides the link, and it gets a person of
+// its own (D19).
 func LegacyPerson(ctx context.Context, q Querier, creditName int64) (int64, error) {
 	var person int64
 	err := q.QueryRow(ctx, `SELECT COALESCE(p.id, 0) FROM `+LegacySchema+`.catalog_credit_name t
-		LEFT JOIN `+LegacySchema+`.catalog_person p ON p.id = t.person_id AND p.deleted_at IS NULL WHERE t.id = $1`, creditName).Scan(&person)
+		LEFT JOIN `+LegacySchema+`.catalog_person p ON p.id = t.person_id AND p.deleted_at IS NULL AND t.link_visibility = 0 WHERE t.id = $1`, creditName).Scan(&person)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}

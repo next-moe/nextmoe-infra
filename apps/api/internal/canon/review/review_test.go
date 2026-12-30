@@ -391,6 +391,28 @@ func TestALegacyNameAndItsPersonKeepTheirIDs(t *testing.T) {
 	}
 }
 
+func TestAHiddenLinkToALegacyPersonIsNotCarriedOver(t *testing.T) {
+	w := newWorld(t, registry.ModeReview)
+	who := author()
+	base := rand.Int64N(1_000_000_000) + 8_000_000_000
+	for _, q := range []string{
+		fmt.Sprintf(`INSERT INTO %s.catalog_person VALUES (%d, NULL)`, identity.LegacySchema, base),
+		fmt.Sprintf(`INSERT INTO %s.catalog_credit_name (id, person_id, name, link_visibility) VALUES (%d, %d, '%s', 1)`, identity.LegacySchema, base+1, base, who),
+		fmt.Sprintf(`INSERT INTO %s.catalog_credit VALUES (%d, 1)`, identity.LegacySchema, base+1),
+	} {
+		canontest.Exec(t, w.client, q)
+	}
+	w.book("l", canontest.Title("の庭"), canontest.ISBN(), who, "")
+	w.run()
+	ids, err := review.Accept(ctx, w.client, w.one().ID, grok, review.Decision{Answers: map[string]review.Answer{"alias.a": {Adopt: base + 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids["alias.a"] != base+1 || ids["person.a"] == base {
+		t.Errorf("ids %v, want the name's own id and a person other than %d", ids, base)
+	}
+}
+
 func TestOmittingLeavesOutWhatPointsAtIt(t *testing.T) {
 	w := newWorld(t, registry.ModeReview)
 	isbn, who := canontest.ISBN(), author()
