@@ -111,6 +111,27 @@ func TestEntailment(t *testing.T) {
 	}
 }
 
+func TestALatinTermIsNotReadOutOfALongerString(t *testing.T) {
+	for _, c := range []struct {
+		value, line string
+		want        bool
+	}{
+		{"paperback", `"sku": "62f1a6c09e4d7b0013"`, false},
+		{"paperback", "規格：A6", true},
+		{"paperback", "Ａ６判・320ページ", true},
+		{"paperback", "id 9a60, A6判", true},
+		{"paperback", "310p ; 15cm", true},
+		{"paperback", "310p ; 115cm", false},
+		{"hardcover", "412p ; 20cm", true},
+		{"hardcover", "412p ; 120cm", false},
+		{"digital", "DIGITAL版", true},
+	} {
+		if got := Entails(prop(registry.ShapeVocab, "format"), c.value, Excerpt{Lines: []string{c.line}}); got != c.want {
+			t.Errorf("%s on %q: %v", c.value, c.line, got)
+		}
+	}
+}
+
 func TestAPriceLineGivesEachAmountItsBasis(t *testing.T) {
 	both := []string{"定価： 1,012 円 （本体 920 円＋税）"}
 	book := []string{`"hontai": 740`, `"hontai_now": 700`, `"teika": 814`}

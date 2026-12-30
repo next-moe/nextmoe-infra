@@ -114,7 +114,7 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 			return true
 		}
 		for _, k := range t.EntailedBy {
-			if v.WholeWords && standsAlone(text, fold(k)) || !v.WholeWords && strings.Contains(text, fold(k)) {
+			if v.WholeWords && standsAlone(text, fold(k)) || !v.WholeWords && printsTerm(text, fold(k)) {
 				return true
 			}
 		}
@@ -388,6 +388,28 @@ func romanAfterWord(lines []string, v string) bool {
 	re := regexp.MustCompile(`[a-z]` + regexp.QuoteMeta(v) + `(?:[^A-Za-z0-9_]|$)`)
 	return slices.ContainsFunc(lines, func(l string) bool { return re.MatchString(norm.NFKC.String(l)) })
 }
+
+// printsTerm finds a page word whose Latin edges touch no other Latin letter
+// or digit. "A6" was read out of a hexadecimal sku, which made 18 books
+// paperbacks on the strength of an identifier.
+func printsTerm(text, word string) bool {
+	for from := 0; word != ""; {
+		i := strings.Index(text[from:], word)
+		if i < 0 {
+			return false
+		}
+		start, end := from+i, from+i+len(word)
+		joinedBefore := start > 0 && latin(text[start-1]) && latin(word[0])
+		joinedAfter := end < len(text) && latin(text[end]) && latin(word[len(word)-1])
+		if !joinedBefore && !joinedAfter {
+			return true
+		}
+		from = start + 1
+	}
+	return false
+}
+
+func latin(b byte) bool { return 'a' <= b && b <= 'z' || '0' <= b && b <= '9' }
 
 func wordRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.Is(unicode.Mn, r)
