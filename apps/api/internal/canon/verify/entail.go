@@ -113,6 +113,9 @@ func Entails(p registry.Property, value any, ex Excerpt) bool {
 		if p.Vocab == "price_basis" && slices.Contains(basesIn(ex.Lines), fmt.Sprint(value)) {
 			return true
 		}
+		if p.Vocab == "book_role" && value == "author" && LeadingAuthor(ex) != "" {
+			return true
+		}
 		for _, k := range t.EntailedBy {
 			if v.WholeWords && standsAlone(text, fold(k)) || !v.WholeWords && printsTerm(text, fold(k)) {
 				return true

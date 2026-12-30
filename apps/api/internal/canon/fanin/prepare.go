@@ -92,6 +92,10 @@ func (f *Fanin) prepare(ctx context.Context, r *run, row contract.OutboxRow) (*i
 				rf.detail = ne.Ref + ": " + rf.detail
 				return nil, rf, nil
 			}
+			if rf := f.leads(ctx, r, ch); rf != nil {
+				rf.detail = ne.Ref + ": " + rf.detail
+				return nil, rf, nil
+			}
 		}
 		if ne.Entity == "book_release" {
 			if rf := r.basisFits(ch); rf != nil {
@@ -196,6 +200,40 @@ func together(ch commit.Change) *refusal {
 		}
 	}
 	return refuse("VALUE_NOT_ENTAILED", "the name and the role are not cited side by side")
+}
+
+// leads wants an author whose role no cited line prints to be the name the
+// line opens with, not the illustrator it goes on to.
+func (f *Fanin) leads(ctx context.Context, r *run, ch commit.Change) *refusal {
+	who, ok := ch.Values["alias_id"]
+	if str(ch.Values["role"]) != "author" || !ok {
+		return nil
+	}
+	lead := ""
+	for _, e := range ch.Values["role"].Evidence {
+		if e.Snapshot == "" {
+			return nil
+		}
+		s := r.snaps[e.Snapshot]
+		if lead = verify.LeadingAuthor(verify.Excerpt{Lines: s.Lines[e.LineFrom-1 : e.LineTo], URL: s.FinalURL}); lead == "" {
+			return nil
+		}
+		val, verr := verify.Value(f.index["credit"]["alias_id"], who.Raw)
+		if verr != nil {
+			return refuse(verr.Code, "%s", verr.Detail)
+		}
+		names, err := r.names(ctx, "person_alias", val)
+		if err != nil {
+			return refuse("SNAPSHOT_MISSING", "%v", err)
+		}
+		if verify.Names(names, verify.Excerpt{Lines: []string{lead}}, true) {
+			return nil
+		}
+	}
+	if lead == "" {
+		return nil
+	}
+	return refuse("VALUE_NOT_ENTAILED", "the cited line's author is %s", lead)
 }
 
 // basisFits wants the lines cited for a price's basis to give it to this amount.
