@@ -117,6 +117,7 @@ func TestALatinTermIsNotReadOutOfALongerString(t *testing.T) {
 		want        bool
 	}{
 		{"paperback", `"sku": "62f1a6c09e4d7b0013"`, false},
+		{"paperback", `"href": "https://example.com/share?text=%E3%82%A6%E3%83%AB"`, false},
 		{"paperback", "規格：A6", true},
 		{"paperback", "Ａ６判・320ページ", true},
 		{"paperback", "id 9a60, A6判", true},
@@ -298,6 +299,8 @@ func TestARefNeedsTheTargetsOwnName(t *testing.T) {
 		{[]string{"川原 礫"}, "著者 川原礫", false, true},
 		{[]string{"川原"}, "著者 川原礫", false, false},
 		{[]string{""}, "著者 川原礫", false, false},
+		{[]string{"角川スニーカー文庫"}, "[角川スニーカー文庫]", true, true},
+		{[]string{"ガガガブックス"}, "[ガガガブックスf]", true, false},
 	} {
 		if got := Names(c.names, page(c.line), c.record); got != c.want {
 			t.Errorf("%v on %q (record %v): %v", c.names, c.line, c.record, got)

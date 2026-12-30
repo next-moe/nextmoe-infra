@@ -198,16 +198,21 @@ func BasisFits(amount, basis string, lines []string) bool {
 
 // Names reports whether ex carries one of a referenced entity's names. A
 // record field is the name's own cell and must be it: as a substring,
-// 「ガガガブックス」 was also read off 「ガガガブックスf」.
+// 「ガガガブックス」 was also read off 「ガガガブックスf」. The national library puts
+// what its cataloguer supplied in brackets: 「[角川スニーカー文庫]」.
 func Names(names []string, ex Excerpt, recordField bool) bool {
 	text := fold(strings.Join(ex.Lines, "\n"))
+	cell := squash(text)
+	if inner, ok := strings.CutPrefix(cell, "["); ok && strings.HasSuffix(inner, "]") {
+		cell = strings.TrimSuffix(inner, "]")
+	}
 	for _, n := range names {
 		n = fold(n)
 		if n == "" {
 			continue
 		}
 		if recordField {
-			if squash(text) == squash(n) {
+			if cell == squash(n) {
 				return true
 			}
 			continue
@@ -390,8 +395,8 @@ func romanAfterWord(lines []string, v string) bool {
 }
 
 // printsTerm finds a page word whose Latin edges touch no other Latin letter
-// or digit. "A6" was read out of a hexadecimal sku, which made 18 books
-// paperbacks on the strength of an identifier.
+// or digit. "A6" was read out of a hexadecimal sku, and out of the "%A6" of a
+// percent-encoded share link on 1,183 Shogakukan pages.
 func printsTerm(text, word string) bool {
 	for from := 0; word != ""; {
 		i := strings.Index(text[from:], word)
@@ -399,7 +404,7 @@ func printsTerm(text, word string) bool {
 			return false
 		}
 		start, end := from+i, from+i+len(word)
-		joinedBefore := start > 0 && latin(text[start-1]) && latin(word[0])
+		joinedBefore := start > 0 && (latin(text[start-1]) || text[start-1] == '%') && latin(word[0])
 		joinedAfter := end < len(text) && latin(text[end]) && latin(word[len(word)-1])
 		if !joinedBefore && !joinedAfter {
 			return true
