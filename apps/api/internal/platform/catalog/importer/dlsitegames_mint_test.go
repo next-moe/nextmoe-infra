@@ -273,3 +273,33 @@ func TestAllAgesNonVNProductIsNotMinted(t *testing.T) {
 	assert.NotZero(t, workOfSKU(t, "RJ0SCOPE3"))
 	assert.NotZero(t, workOfSKU(t, "RJ0SCOPE4"))
 }
+
+func TestCommercialProductWithNoHitIsNotMinted(t *testing.T) {
+	requireDLGamesDB(t)
+	insertDL(t, "VJ0COMM1", "商業特典の試験作", "VGCOMM", "3", "ETC", "2026-04-02 00:00:00+00", "")
+	insertDL(t, "VJ0COMM2", "商業本編の試験作", "VGCOMM", "3", "ADV", "2026-04-02 00:00:00+00", "")
+	insertDL(t, "VJ0COMM3", "商業曖昧の試験作", "VGCOMM", "3", "ADV", "2026-04-02 00:00:00+00", "")
+	held := seedLiveWork(t, "商業本編の試験作")
+	seedCircle(t, held, "VGCOMM", "商業ブランド")
+	seedLiveWork(t, "商業曖昧の試験作")
+	st := runDLGames(t, false, 0, "")
+	assert.Equal(t, 1, st.OutOfScopeGroups)
+	assert.Equal(t, 1, st.QuarantinedGroups)
+	assert.Equal(t, 1, st.MintedGroups)
+	assert.Zero(t, workOfSKU(t, "VJ0COMM1"))
+	assert.Equal(t, held, workOfSKU(t, "VJ0COMM2"))
+	assert.Equal(t, model.WorkStatusQuarantine, workStatusOf(t, workOfSKU(t, "VJ0COMM3")))
+}
+
+func TestStoreOwnedProductIsNotMinted(t *testing.T) {
+	requireDLGamesDB(t)
+	insertDL(t, "VJ0STORE1", "商業クラウドゲームの試験作", "VG02522", "3", "ADV", "2026-04-02 00:00:00+00", "")
+	insertDL(t, "RJ0STORE2", "【スマホ版】同人作品の試験作", "RG01001", "3", "RPG", "2026-04-02 00:00:00+00", "")
+	insertDL(t, "RJ0STORE3", "同人作品の試験作", "RGSTORE", "3", "RPG", "2026-04-02 00:00:00+00", "")
+	seedLiveWork(t, "同人作品の試験作")
+	st := runDLGames(t, false, 0, "")
+	assert.Equal(t, 2, st.OutOfScopeGroups)
+	assert.Zero(t, workOfSKU(t, "VJ0STORE1"))
+	assert.Zero(t, workOfSKU(t, "RJ0STORE2"))
+	assert.NotZero(t, workOfSKU(t, "RJ0STORE3"))
+}
