@@ -105,7 +105,7 @@ func authenticate(verifier *oidctoken.Verifier, clients *siteRepo.OAuthClientRep
 				return problem(c, fiber.StatusUnauthorized, CodeInvalidClient, "malformed client credentials")
 			}
 			client, err := clients.FindByClientID(c.Context(), id)
-			if err != nil || client == nil || !client.VerifySecret(secret) {
+			if err != nil || client == nil || !client.VerifyServiceSecret(secret) {
 				return problem(c, fiber.StatusUnauthorized, CodeInvalidClient, "invalid client credentials")
 			}
 			who.ClientID = strings.Clone(client.ID)

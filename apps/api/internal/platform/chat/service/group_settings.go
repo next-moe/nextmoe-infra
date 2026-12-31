@@ -306,6 +306,9 @@ func (s *Service) background(fn func(ctx context.Context) error) {
 	}()
 }
 
+// WaitBackground returns once the work started behind finished requests is done.
+func (s *Service) WaitBackground() { s.bg.Wait() }
+
 // FinishDissolved picks up groups the process stopped in the middle of.
 func (s *Service) FinishDissolved(ctx context.Context) error {
 	var ids []int64

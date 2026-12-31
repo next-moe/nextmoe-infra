@@ -20,6 +20,10 @@
 #                                  host can re-crawl it, slowly
 #   kun_galgame_wiki_retired_w1    frozen since the wiki's retirement
 #   kun_letmoe_staging, postgres   nothing first-party
+#   kungalgame                     the live one is on the forum's own host;
+#                                  forum-backup dumps it, and the newest of
+#                                  those goes into the set below. The database
+#                                  of that name here is what the move left.
 #
 # Also dumped, from their own clusters:
 #   dokploy (the panel's database)  daily, beside the others: it holds every
@@ -43,6 +47,7 @@ set -eu
 BASE=${PG_BACKUP_BASE:-/root/pg-backup}
 ALERT_SH=${PG_BACKUP_ALERT:-/root/lib/alert.sh}
 MIN_FREE_GB=${PG_BACKUP_MIN_FREE_GB:-25}
+FORUM_DUMPS=${PG_BACKUP_FORUM_DUMPS:-/root/forum-backup/dumps}
 
 cd "$BASE"
 umask 077
@@ -65,8 +70,8 @@ echo "=== pg-backup start $(date -u '+%F %T')Z ==="
 
 PG=kun-visual-novel-infra-vqvqbc-postgres-1
 UMAMI=kun-visual-novel-umami-fm1njw-db-1
-DBS="kungalgame kun_galgame_infra kun_catalog kun_community kun_chat kun_trust kun_images kungalgame_patch kun_shortlink kun_letmoe kun_news kun_artifacts kungalgame_sticker kun_blog kun_ai kun_agent kun_telemetry"
-SKIP="dlsite getchu howlongtobeat erogamescape kun_galgame_wiki_retired_w1 kun_letmoe_staging postgres"
+DBS="kun_galgame_infra kun_catalog kun_community kun_chat kun_trust kun_images kungalgame_patch kun_shortlink kun_letmoe kun_news kun_artifacts kungalgame_sticker kun_blog kun_ai kun_agent kun_telemetry"
+SKIP="dlsite getchu howlongtobeat erogamescape kun_galgame_wiki_retired_w1 kun_letmoe_staging postgres kungalgame"
 
 # The dumps share the disk with the database itself; filling it would take
 # postgres down with it.
@@ -137,6 +142,15 @@ if [ -n "$panel" ]; then
 else
   echo "no dokploy-postgres container: the panel database was not dumped"
   missing="$missing dokploy"
+fi
+
+forum=$(find "$FORUM_DUMPS" -name 'kungalgame-*.dump' -mmin -480 2>/dev/null | sort | tail -n 1)
+if [ -n "$forum" ]; then
+  cp "$forum" "$OUT.partial/kungalgame.dump"
+  echo "kungalgame: $forum"
+else
+  echo "no forum-backup dump younger than 8 hours in $FORUM_DUMPS"
+  missing="$missing kungalgame"
 fi
 
 rm -rf "$OUT"

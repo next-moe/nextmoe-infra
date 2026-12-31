@@ -29,6 +29,7 @@ func (h *SelfServiceHandler) Register(r fiber.Router) {
 	r.Patch("/apps/:client_id", h.UpdateApp)
 	r.Delete("/apps/:client_id", h.ArchiveApp)
 	r.Post("/apps/:client_id/resubmit", h.ResubmitApp)
+	r.Post("/apps/:client_id/client-secret", h.IssueClientSecret)
 	r.Post("/apps/:client_id/keys", h.MintKey)
 	r.Get("/apps/:client_id/keys", h.ListKeys)
 	r.Post("/apps/:client_id/keys/:id/rotate", h.RotateKey)
@@ -57,13 +58,14 @@ type updateAppRequest struct {
 type userLoginRequest struct {
 	RedirectURIs []string `json:"redirect_uris"`
 	Scopes       []string `json:"scopes"`
+	Confidential *bool    `json:"confidential"`
 }
 
 func (r *userLoginRequest) toUserLogin() *UserLoginRequest {
 	if r == nil {
 		return nil
 	}
-	return &UserLoginRequest{RedirectURIs: r.RedirectURIs, Scopes: r.Scopes}
+	return &UserLoginRequest{RedirectURIs: r.RedirectURIs, Scopes: r.Scopes, Confidential: r.Confidential}
 }
 
 type selfMintKeyRequest struct {
@@ -91,6 +93,7 @@ type userLoginView struct {
 	RedirectURIs []string `json:"redirect_uris"`
 	Scopes       []string `json:"scopes"`
 	PKCERequired bool     `json:"pkce_required"`
+	Confidential bool     `json:"confidential"`
 }
 
 func (h *SelfServiceHandler) Policies(c fiber.Ctx) error {
@@ -217,6 +220,25 @@ func (h *SelfServiceHandler) UpdateApp(c fiber.Ctx) error {
 	}
 	n, _ := h.svc.repo.CountKeysByClient(c.Context(), app.ID)
 	return response.Success(c, toSelfAppView(app, n))
+}
+
+func (h *SelfServiceHandler) IssueClientSecret(c fiber.Ctx) error {
+	ownerID, ok := ownerFromCtx(c)
+	if !ok {
+		return response.Unauthorized(c, apperr.ErrAuthUnauthorized)
+	}
+	secret, err := h.svc.IssueClientSecret(c.Context(), ownerID, c.Params("client_id"))
+	if goerrors.Is(err, gorm.ErrRecordNotFound) {
+		return response.NotFound(c, apperr.ErrNotFound)
+	}
+	if msg, bad := selfServiceBadRequest(err); bad {
+		return response.BadRequestMsg(c, apperr.ErrValidationFailed, msg)
+	}
+	if err != nil {
+		return response.InternalError(c, apperr.ErrOperationFailed)
+	}
+	c.Set(fiber.HeaderCacheControl, "no-store")
+	return response.Success(c, fiber.Map{"client_secret": secret})
 }
 
 func (h *SelfServiceHandler) ArchiveApp(c fiber.Ctx) error {
@@ -448,6 +470,10 @@ func selfServiceBadRequest(err error) (string, bool) {
 		return "scope not permitted for a self-service app (want openid / profile / email / playtime:read / playtime:write / folder:read / folder:write / history:read / catalog:edit / catalog:read / preferences)", true
 	case goerrors.Is(err, ErrAppNameReserved):
 		return "application name may not claim to be NextMoe or an official application", true
+	case goerrors.Is(err, ErrAppOperatorManaged):
+		return "sign-in for this application is managed by the platform operators", true
+	case goerrors.Is(err, ErrAppHasNoSecret):
+		return "only a confidential application has a client secret", true
 	default:
 		return "", false
 	}

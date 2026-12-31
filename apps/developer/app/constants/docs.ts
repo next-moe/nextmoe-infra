@@ -61,6 +61,7 @@ export const DOCS_REFERENCE_NAV = [
 export const DOCS_GUIDE_ICONS: Record<string, string> = {
   '/docs/quickstart': 'lucide:rocket',
   '/docs/authentication': 'lucide:key-round',
+  '/docs/oauth-login': 'lucide:log-in',
   '/docs/concepts': 'lucide:network',
   '/docs/design': 'lucide:drafting-compass',
   '/docs/conventions': 'lucide:file-json',
@@ -75,6 +76,7 @@ export const DOCS_GUIDE_ICONS: Record<string, string> = {
   '/docs/user-data': 'lucide:user-round-cog',
   '/docs/play-records': 'lucide:star',
   '/docs/folders': 'lucide:folder-heart',
+  '/docs/share-cards': 'lucide:image',
   '/docs/best-practices': 'lucide:list-checks',
   '/docs/moyu-patches': 'lucide:package',
   '/docs/sticker-packs': 'lucide:smile'

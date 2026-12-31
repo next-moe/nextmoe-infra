@@ -233,7 +233,7 @@ curl "https://api.nextmoe.dev/v2/catalog/works?limit=3" \
 > [!WARNING]
 > `refresh_token` 是**不透明随机串**，不是 JWT。不要解析它、不要从里面读过期时间——过期的唯一信号是刷新失败。
 
-OAuth 端点的线格式是裸 RFC 6749（`{access_token, token_type, expires_in, …}`），同样没有信封；失败是 `{"error": "...", "error_description": "..."}`。完整契约见统一文档门户 `docs-kungal.nextmoe.dev`。
+OAuth 端点的线格式是裸 RFC 6749（`{access_token, token_type, expires_in, …}`），同样没有信封；失败是 `{"error": "...", "error_description": "..."}`。从创建应用到登录成功的完整步骤、可运行的示例和报错对照见[接入 NextMoe 登录](/docs/oauth-login)。
 
 ## 认证失败长什么样
 
@@ -249,6 +249,323 @@ OAuth 端点的线格式是裸 RFC 6749（`{access_token, token_type, expires_in
 ## 限流身份跟着凭据走
 
 密钥按**密钥所属应用**计数，用户令牌按**用户**计数，匿名按 IPv4 地址或 IPv6 /64 计数。也就是说，从自己的服务端调用时请始终带上密钥（读目录）或用户令牌（用户面）——不带凭据的服务端会让它背后的所有用户挤进同一个匿名 IP 桶。详见 [限流与配额](/docs/rate-limits)。
+
+---
+
+# 接入 NextMoe 登录
+
+在你的网站上放一个「用 NextMoe 账号登录」按钮。注册应用全程自助：不用联系管理员，也不需要 `admin.nextmoe.dev` 的权限，那是平台内部的管理后台。
+
+协议是标准的 OAuth 2.0 授权码 + PKCE，同时也是 OpenID Connect，现成的 OIDC 库可以直接用。
+
+| 你在做什么                                | 怎么接                                                  |
+| ----------------------------------------- | ------------------------------------------------------- |
+| 有服务端的网站（Nuxt、Next.js、Go、PHP…） | 照本页做                                                |
+| 纯前端网页                                | 需要一个小服务端来换令牌，见[限制](#limits)             |
+| 桌面或手机应用                            | 第 1 步相同，之后看[原生桌面应用接入](/docs/native-app) |
+| 登录之后还想读写用户的收藏夹、游玩记录    | 先照本页登录，再看[接入用户数据](/docs/user-data)       |
+| 只想读作品资料                            | 不需要登录，看[快速上手](/docs/quickstart)              |
+
+## 1 · 创建应用
+
+1. 用你的 NextMoe 账号登录[控制台](/dashboard)，点「创建应用」，填一个名字。
+2. 点进应用详情页，在「用户登录」卡片上点「开启用户登录」。创建弹窗里没有这一项，很多人卡在这里。
+3. 选应用类型（见[下文](#client-secret)），填回调地址，勾选需要的 scope，保存。之后随时能改。
+4. 复制详情页上的 `client_id`。
+
+> [!NOTE]
+> 应用名会显示在同意页上，所以不能含 NextMoe、kungal、官方、official、admin 这类字样。每个账号最多 5 个应用，每个应用最多 5 个回调地址。
+
+### 回调地址
+
+| 写法                                | 是否接受 | 说明                                                                    |
+| ----------------------------------- | -------- | ----------------------------------------------------------------------- |
+| `https://example.com/auth/callback` | 是       | 必须与授权请求里的 `redirect_uri` 逐字相同，多一个尾斜杠也算不同        |
+| `http://127.0.0.1/auth/callback`    | 是       | 本地调试用。端口会被忽略，不用写，实际跑在哪个端口都行                  |
+| `http://localhost/auth/callback`    | 否       | 请改用 `127.0.0.1`                                                      |
+| `http://example.com/auth/callback`  | 否       | 线上地址必须是 `https`，也不能是裸 IP                                   |
+| `myapp://callback`                  | 否       | 不支持自定义 scheme，移动端的做法见[原生桌面应用接入](/docs/native-app) |
+
+### scope
+
+登录一般用 `openid profile email` 就够了。
+
+| scope     | 拿到什么                                     |
+| --------- | -------------------------------------------- |
+| `openid`  | 用户的稳定标识 `sub`。始终授予，表单里不用勾 |
+| `profile` | 用户名 `name`、头像 `picture`                |
+| `email`   | 邮箱 `email`                                 |
+
+表单里勾选只代表**允许请求**，授权链接的 `scope` 参数里也要写上才会生效。
+
+## 2 · 要不要 client_secret
+
+开启用户登录时要选应用类型，之后可以改：
+
+| 类型                             | 适合谁                                       | `client_secret`  | PKCE           |
+| -------------------------------- | -------------------------------------------- | ---------------- | -------------- |
+| 有自己服务端的网站               | 自己写的网站后端，以及必须填写密钥的建站程序 | 发放，只显示一次 | 可选，建议打开 |
+| 桌面、手机应用，或不用密钥的网站 | 程序会发到用户手里，或者你不想保管密钥       | 不发             | 强制，`S256`   |
+
+- 密钥在选择第一种类型时自动生成，**只显示一次**。丢了就在「用户登录」卡片上重新生成，旧的立即失效，没有宽限期。
+- 密钥只能放在服务端，不要写进前端代码、安装包或公开仓库。泄漏了就马上重新生成。
+- 它只用于登录（换令牌和刷新），不能用来调用 NextMoe 的其他接口。调用数据 API 用的是应用密钥 `nmk_live_…`，两者不能混用。
+
+## 3 · 登录流程
+
+| 用途         | 地址                                                           |
+| ------------ | -------------------------------------------------------------- |
+| 授权         | `https://account.nextmoe.com/api/v1/oauth/authorize`           |
+| 换令牌、刷新 | `https://account.nextmoe.com/api/v1/oauth/token`               |
+| 用户信息     | `https://account.nextmoe.com/api/v1/oauth/userinfo`            |
+| 登出         | `https://account.nextmoe.com/api/v1/oauth/logout`              |
+| OIDC 发现    | `https://account.nextmoe.com/.well-known/openid-configuration` |
+
+### 跳转到授权页
+
+生成两个随机串：`code_verifier`（43–128 个字符）和 `state`，存进一个 10 分钟的 HttpOnly cookie，然后把浏览器跳转到：
+
+```http
+GET https://account.nextmoe.com/api/v1/oauth/authorize
+  ?response_type=code
+  &client_id=<client_id>
+  &redirect_uri=https%3A%2F%2Fexample.com%2Fauth%2Fcallback
+  &scope=openid%20profile%20email
+  &state=<state>
+  &code_challenge=<BASE64URL(SHA256(code_verifier))>
+  &code_challenge_method=S256
+```
+
+> [!WARNING]
+> 不要把 `state` 和 `code_verifier` 存进 `sessionStorage`。部分手机浏览器和应用内网页在跳走再跳回之后会清空它，用户就永远登录不上。
+
+### 用 code 换令牌
+
+用户同意后，浏览器回到你的回调地址，带着 `code` 和 `state`。先核对 `state`，再**从你的服务端**请求：
+
+```http
+POST /api/v1/oauth/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=authorization_code
+&client_id=<client_id>
+&code=<code>
+&redirect_uri=<与授权时逐字相同>
+&code_verifier=<第一步存下的 code_verifier>
+```
+
+有密钥的应用再加上 `client_secret`，放在请求体里或用 HTTP Basic 认证都可以。
+
+`code` 只能用一次，10 分钟内有效。成功时返回：
+
+```json
+{
+  "access_token": "eyJ…",
+  "token_type": "Bearer",
+  "expires_in": 900,
+  "refresh_token": "…",
+  "scope": "openid profile email",
+  "id_token": "eyJ…"
+}
+```
+
+如果用户点了取消，回调地址收到的是 `error=access_denied`，没有 `code`。
+
+### 读取用户信息
+
+```http
+GET /api/v1/oauth/userinfo
+Authorization: Bearer <access_token>
+```
+
+```json
+{
+  "id": 12345,
+  "sub": "3f0c…",
+  "name": "鲲",
+  "email": "user@example.com",
+  "picture": "https://…",
+  "roles": []
+}
+```
+
+- 用 `sub` 关联你自己的用户表。用户名和邮箱都可能改，不要拿来当主键。
+- 没有请求 `profile` 或 `email` 时，对应的字段**整个不出现**，不是空字符串。不要拼一个假邮箱来补。
+- `id_token` 里只有 `sub`，没有用户名和邮箱。有些库默认只读 `id_token`，要另外打开 userinfo。
+
+到这里登录就完成了：在你的库里找到或新建这个用户，再发你自己的会话 cookie。只做登录的话，NextMoe 的令牌可以不存。
+
+### 刷新
+
+登录之后还要代表用户调用 API，才需要刷新。`access_token` 有效期 15 分钟：
+
+```http
+POST /api/v1/oauth/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=refresh_token
+&client_id=<client_id>
+&refresh_token=<refresh_token>
+```
+
+有密钥的应用同样要带 `client_secret`。每次刷新都会换一个新的 `refresh_token`，必须立刻覆盖旧的。旧的只在很短的时间内还能重试，之后再用会让整个会话失效，用户要重新登录。`refresh_token` 是不透明的随机串，默认 90 天有效，只存在服务端。
+
+### 登出
+
+清掉你自己的会话就算登出了你的网站。如果还想让用户同时退出 NextMoe 账号，把浏览器**跳转**到下面的地址（用 `fetch` 请求没有效果）：
+
+```http
+GET https://account.nextmoe.com/api/v1/oauth/logout
+  ?client_id=<client_id>
+  &post_logout_redirect_uri=https%3A%2F%2Fexample.com%2F
+```
+
+`post_logout_redirect_uri` 必须与某个已注册的回调地址同域名。
+
+## 4 · 可以直接运行的示例
+
+一个文件，不需要安装依赖，Node.js 20 以上。把 `http://127.0.0.1/auth/callback` 加进应用的回调地址，填好 `CLIENT_ID`，运行 `node server.mjs`，打开 `http://127.0.0.1:3000`。
+
+```js
+import { createHash, randomBytes } from 'node:crypto'
+import { createServer } from 'node:http'
+
+const CLIENT_ID = 'your-client-id'
+const CLIENT_SECRET = '' // 没有密钥的应用留空
+const OAUTH = 'https://account.nextmoe.com/api/v1/oauth'
+const REDIRECT_URI = 'http://127.0.0.1:3000/auth/callback'
+
+const random = () => randomBytes(32).toString('base64url')
+
+const readCookie = (req, name) =>
+  (req.headers.cookie ?? '')
+    .split('; ')
+    .find((c) => c.startsWith(`${name}=`))
+    ?.slice(name.length + 1)
+
+const startLogin = (res) => {
+  const state = random()
+  const verifier = random()
+  const query = new URLSearchParams({
+    response_type: 'code',
+    client_id: CLIENT_ID,
+    redirect_uri: REDIRECT_URI,
+    scope: 'openid profile email',
+    state,
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256'
+  })
+  res.writeHead(302, {
+    // 上线后加上 Secure
+    'set-cookie': `oauth=${state}.${verifier}; HttpOnly; SameSite=Lax; Path=/auth; Max-Age=600`,
+    location: `${OAUTH}/authorize?${query}`
+  })
+  res.end()
+}
+
+const finishLogin = async (req, res, query) => {
+  if (query.get('error')) throw new Error(query.get('error'))
+  const [state, verifier] = (readCookie(req, 'oauth') ?? '').split('.')
+  if (!state || state !== query.get('state')) throw new Error('state 不一致')
+
+  const tokenRes = await fetch(`${OAUTH}/token`, {
+    method: 'POST',
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      client_id: CLIENT_ID,
+      code: query.get('code'),
+      redirect_uri: REDIRECT_URI,
+      code_verifier: verifier,
+      ...(CLIENT_SECRET && { client_secret: CLIENT_SECRET })
+    })
+  })
+  const token = await tokenRes.json()
+  if (!tokenRes.ok) {
+    throw new Error(`${token.error}: ${token.error_description}`)
+  }
+
+  const userRes = await fetch(`${OAUTH}/userinfo`, {
+    headers: { authorization: `Bearer ${token.access_token}` }
+  })
+  const user = await userRes.json()
+
+  // 在这里按 user.sub 找到或新建你自己的用户，再发你自己的会话 cookie
+  res.writeHead(200, {
+    'content-type': 'application/json; charset=utf-8',
+    'set-cookie': 'oauth=; Path=/auth; Max-Age=0'
+  })
+  res.end(JSON.stringify(user, null, 2))
+}
+
+createServer(async (req, res) => {
+  const url = new URL(req.url, REDIRECT_URI)
+  try {
+    if (url.pathname === '/auth/login') return startLogin(res)
+    if (url.pathname === '/auth/callback') {
+      return await finishLogin(req, res, url.searchParams)
+    }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    res.end('<a href="/auth/login">用 NextMoe 账号登录</a>')
+  } catch (e) {
+    res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' })
+    res.end(`登录失败：${e.message}`)
+  }
+}).listen(3000, '127.0.0.1')
+```
+
+用现成的 OIDC 库时，填这几项就够了：
+
+| 配置项                       | 值                                                                    |
+| ---------------------------- | --------------------------------------------------------------------- |
+| issuer                       | `https://account.nextmoe.com`                                         |
+| client id                    | 控制台里的 `client_id`                                                |
+| client secret                | 有就填，没有留空                                                      |
+| `token_endpoint_auth_method` | 有密钥用 `client_secret_basic` 或 `client_secret_post`，没有用 `none` |
+| PKCE                         | 打开，`S256`                                                          |
+| scope                        | `openid profile email`                                                |
+| 用户信息来源                 | userinfo 端点，不要只读 `id_token`                                    |
+
+## 5 · 本地调试
+
+不需要在本地搭任何 NextMoe 服务，直接用线上地址和你自己的账号就能调。
+
+1. 给应用加一个回调地址 `http://127.0.0.1/auth/callback`，不写端口。
+2. 浏览器里也用 `127.0.0.1` 打开你的网站，**不要用 `localhost`**。两者的 cookie 互不相通，混用时回调里会读不到 `state`。
+3. 不确定 `client_id` 对不对时，先查一下。能看到你的应用名就说明没填错：
+
+```bash
+curl "https://account.nextmoe.com/api/v1/oauth/client-info?client_id=<client_id>"
+```
+
+4. 换令牌失败时，打印完整的响应体，`error_description` 里写着具体原因。
+
+### 报错对照
+
+| 你看到的                                    | 原因                                                        | 怎么办                                                   |
+| ------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------- |
+| 授权时 `15001` 无效的客户端                 | `client_id` 不对                                            | 用上面的命令核对                                         |
+| 授权时 `15002` 无效的回调地址               | `redirect_uri` 与登记的不一致                               | 逐字比对协议、域名、路径和尾斜杠                         |
+| 同意页上提示「无效的权限范围」（`15006`）   | 请求了应用没有勾选的 scope                                  | 到「用户登录」卡片勾上                                   |
+| 回调收到 `error=access_denied`              | 用户点了取消                                                | 回到登录页即可，不是故障                                 |
+| 换令牌或刷新 `401 invalid_client`           | `client_id` 不对，或者密钥没带、填错、已被重新生成          | 核对 `client_id`；有密钥的应用检查 `client_secret`       |
+| 换令牌 `400 invalid_grant`                  | `code` 用过或过期，`redirect_uri` 或 `code_verifier` 对不上 | 看 `error_description`；回调页被刷新或请求了两次时最常见 |
+| 换令牌 `400 invalid_request`，提示需要 PKCE | 没有密钥的应用，授权链接里又没有 `code_challenge`           | 在库里打开 PKCE                                          |
+| 浏览器控制台报 CORS 错误                    | 在前端页面里直接请求了令牌端点                              | 改到服务端请求，见[限制](#limits)                        |
+| 用户信息里没有邮箱或用户名                  | 授权链接的 `scope` 没写 `email` 或 `profile`                | 补上并让用户重新授权；刷新令牌不会增加 scope             |
+| 登录十几分钟后调用 API 返回 `401`           | `access_token` 过期                                         | 按[刷新](#refresh)处理                                   |
+| 刷新时 `400 invalid_grant`                  | 用了旧的 `refresh_token`，或会话已失效                      | 确认每次刷新后都保存了新的；仍失败就让用户重新登录       |
+
+## 限制
+
+- **纯前端网页不能直接换令牌。** 令牌端点不向第三方域名开放跨域请求，换令牌、刷新和读取用户信息都要由你的服务端来做，一个云函数就够。
+- **同意页会标出「第三方应用」。** 所有自助创建的应用都有这个标记，去不掉。
+- **用户登录开启后不能关闭**，只能改回调地址和 scope。不再使用时，在控制台删除应用。
+
+## 接下来
+
+- [鉴权与凭据](/docs/authentication)：用户令牌和应用密钥分别能调用什么。
+- [接入用户数据](/docs/user-data)：登录之后读写收藏夹、评分和游玩记录。
+- [原生桌面应用接入](/docs/native-app)：Tauri、Wails 等桌面客户端的完整流程。
 
 ---
 
@@ -1383,7 +1700,7 @@ GET /v2/ratings/changes?limit=100
 
 ## 先拿到用户令牌
 
-标准 OAuth 2.0 授权码 + PKCE，端点在 `https://account.nextmoe.com/api/v1`。完整步骤见 [鉴权与凭据](/docs/authentication#user-token)。拿到 `access_token` 后照常放进 `Authorization: Bearer`——和应用密钥同一个位置，但**不要同时带两个**。
+标准 OAuth 2.0 授权码 + PKCE，端点在 `https://account.nextmoe.com/api/v1`。怎么创建应用、怎么拿到令牌，见[接入 NextMoe 登录](/docs/oauth-login)。拿到 `access_token` 后照常放进 `Authorization: Bearer`——和应用密钥同一个位置，但**不要同时带两个**。
 
 > [!WARNING]
 > 用户面的限流按**用户**计数，不是按 IP。所以一定要带用户令牌调用；用别的方式代理会让你的全体用户挤进同一个桶。
@@ -2119,7 +2436,7 @@ curl "https://api.nextmoe.dev/v2/catalog/rankings?limit=20"
 }
 ```
 
-- **强制 PKCE**。开了用户登录的应用一律是 public client，OAuth 服务在缺 `code_challenge` 时拒签授权码。你**不需要**、也**不应该**在客户端里放 `client_secret`。
+- **应用类型选「桌面、手机应用」**，这是默认值，强制 PKCE：换令牌时没有 `code_verifier` 就拒绝。你**不需要**、也**不应该**在客户端里放 `client_secret`。
 - **回调只收环回**。`http://127.0.0.1/callback` 与 `http://[::1]/callback` 是仅有的明文形状。`localhost` 按名拒——它过主机名解析，可以被指向别处，`127.0.0.1` 不能。自定义 scheme（`myapp://callback`）**不支持**，注册时就被拒。
 - **端口无关匹配**（RFC 8252 §7.3）。注册时写不写端口都行，服务端比对环回回调时忽略端口，scheme / host / path / query 仍精确匹配。运行时监听哪个临时端口由你决定，不必回控制台改注册。
 
@@ -2388,6 +2705,172 @@ POST   /v2/me/folders/<id>/items             → 207，{"items":[{"work_id":"...
 - [接入用户数据](/docs/user-data) — 同一把用户令牌还能读写 `/v2/me`：各面的入口、认领、编辑提案。
 - [评分与游玩记录](/docs/play-records) — 状态、时长、评分，以及一次写完的 work-records。
 - [收藏夹](/docs/folders) — 收藏夹本身的语义；本节只覆盖同步。
+
+---
+
+# 分享图
+
+链接发到群里或社交平台时，会显示一张预览图。`og.nextmoe.dev` 替你画这张图：你给出标题、封面这些内容，它返回一张 1200×630 的图片，中日文都能正常显示。
+
+不用装 SDK，也不用上传任何东西，只要在服务端拼一条签过名的链接，写进页面的 `<meta>`。
+
+## 1 · 生成密钥
+
+1. 登录[控制台](/dashboard)，没有应用就先创建一个。
+2. 点进应用详情页，在「分享图」卡片上点「生成分享图密钥」，填站名。站名会印在每张图的角落，最多 24 个字。
+3. 复制密钥，放进服务端的环境变量，比如 `OG_SITE_KEY`。
+
+密钥长这样，**点号前面的部分是公开的编号，后面的部分要保密**：
+
+```text
+ogk_7Kd93hQ2xAbC.f3GmT0u8…
+```
+
+> [!WARNING]
+> 密钥只能放在服务端，不要写进前端代码或公开仓库。拿到它的人可以用你的站名画任意内容。
+
+生成后几秒内生效。它和数据 API 的应用密钥 `nmk_live_…` 是两回事，不能混用。
+
+## 2 · 拼出链接
+
+```http
+GET https://og.nextmoe.dev/v1/og/<模板>?d=<内容>&k=<编号>&sig=<签名>
+```
+
+| 参数  | 怎么算                                                                         |
+| ----- | ------------------------------------------------------------------------------ |
+| 模板  | 见[下文](#templates)，比如 `site`、`topic`                                     |
+| `d`   | 字段对象转成 JSON，再做 base64url 编码（不带 `=`）                             |
+| `k`   | 密钥里点号前面的部分                                                           |
+| `sig` | 用**整枚密钥**对 `模板 + 换行符 + d` 做 HMAC-SHA256，结果同样用 base64url 编码 |
+
+Node.js：
+
+```ts
+import { createHmac } from 'node:crypto'
+
+const key = process.env.OG_SITE_KEY!
+
+export const ogImageUrl = (
+  template: string,
+  fields: Record<string, unknown>
+) => {
+  const d = Buffer.from(JSON.stringify(fields)).toString('base64url')
+  const sig = createHmac('sha256', key)
+    .update(`${template}\n${d}`)
+    .digest('base64url')
+  return `https://og.nextmoe.dev/v1/og/${template}?d=${d}&k=${key.split('.')[0]}&sig=${sig}`
+}
+```
+
+PHP：
+
+```php
+function og_image_url(string $template, array $fields): string {
+    $key = getenv('OG_SITE_KEY');
+    $b64 = fn (string $raw) => rtrim(strtr(base64_encode($raw), '+/', '-_'), '=');
+    $d = $b64(json_encode($fields, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    $sig = $b64(hash_hmac('sha256', "$template\n$d", $key, true));
+    $k = explode('.', $key)[0];
+    return "https://og.nextmoe.dev/v1/og/$template?d=$d&k=$k&sig=$sig";
+}
+```
+
+Python：
+
+```python
+import base64, hashlib, hmac, json, os
+
+def og_image_url(template: str, fields: dict) -> str:
+    key = os.environ["OG_SITE_KEY"]
+    b64 = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+    d = b64(json.dumps(fields, ensure_ascii=False).encode())
+    sig = b64(hmac.new(key.encode(), f"{template}\n{d}".encode(), hashlib.sha256).digest())
+    return f"https://og.nextmoe.dev/v1/og/{template}?d={d}&k={key.split('.')[0]}&sig={sig}"
+```
+
+Go：
+
+```go
+func ogImageURL(template string, fields map[string]any) (string, error) {
+	key := os.Getenv("OG_SITE_KEY")
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return "", err
+	}
+	d := base64.RawURLEncoding.EncodeToString(raw)
+	mac := hmac.New(sha256.New, []byte(key))
+	mac.Write([]byte(template + "\n" + d))
+	sig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	id, _, _ := strings.Cut(key, ".")
+	return "https://og.nextmoe.dev/v1/og/" + template + "?d=" + d + "&k=" + id + "&sig=" + sig, nil
+}
+```
+
+## 3 · 写进页面
+
+```html
+<meta
+  property="og:image"
+  content="https://og.nextmoe.dev/v1/og/topic?d=…&k=…&sig=…"
+/>
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />
+```
+
+这些标签必须出现在**服务端返回的 HTML** 里。社交平台的爬虫大多不执行 JavaScript，前端运行时再插入的标签它们看不到。
+
+## 模板
+
+| 模板        | 适合的页面                   | 必填字段                   |
+| ----------- | ---------------------------- | -------------------------- |
+| `site`      | 首页，以及没有具体内容的页面 | `name`                     |
+| `topic`     | 帖子、文章                   | `title`                    |
+| `work`      | 作品                         | `title`                    |
+| `character` | 角色                         | `name`                     |
+| `person`    | 人物                         | `name`                     |
+| `label`     | 会社、社团                   | `name`                     |
+| `patch`     | 补丁、资源                   | `title`                    |
+| `recap`     | 个人年度总结                 | `heading`、`name`、`title` |
+
+其余字段都是可选的，少给就少画一块。每个模板的完整字段和长度上限见 [nextmoe-og 的字段表](https://github.com/next-moe/nextmoe-og/blob/main/docs/INTEGRATION.md#3-模板与字段)。
+
+传字段时注意：
+
+- **超长要自己截断。** 超过上限会返回 400，不会自动截。
+- **没有值的字段直接去掉**，不要传空字符串。
+- **字段顺序保持固定。** 顺序变了链接就变了，会多画一张同样的图。
+- **图片地址只传你自己图床上的。** 不要把用户随手填的地址签进去。图片取不到时，那一块会换成首字，整张图照样能出。
+
+## 缓存与额度
+
+同一条链接永远是同一张图，可以放心让 CDN 和浏览器长期缓存。内容变了，链接就会跟着变，不需要清缓存。
+
+只有**第一次画**一张图才计入额度，之后从缓存返回的都不算。每个应用默认每分钟 60 张、每天（UTC）10,000 张，超出时返回 429。不够用就[联系我们](https://github.com/next-moe/nextmoe-og/issues)。
+
+## 更换密钥
+
+一个应用可以同时有 5 枚密钥，所以换密钥不用停机：
+
+1. 生成一枚新的，把网站换成新密钥。
+2. 等页面都用上新链接，再删除旧的。
+
+删除约半分钟后生效，用旧密钥签过的链接会全部失效，**包括已经分享出去的**。如果密钥泄露了，直接删除即可。
+
+## 报错对照
+
+用 `curl -i "<链接>"` 看状态码和返回内容：
+
+| 状态 | `error`                | 原因                                                                        |
+| ---- | ---------------------- | --------------------------------------------------------------------------- |
+| 400  | `invalid_params`       | `d` 不是合法的 base64url 或 JSON，或者太长（上限 8,000 字符）               |
+| 400  | `invalid_fields`       | 缺必填字段或超长，具体看 `detail`                                           |
+| 403  | `unknown_key`          | `k` 不存在、密钥刚生成还没生效（等几秒）、已删除，或应用已停用              |
+| 403  | `bad_signature`        | 签名不对。多半是漏了 `模板 + 换行符`，或者只用了点号后面的部分当密钥        |
+| 404  | `unknown_template`     | 模板名写错了                                                                |
+| 429  | `rate_limited`、`busy` | 超出额度，或服务正忙。按 `Retry-After` 稍后再试                             |
+| 500  | `render_failed`        | 我们的问题，请带上链接[反馈](https://github.com/next-moe/nextmoe-og/issues) |
 
 ---
 

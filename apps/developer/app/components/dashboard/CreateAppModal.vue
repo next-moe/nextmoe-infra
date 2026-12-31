@@ -49,11 +49,11 @@ const handleSubmit = async () => {
 <template>
   <KunModal v-model="open" size="md" aria-label="创建应用">
     <div class="space-y-4">
-      <h2 class="text-xl font-bold text-foreground">创建应用</h2>
+      <h2 class="text-foreground text-xl font-bold">创建应用</h2>
 
       <p
         v-if="needsApproval"
-        class="rounded-lg bg-warning-50 p-3 text-sm text-warning"
+        class="bg-warning-50 text-warning rounded-lg p-3 text-sm"
       >
         平台当前对新应用启用审核：提交后应用先进入待审核，通过后才启用并可铸造密钥。
       </p>
@@ -71,7 +71,19 @@ const handleSubmit = async () => {
         placeholder="一句话描述用途,最多 100 字"
       />
 
-      <div v-if="error" class="rounded-lg bg-danger-50 p-3 text-sm text-danger">
+      <p class="text-default-500 text-sm">
+        想让用户用 NextMoe
+        账号登录你的网站？创建后进入应用详情页，在「用户登录」里填回调地址。
+        <NuxtLink
+          to="/docs/oauth-login"
+          target="_blank"
+          class="text-primary hover:underline"
+        >
+          查看接入步骤
+        </NuxtLink>
+      </p>
+
+      <div v-if="error" class="bg-danger-50 text-danger rounded-lg p-3 text-sm">
         {{ error }}
       </div>
 

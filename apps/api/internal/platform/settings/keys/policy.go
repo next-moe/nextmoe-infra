@@ -538,6 +538,22 @@ var DeveloperCredentialCacheNegativeTTLSeconds = settings.Int(settings.Meta{
 	Max:    settings.F(600),
 }, 10)
 
+var DeveloperOGRendersPerMinute = settings.Int(settings.Meta{
+	Name:   "developer.og_renders_per_minute",
+	DescEN: "Share cards one free application may have drawn per minute; trusted gets ten times this, internal has no limit. Cards served from cache do not count.",
+	DescZH: "一个 free 应用每分钟可渲染的分享图张数;trusted 为其 10 倍,internal 不限。命中缓存的不计。",
+	Min:    settings.F(1),
+	Max:    settings.F(100000),
+}, 60)
+
+var DeveloperOGRendersPerDay = settings.Int(settings.Meta{
+	Name:   "developer.og_renders_per_day",
+	DescEN: "Share cards one free application may have drawn per UTC day; trusted gets ten times this, internal has no limit. Cards served from cache do not count.",
+	DescZH: "一个 free 应用每个 UTC 日可渲染的分享图张数;trusted 为其 10 倍,internal 不限。命中缓存的不计。",
+	Min:    settings.F(1),
+	Max:    settings.F(10000000),
+}, 10000)
+
 var apiv2Domain = settings.Domain{
 	Name:    "apiv2",
 	TitleZH: "开放 API(v2)",
@@ -606,5 +622,7 @@ var developerDomain = settings.Domain{
 	Keys: []settings.Entry{
 		DeveloperCredentialCacheTTLSeconds,
 		DeveloperCredentialCacheNegativeTTLSeconds,
+		DeveloperOGRendersPerMinute,
+		DeveloperOGRendersPerDay,
 	},
 }

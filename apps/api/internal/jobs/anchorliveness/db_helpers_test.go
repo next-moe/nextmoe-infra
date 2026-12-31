@@ -47,6 +47,7 @@ func TestMain(m *testing.M) {
 				`CREATE TABLE IF NOT EXISTS anchorliveness_eg.creaters (id int PRIMARY KEY, synced_at timestamptz)`,
 				`CREATE TABLE IF NOT EXISTS anchorliveness_eg.brands (id int PRIMARY KEY, synced_at timestamptz)`,
 				`CREATE TABLE IF NOT EXISTS anchorliveness_eg.characters (id int PRIMARY KEY, synced_at timestamptz)`,
+				`CREATE TABLE IF NOT EXISTS anchorliveness_eg.sync_cursor (table_name text PRIMARY KEY, finished_at timestamptz)`,
 			} {
 				if err := db.Exec(ddl).Error; err != nil {
 					fmt.Fprintf(os.Stderr, "DB TESTS SKIPPED: eg fixture failed: %v\n", err)
@@ -87,7 +88,7 @@ func clean(t *testing.T) {
 		"src_vndb.staff_alias", "src_vndb.staff", "src_vndb.producers",
 		"src_bangumi.subject", "src_bangumi.character", "src_bangumi.person",
 		"anchorliveness_eg.games", "anchorliveness_eg.creaters",
-		"anchorliveness_eg.brands", "anchorliveness_eg.characters",
+		"anchorliveness_eg.brands", "anchorliveness_eg.characters", "anchorliveness_eg.sync_cursor",
 	} {
 		require.NoError(t, testDB.Exec("TRUNCATE "+table+" RESTART IDENTITY CASCADE").Error)
 	}

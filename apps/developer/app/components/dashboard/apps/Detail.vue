@@ -3,6 +3,7 @@ import {
   API_CODE_VALIDATION_FAILED,
   DEV_CAP_APP_MANAGE,
   DEV_CAP_KEY_MINT,
+  DEV_CAP_OG_KEY_MINT,
   DEV_DISABLED_HINT,
   isAppUnderReview
 } from '~/constants/dev'
@@ -40,6 +41,14 @@ const mintDisabled = computed(() => policy(DEV_CAP_KEY_MINT) === 'disabled')
 const reviewStatus = computed(() => app.value?.review_status ?? '')
 const underReview = computed(() => isAppUnderReview(reviewStatus.value))
 
+const ogBlockedReason = computed(() => {
+  if (underReview.value) return '审核通过后可生成分享图密钥。'
+  if (policy(DEV_CAP_OG_KEY_MINT) === 'disabled') {
+    return `${DEV_DISABLED_HINT}：暂不能生成分享图密钥；已有密钥照常可用。`
+  }
+  return ''
+})
+
 const busy = ref(false)
 const showEditModal = ref(false)
 const showUserLoginModal = ref(false)
@@ -53,6 +62,21 @@ const reveal = (minted: DevKeyMinted, rotated: boolean) => {
   mintedKey.value = minted
   revealRotated.value = rotated
   showReveal.value = true
+}
+
+const showSecret = ref(false)
+const clientSecret = ref('')
+
+const issueSecret = async () => {
+  const res = await api.post<{ client_secret: string }>(
+    `/dev/apps/${clientId.value}/client-secret`
+  )
+  if (res.code === 0 && res.data) {
+    clientSecret.value = res.data.client_secret
+    showSecret.value = true
+  } else {
+    useKunMessage(res.message || '生成失败', 'error')
+  }
 }
 
 interface ConfirmDialog {
@@ -109,6 +133,15 @@ const askRotate = (key: DevKey) => {
         useKunMessage(res.message || '轮换失败', 'error')
       }
     }
+  })
+}
+
+const askIssueSecret = () => {
+  askConfirm({
+    title: '重新生成 client_secret',
+    body: '旧的 client_secret 立即失效，没有宽限期。在你的服务端换上新的之前，用户登录和刷新都会失败。',
+    danger: true,
+    run: issueSecret
   })
 }
 
@@ -252,6 +285,7 @@ const askDeleteApp = () => {
         :app="app"
         :disabled="manageDisabled"
         @edit="showUserLoginModal = true"
+        @issue-secret="askIssueSecret"
       />
 
       <div class="flex items-center justify-between">
@@ -289,6 +323,12 @@ const askDeleteApp = () => {
         @delete="askDeleteKey"
       />
 
+      <DashboardAppsOgKeys
+        :client-id="clientId"
+        :app-name="app.name"
+        :blocked-reason="ogBlockedReason"
+      />
+
       <DashboardAppsUsage :client-id="clientId" />
     </template>
 
@@ -304,6 +344,12 @@ const askDeleteApp = () => {
       v-model:open="showUserLoginModal"
       :app="app"
       @updated="handleEdited"
+      @secret-needed="issueSecret"
+    />
+
+    <DashboardAppsClientSecretModal
+      v-model:open="showSecret"
+      :secret="clientSecret"
     />
 
     <KeysMintModal

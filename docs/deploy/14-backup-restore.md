@@ -1,5 +1,7 @@
 # 14 · 数据库备份与还原
 
+> **论坛不在这台机器上(2026-12-31 起)**:生产的 kungal 在自己的主机上运行,`kungalgame` 库和它的 Redis 也在那里;部署走论坛仓库的 `deploy/own-host`。本篇里 kungal 作为 Dokploy 应用、共用 infra Postgres 的内容只适用于单机搭建。生产的论坛库由 `scripts/prod-cron/forum-backup` 每 6 小时备份,再并入 `pg-backup`。
+
 > 本生态的**真数据全在 infra 的一套 Postgres(5 个库)**。Redis/MinIO/OpenSearch 多为缓存或派生数据(见 §6)。本篇详解 Postgres 的备份与还原:手动、自动、异地、各类还原场景与演练。
 > [06-operations.md](./06-operations.md) 有速记;本篇是其展开。
 

@@ -21,7 +21,7 @@
 | [kun-galgame-forum](https://github.com/KunMoe/kun-galgame-forum) | kungal | 论坛主站 |
 | [kun-galgame-patch](https://github.com/KunMoe/kun-galgame-patch) | moyu | 补丁站 |
 
-下游(kungal / moyu)在运行时通过容器**服务名**调用枢纽:`oauth:9277`、`catalog:9281`(galgame-wiki 面自 W3 起由 catalog 服务承载)、`image:9278`,并共用枢纽的 Postgres / Redis / MinIO / OpenSearch。
+下游(kungal / moyu)在运行时通过容器**服务名**调用枢纽:`oauth:9277`、`catalog:9281`(galgame-wiki 面自 W3 起由 catalog 服务承载)、`image:9278`,moyu 还共用枢纽的 Postgres / Redis / MinIO / OpenSearch。生产上 kungal 自 2026-12-31 起在自己的主机上,有自己的 Postgres 和 Redis,经私有隧道用同样的服务名调用枢纽([`deploy/forum-link`](deploy/forum-link/compose.yml))。
 
 ## 架构
 
@@ -43,7 +43,7 @@
 
 **共享基础设施**(本仓 compose 定义一次):Postgres、Redis、MinIO、OpenSearch。
 
-**一套 Postgres 承载全生态 5 个库**:`kun_galgame_infra`(oauth/用户)、`kun_catalog`(catalog+galgame 两族)、`kun_images`、`kungalgame`(下游论坛)、`kungalgame_patch`(下游补丁)。
+**一套 Postgres 承载全生态 5 个库**:`kun_galgame_infra`(oauth/用户)、`kun_catalog`(catalog+galgame 两族)、`kun_images`、`kungalgame`(下游论坛;生产上在论坛自己的主机)、`kungalgame_patch`(下游补丁)。
 
 ## 技术栈
 

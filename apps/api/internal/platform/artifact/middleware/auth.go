@@ -105,7 +105,7 @@ func authenticateBasic(c fiber.Ctx, repo *siteRepo.OAuthClientRepository, authHe
 	if err != nil || client == nil {
 		return nil, errBadClient
 	}
-	if !client.VerifySecret(secret) {
+	if !client.VerifyServiceSecret(secret) {
 		return nil, errBadSecret
 	}
 	if !client.ArtifactEnabled {

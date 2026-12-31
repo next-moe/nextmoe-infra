@@ -20,6 +20,17 @@
 > **改这两个中继的 inline `configs` 时要注意**:Dokploy 重新部署会写入新文件、报告 done,但不会重建容器,
 > 因为 compose 察觉不到 `content:` 变了。改完要在东京机上的 `/etc/dokploy/compose/<appName>/code` 里执行
 > `docker compose up -d --force-recreate`,然后用 `docker exec ... cat /etc/nginx/conf.d/default.conf` 核对。
+> **2026-12-29 更新**:HowLongToBeat 从 09-24 起没有新数据:搜索接口 init 只返回 `token`,爬虫却要求另外两个字段,
+> 每一轮都停在 sync,排在后面的 refresh 也跑不到;10 月中旬容器也没了(原因没查到)。周搬运把同一份旧数据搬了 13 次,
+> 每次都算成功。爬虫已修复,并改成先 refresh 后 sync;`crawler-restage` 现在会看每份数据里最新一条有多旧,超过 72h 就发告警。
+> **2026-12-29 又查出两处限流**,两个爬虫都已修复:
+> - ErogameScape:12-18 起每轮只得到 24 个回答,之后返回 429 并要求等待。爬虫把等待截成 60 秒,重试 6 次后结束,
+>   下一轮又从头读同样的 12,000 行。`games` 的三分之二和其余各表因此停在 12-17。`max(synced_at)` 每天都在动,
+>   所以 `eg-mirror-watch` 没有告警,而每周导入从 12-20 起拒绝处理 ErogameScape(「games is 33.6% fresh」)。
+>   现在按 `Retry-After` 等满,没读完的表从断点继续;六张表每天读,其余每周读。`eg-mirror-watch` 改看
+>   每天那四张表 48h 内的更新率(门槛 97%;48h 内完整读完过一遍的表是 90%,因为源站删掉的条目会一直留在镜像里、不再更新;和导入的检查一致),以及每张表上次完整读完的时间(15 天)。
+> - HowLongToBeat:搜索接口在 60 页后返回 429。搜索改为每 3 秒一页,约每周读完一遍;`crawler-restage`
+>   在列表超过 15 天没有完整读完时告警。
 > 下面的表和正文记录的是 2026-09-15 当时的测量。
 
 2026-09-15 两侧同一批 curl 实测:
@@ -74,7 +85,7 @@ Dokploy 远程服务器,机上已有 `dokploy-traefik` 和 `dlsite-relay`。
 | crawler-db | 东京 | nextmoe-infra `docker-compose.crawler-db.yml` | 一个 Postgres,三个库 |
 | dlsite | 东京 | kun-dlsite-api `docker-compose.prod.yml` | `sync,fetch,refresh` 每 24h |
 | getchu | 东京 | kun-getchu-api `docker-compose.prod.yml` | `discover,fetch` 每 24h |
-| hltb | 东京 | kun-howlongtobeat-api `docker-compose.prod.yml` | `sync` 每 24h |
+| hltb | 东京 | kun-howlongtobeat-api `docker-compose.prod.yml` | `migrate,refresh,sync` 每 24h |
 | erogamescape | **prod** | kun-erogamescape-api `docker-compose.prod.yml` | `migrate,sync` 每 24h,经东京 `eg-relay`(2026-12-16 起) |
 
 东京三条链的启动分别延后 10m / 1h / 2h(`--start-after`),这样它们不会在同一分钟

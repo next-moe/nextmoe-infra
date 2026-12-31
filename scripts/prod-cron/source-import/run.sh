@@ -193,7 +193,8 @@ begin_group eg
 # daily crawler has not re-synced within 48 hours of the table max is treated
 # as deleted upstream (the crawler never DELETEs). Organic EG deletions are a
 # few a week; a dry-run ceiling of 500 on marked_total trips a mass event
-# (a half-finished crawl is also refused by the 97% freshness guard).
+# (a half-finished crawl is also refused by the freshness guard: 97%, or 90%
+# once a pass has read the table to the end).
 if [ "$GROUP_FAIL" -eq 0 ]; then
   if dry_ok eg-liveness sh -c "$DSNSH"'; audit-anchor-liveness --dsn "$CAT" --source erogamescape --eg-dsn "$EG"' \
      && check_counters eg-liveness "$last_dry_log" marked_total=500; then
@@ -252,10 +253,14 @@ begin_group bangumi
 # minted quarantined for the work-pair judge. The dry survey counts the whole
 # pool, quarantine backlog included (1,369 on 2026-09-17), so --limit is what
 # bounds a run and the ceiling watches the live creates only.
+# A subject only its adult flag admits needs Steam to vouch for it. Someone
+# entered Steam's adult catalogue on Bangumi in bulk in November 2026, and from
+# 2026-11-29 the survey stopped here every week with 565 to 700 to create, the
+# real ones among them. The dry run asks Steam; the apply reads its answers.
 if [ "$GROUP_FAIL" -eq 0 ]; then
-  if dry_ok bgm-type4 sh -c "$DSNSH"'; expand-bgm-type4-gated --dsn "$CAT"' \
+  if dry_ok bgm-type4 sh -c "$DSNSH"'; expand-bgm-type4-gated --dsn "$CAT" --steam-facts /w/state/steam-facts.jsonl --steam-max 250' \
      && check_counters bgm-type4 "$last_dry_log" to_create=150; then
-    gstep sh -c "$DSNSH"'; expand-bgm-type4-gated --dsn "$CAT" --apply --limit 250'
+    gstep sh -c "$DSNSH"'; expand-bgm-type4-gated --dsn "$CAT" --steam-facts /w/state/steam-facts.jsonl --apply --limit 250'
   else
     ceiling_failed
   fi

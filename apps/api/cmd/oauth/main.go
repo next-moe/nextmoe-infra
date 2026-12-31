@@ -496,6 +496,9 @@ func setupRoutes(a *app.App, cfg *config.Config, cleanupCtx context.Context) {
 	devGroup := admin.Group("/devapi", middleware.RequirePermission(devapiPerm.Resolver, devapiPerm.Manage))
 	policyManageGate := middleware.RequirePermission(devapiPerm.Resolver, devapiPerm.PolicyManage)
 	devAdminH.Register(devGroup, policyManageGate)
+	ogKeyH := devapi.NewOGKeyHandler(devapi.NewOGKeyService(devRepo, config.StoreKey))
+	ogKeyH.RegisterAdmin(devGroup)
+	ogKeyH.RegisterS2S(v1, middleware.OAuthClientBasicAuth(oauthClientRepo), middleware.OAuthClientFromCtx)
 	storeHandler.NewAdminHandler(
 		storeService.New(db, nil, storeService.Options{}),
 		func(ctx context.Context, clientIDs []string) ([]storeService.AdminApp, error) {
@@ -545,6 +548,7 @@ func setupRoutes(a *app.App, cfg *config.Config, cleanupCtx context.Context) {
 	}
 	devSelfGroup := v1.Group("/dev", middleware.Auth(authSvc), middleware.DevPortalFence(devPortalClients))
 	devSelfH.Register(devSelfGroup)
+	ogKeyH.RegisterSelfService(devSelfGroup)
 
 	storeHandler.NewDevHandler(
 		storeService.New(db, nil, storeService.Options{}),

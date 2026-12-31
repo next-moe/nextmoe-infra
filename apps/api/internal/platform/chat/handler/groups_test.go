@@ -26,6 +26,9 @@ func newGroupApp(t *testing.T) (*fiber.App, *service.Service) {
 		people[id] = service.Profile{ID: id, Name: "user" + string(rune('0'+id)), CreatedAt: time.Unix(0, 0)}
 	}
 	svc := service.New(testDB, service.Options{Users: people, Relationships: everyoneFollows{}})
+	// A dissolved group is still being emptied after its request returned, and
+	// the next test's TRUNCATE deadlocked with that (SQLSTATE 40P01).
+	t.Cleanup(svc.WaitBackground)
 	app := fiber.New()
 	Setup(app, Options{
 		Chat: svc,

@@ -12,6 +12,7 @@ import (
 
 	"api/internal/infrastructure/database"
 	"api/internal/platform/catalog/importer"
+	"api/internal/platform/catalog/steamfacts"
 	"api/pkg/logger"
 
 	"gorm.io/gorm"
@@ -23,7 +24,9 @@ func main() {
 	dlsiteDSN := flag.String("dlsite-dsn", "", "dlsite staging DSN (default: same host as --dsn, dbname=dlsite)")
 	apply := flag.Bool("apply", false, "write (default: dry-run — survey + samples, nothing written)")
 	limit := flag.Int("limit", 0, "cap works actually minted (0 = all); the survey is always full-pool")
-	sampleOut := flag.String("sample-out", "", "directory to write random100.tsv + collisions.tsv + edition_ambiguous.tsv")
+	sampleOut := flag.String("sample-out", "", "directory to write to_create.tsv + held.tsv + random100.tsv + collisions.tsv + edition_ambiguous.tsv")
+	steamFile := flag.String("steam-facts", "", "file of Steam store answers; without it no subject is admitted on its adult flag alone")
+	steamMax := flag.Int("steam-max", 0, "ask Steam about at most this many games in this run (0 = the file only)")
 	flag.Parse()
 
 	logger.Init("development")
@@ -48,7 +51,17 @@ func main() {
 		os.Exit(1)
 	}
 
-	im := importer.New(catalogDB, egDB, importer.Options{DryRun: !*apply, Limit: *limit})
+	opts := importer.Options{DryRun: !*apply, Limit: *limit}
+	if *steamFile != "" {
+		book, err := steamfacts.Open(*steamFile, *steamMax)
+		if err != nil {
+			slog.Error("steam facts", "error", err)
+			os.Exit(1)
+		}
+		defer func() { slog.Info("steam facts", "asked", book.Asked()) }()
+		opts.Steam = book
+	}
+	im := importer.New(catalogDB, egDB, opts)
 	st, err := im.RunBgmType4Gated(dlsiteDB)
 	if err != nil {
 		slog.Error("bgm-type4-gated failed", "error", err)
@@ -56,10 +69,12 @@ func main() {
 	}
 	slog.Info("bgm-type4-gated summary",
 		"pool_total", st.PoolTotal, "excluded_console_mobile", st.ExcludedConsoleMobile, "excluded_non_vn", st.ExcludedNonVN,
+		"excluded_dlc", st.ExcludedDLC,
 		"eligible_pool", st.EligiblePool,
 		"sig_p", st.SigP, "sig_t", st.SigT, "sig_x", st.SigX, "sig_a", st.SigA, "gated_total", st.GatedTotal,
 		"skipped_ascii_xonly", st.SkippedASCIIXOnly,
 		"title_collisions", st.TitleCollisions, "skipped_intra_collision", st.SkippedIntraCollision,
+		"adult_on_steam", st.AdultOnSteam, "held_adult_only", st.HeldAdultOnly,
 		"to_create", st.ToCreate, "to_quarantine", st.ToQuarantine, "quarantined", st.Quarantined, "screen_quarantined", st.ScreenQuarantined,
 		"edition_guarded", st.EditionGuarded, "edition_ambiguous", st.EditionAmbiguous,
 		"edition_refs_created", st.EditionRefsCreated,
@@ -100,6 +115,12 @@ func deriveDSN(override, base, dbName string) string {
 
 func writeSamples(dir string, st *importer.BgmGatedStats) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := writeSampleTSV(filepath.Join(dir, "to_create.tsv"), st.Created); err != nil {
+		return err
+	}
+	if err := writeSampleTSV(filepath.Join(dir, "held.tsv"), st.Held); err != nil {
 		return err
 	}
 	var rb strings.Builder

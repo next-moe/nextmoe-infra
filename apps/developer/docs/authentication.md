@@ -64,7 +64,7 @@ description: NextMoe API v2 的三种身份：不带凭据（读目录就够）�
 > [!WARNING]
 > `refresh_token` 是**不透明随机串**，不是 JWT。不要解析它、不要从里面读过期时间——过期的唯一信号是刷新失败。
 
-OAuth 端点的线格式是裸 RFC 6749（`{access_token, token_type, expires_in, …}`），同样没有信封；失败是 `{"error": "...", "error_description": "..."}`。完整契约见统一文档门户 `docs-kungal.nextmoe.dev`。
+OAuth 端点的线格式是裸 RFC 6749（`{access_token, token_type, expires_in, …}`），同样没有信封；失败是 `{"error": "...", "error_description": "..."}`。从创建应用到登录成功的完整步骤、可运行的示例和报错对照见[接入 NextMoe 登录](/docs/oauth-login)。
 
 ## 认证失败长什么样 {#failures}
 

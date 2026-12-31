@@ -9,8 +9,8 @@ set -eu
 RUN_SH="$(cd "$(dirname "$0")" && pwd)/run.sh"
 FAILED=0
 
-LISTED="kungalgame kun_galgame_infra kun_catalog kun_community kun_chat kun_trust kun_images kungalgame_patch kun_shortlink kun_letmoe kun_news kun_artifacts kungalgame_sticker kun_blog kun_ai kun_agent kun_telemetry"
-SKIPPED="dlsite getchu howlongtobeat erogamescape kun_galgame_wiki_retired_w1 kun_letmoe_staging postgres"
+LISTED="kun_galgame_infra kun_catalog kun_community kun_chat kun_trust kun_images kungalgame_patch kun_shortlink kun_letmoe kun_news kun_artifacts kungalgame_sticker kun_blog kun_ai kun_agent kun_telemetry"
+SKIPPED="dlsite getchu howlongtobeat erogamescape kun_galgame_wiki_retired_w1 kun_letmoe_staging postgres kungalgame"
 
 tstart() { T_ID=$1; T_OK=1; T_MSG=""; }
 fail() { T_OK=0; T_MSG="$T_MSG $*"; }
@@ -26,7 +26,9 @@ tend() {
 
 setup() {
   TD=$(mktemp -d)
-  mkdir -p "$TD/bin" "$TD/base" "$TD/ctl/rc"
+  mkdir -p "$TD/bin" "$TD/base" "$TD/ctl/rc" "$TD/forum"
+  echo "older forum dump" > "$TD/forum/kungalgame-20260101T000000Z.dump"
+  echo "newest forum dump" > "$TD/forum/kungalgame-20260101T060000Z.dump"
   : > "$TD/ctl/docker.log"
   : > "$TD/ctl/alerts"
   echo "$LISTED $SKIPPED" > "$TD/ctl/dbs"
@@ -76,7 +78,7 @@ FAKE
 run_job() {
   JOB_EC=0
   FAKE_CTL="$TD/ctl" PATH="$TD/bin:$PATH" FAKE_FLOCK_HELD="$FLOCK_HELD" \
-    PG_BACKUP_BASE="$TD/base" PG_BACKUP_ALERT="$TD/alert.sh" \
+    PG_BACKUP_BASE="$TD/base" PG_BACKUP_ALERT="$TD/alert.sh" PG_BACKUP_FORUM_DUMPS="$TD/forum" \
     PG_BACKUP_MIN_FREE_GB="$MIN_FREE" PG_BACKUP_WEEKDAY="$WEEKDAY" sh "$RUN_SH" || JOB_EC=$?
   LOGF="$TD/base/logs/run-$(date -u +%F).log"
 }
@@ -98,6 +100,8 @@ done
 [ -s "$TD/base/dumps/$TODAY/globals.sql" ] || fail "no globals.sql"
 [ "$(cat "$TD/base/dumps/$TODAY/dokploy.dump" 2>/dev/null)" = "dump of dokploy" ] || fail "missing the panel's dokploy.dump"
 [ "$(find "$TD/base/dumps/$TODAY" -name '*.dump' | wc -l)" = 18 ] || fail "dumped a skipped database"
+[ "$(cat "$TD/base/dumps/$TODAY/kungalgame.dump" 2>/dev/null)" = "newest forum dump" ] || fail "not the newest forum dump"
+grep -q 'pg_dump.* kungalgame$' "$TD/ctl/docker.log" && fail "dumped the database the forum left behind"
 grep -q "pg_dump -U postgres -Fc --exclude-table-data=telemetry_event\* --exclude-table-data=telemetry_session --exclude-table-data=telemetry_crash -d kun_telemetry" "$TD/ctl/docker.log" || fail "kun_telemetry dumped its 30-day tables"
 grep -q "pg_dump -U postgres -Fc -d kun_ai" "$TD/ctl/docker.log" || fail "a plain database got the telemetry exclusions"
 for db in erogamescape umami; do
@@ -230,6 +234,16 @@ run_job
 [ "$JOB_EC" != 0 ] || fail "a failed weekly dump exited 0"
 [ -d "$TD/base/dumps/$TODAY" ] || fail "a weekly failure unpublished the daily set"
 [ ! -f "$TD/base/dumps/weekly/umami.dump" ] || fail "published a failed weekly dump"
+grep -q 'FAIL' "$TD/ctl/alerts" || fail "no alert"
+tend
+
+tstart 12
+setup
+touch -d '9 hours ago' "$TD"/forum/*.dump
+run_job
+[ "$JOB_EC" = 3 ] || fail "exit $JOB_EC, want 3"
+[ -f "$TD/base/dumps/$TODAY/kun_catalog.dump" ] || fail "the other databases were not dumped"
+[ ! -e "$TD/base/dumps/$TODAY/kungalgame.dump" ] || fail "shipped a stale forum dump"
 grep -q 'FAIL' "$TD/ctl/alerts" || fail "no alert"
 tend
 

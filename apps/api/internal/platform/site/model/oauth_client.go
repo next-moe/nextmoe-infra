@@ -30,6 +30,18 @@ func (c *OAuthClient) VerifySecret(presented string) bool {
 	return subtle.ConstantTimeCompare([]byte(stored), []byte(presented)) == 1
 }
 
+// MayCallServices keeps self-service applications off the service-to-service
+// faces (/users/batch, points, shop, community, trust, AI, image, artifact).
+// They hold a client secret for sign-in, and only an operator can bind one to a
+// site.
+func (c *OAuthClient) MayCallServices() bool {
+	return c.OwnerUserID == nil || c.SiteID != nil
+}
+
+func (c *OAuthClient) VerifyServiceSecret(presented string) bool {
+	return c.MayCallServices() && c.VerifySecret(presented)
+}
+
 type OAuthClient struct {
 	ID           string         `gorm:"size:50;primaryKey" json:"id"`
 	SiteID       *uint          `gorm:"index" json:"site_id,omitempty"`

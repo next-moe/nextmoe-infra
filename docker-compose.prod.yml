@@ -522,6 +522,10 @@ services:
       # KUN_PG_*. The service reads oauth_clients
       # from kun_galgame_infra for S2S Basic auth + admin JWT identities.
       KUN_CATALOG_HOST: 0.0.0.0
+      # Every site reads its works here, about 100 requests a second. At the
+      # default 10 the pool was always taken: on 2026-12-28 the median request
+      # took 613 ms and p95 5.7 s, over statements that run in milliseconds.
+      KUN_PG_MAX_OPEN_CONNS: "30"
       # Hybrid-search embeddings and POST /v2/me/walkthrough-drafts go through
       # the LLM gateway (KunMoe/nextmoe-ai-geteway, its own Dokploy project)
       # with an access key made in the gateway's console. No provider key lives
