@@ -101,6 +101,10 @@ func (im *Importer) RunEGDLsite(dlsiteDB *gorm.DB) (EGDLsiteStats, error) {
 	if err != nil {
 		return st, err
 	}
+	linked, err := im.loadUserLinkedProducts()
+	if err != nil {
+		return st, err
+	}
 	candidates := make([]string, 0, len(dlsiteToEG))
 	var ambiguousIDs []string
 	for did, games := range dlsiteToEG {
@@ -150,7 +154,11 @@ func (im *Importer) RunEGDLsite(dlsiteDB *gorm.DB) (EGDLsiteStats, error) {
 		collectMaker(r.MakerID, r.MakerName)
 		eg := dlsiteToEG[r.Workno][0]
 		item := egdlItem{dw: dw, egGame: eg, nameFold: r.NameFold}
-		switch works := egWork[eg]; len(works) {
+		works := egWork[eg]
+		if len(works) == 0 {
+			works = linked[r.Workno]
+		}
+		switch len(works) {
 		case 1:
 			item.attach, item.workID = true, works[0]
 			attach = append(attach, item)

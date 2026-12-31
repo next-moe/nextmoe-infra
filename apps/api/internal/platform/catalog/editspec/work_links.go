@@ -148,6 +148,9 @@ func applyLinks(ctx context.Context, tx *gorm.DB, entityID int64, value any) err
 	if err := assertWorkExists(ctx, tx, entityID); err != nil {
 		return err
 	}
+	if err := RefuseHeldProducts(ctx, tx, entityID, value); err != nil {
+		return err
+	}
 	return applyLinksFor(ctx, tx, catmodel.EntityTypeWork, entityID, value)
 }
 

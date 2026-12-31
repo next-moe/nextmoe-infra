@@ -319,6 +319,7 @@ func workFieldSpecs() []editing.FieldSpec {
 			Key: FieldWorkLinks, Kind: editing.KindList, DiffHint: editing.DiffHintItems,
 			Value:    &editing.ValueSpec{Element: &editing.ElementSpec{Type: "text"}},
 			Validate: validateLinks,
+			Precheck: RefuseHeldProducts,
 			Apply:    applyLinks,
 			Restore:  restoreWorkLinks,
 

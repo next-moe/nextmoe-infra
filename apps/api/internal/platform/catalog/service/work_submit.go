@@ -200,6 +200,10 @@ func (s *ClaimLifecycleService) SubmitWork(ctx context.Context, p SubmitWorkPara
 			}
 		}
 
+		if err := editspec.RefuseHeldProducts(ctx, tx, 0, p.Fields[editspec.FieldWorkLinks]); err != nil {
+			return err
+		}
+
 		if !p.ConfirmDuplicates {
 			names := []string{p.Fields[editspec.FieldWorkDisplayName].(string)}
 			names = append(names, editspec.SubmissionTitleStrings(p.Fields[editspec.FieldWorkTitles])...)

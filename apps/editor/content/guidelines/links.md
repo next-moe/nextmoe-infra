@@ -47,13 +47,21 @@ related: [create-and-merge, upstream-data, proposals-and-review]
 | Bangumi      | `bgm.tv`、`bangumi.tv`、`chii.in` 的 `/subject/数字` | `https://bgm.tv/subject/数字`，记为**待确认身份** |
 | X（Twitter） | `twitter.com/账号`、`x.com/账号`                     | `https://x.com/账号`，相关链接                    |
 | Steam        | `store.steampowered.com/app/数字`                    | 标准商店页地址，相关链接                          |
-| DLsite       | 网址中含作品编号（RJ/VJ/BJ 开头）                    | 标准作品页地址，相关链接                          |
+| DLsite       | 网址中含作品编号（RJ/VJ/BJ 开头）                    | 标准作品页地址，相关链接；见下文「DLsite 商品」   |
 | pixiv        | 用户页                                               | `https://www.pixiv.net/users/数字`，相关链接      |
 | Ci-en        | 创作者页                                             | 标准创作者页地址，相关链接                        |
 | 其他网站     | —                                                    | 原样保存，相关链接                                |
 
 > [!WARNING]
 > **不要用网页存档链接代替原链接。** 粘贴 `web.archive.org` 的存档地址时，系统会取出其中的**原始网址**保存，存档前缀会被去掉。
+
+### DLsite 商品 {#dlsite-products}
+
+DLsite 作品页的链接虽然列在「相关链接」里，但每周导入会读它：系统据此把这个商品绑定到这部作品，建立对应的发行，并带入 DLsite 的标签、社团、制作人员和发售日。
+
+- **一个商品只能属于一部作品。** 编号已经在另一部作品上时，提交会被拒绝，并指出是哪一部。如果那一部就是这部作品的重复条目，请发起 [合并请求](/guidelines/create-and-merge)。
+- 导入每周日运行一次，所以标签不会马上出现；还没发售的商品要等发售之后。
+- 绑定完成后再删除链接，不会撤销绑定。绑错了请在修改说明里告诉审核者。
 
 注意：
 

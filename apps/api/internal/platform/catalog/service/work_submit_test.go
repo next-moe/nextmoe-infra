@@ -572,3 +572,33 @@ func TestSubmitWorkGateIgnoresAOneRuneTitle(t *testing.T) {
 		t.Fatalf("result: %+v", res)
 	}
 }
+
+func TestSubmitWorkRefusesAProductAnotherWorkHolds(t *testing.T) {
+	s := newLifecycle(t)
+	ctx := t.Context()
+	links := []any{"https://www.dlsite.com/maniax/work/=/product_id/RJ01236357.html"}
+
+	first, err := s.SubmitWork(ctx, SubmitWorkParams{
+		Site: submitSite, ProductWorkID: 90020, ActorUID: 7,
+		Fields: map[string]any{editspec.FieldWorkDisplayName: "先行作品", editspec.FieldWorkLinks: links},
+	})
+	if err != nil {
+		t.Fatalf("first submit: %v", err)
+	}
+
+	var before int64
+	testDB.Model(&model.CatalogWork{}).Count(&before)
+	_, err = s.SubmitWork(ctx, SubmitWorkParams{
+		Site: submitSite, ProductWorkID: 90021, ActorUID: 8, ConfirmDuplicates: true,
+		Fields: map[string]any{editspec.FieldWorkDisplayName: "重複登録", editspec.FieldWorkLinks: links},
+	})
+	var held *editspec.ProductHeldError
+	if !errors.As(err, &held) || held.WorkID != first.WorkID || held.ExternalID != "RJ01236357" {
+		t.Fatalf("want a refusal naming work %d, got %v", first.WorkID, err)
+	}
+	var after int64
+	testDB.Model(&model.CatalogWork{}).Count(&after)
+	if after != before {
+		t.Fatalf("a refused submission wrote a work: %d -> %d", before, after)
+	}
+}

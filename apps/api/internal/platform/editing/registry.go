@@ -134,8 +134,11 @@ type FieldSpec struct {
 	Value         *ValueSpec
 	Validate      func(value any) error
 	ValidateDB    func(ctx context.Context, db *gorm.DB, value any) error
-	Apply         ApplyFunc
-	Mirror        *MirrorSpec
+	// Precheck runs when an edit of an existing entity is proposed, so its author
+	// is refused at once instead of the reviewer at merge. Apply must repeat it.
+	Precheck func(ctx context.Context, db *gorm.DB, entityID int64, value any) error
+	Apply    ApplyFunc
+	Mirror   *MirrorSpec
 	// Restore narrows a value read back from history to what Apply can still
 	// write. Without it, restoring a list that names an item an importer has
 	// since collected upstream fails the whole revert with a 422.
