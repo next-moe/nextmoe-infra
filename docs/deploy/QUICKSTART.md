@@ -1,5 +1,7 @@
 # 全新 Debian 服务器 · 一键部署三站(精简版 · Dokploy)
 
+> **论坛不在这台机器上(2026-12-31 起)**:生产的 kungal 在自己的主机上运行,`kungalgame` 库和它的 Redis 也在那里;部署走论坛仓库的 `deploy/own-host`。本篇里 kungal 作为 Dokploy 应用、共用 infra Postgres 的内容只适用于单机搭建。
+
 > 从一台空 Debian 到 **kungal / moyu / NextMoe 平台栈** 全部上线的步骤,每步带一句说明。
 > 用 **Dokploy**(自托管 PaaS):它**内置 Traefik 反代 + 自动 Let's Encrypt SSL + 编排**,所以**不需要 Caddy/Nginx**,也别再叠加。
 > 深入原理见 [12-dokploy.md](./12-dokploy.md)(部署/路由)+ [13-registry-ci.md](./13-registry-ci.md)(镜像从哪来)。

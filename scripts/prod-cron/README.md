@@ -57,6 +57,8 @@ had to be rebuilt by hand.
 | cover-shelf-watch | daily 17:00 | daily 09:00 | 48h |
 | retire-merged-comments | daily 23:30 | daily 15:30 | 48h |
 | pg-backup | daily 02:30 | daily 18:30 (prev. day) | 48h |
+| forum-backup | 02:15, 08:15, 14:15, 20:15 | 18:15 (prev. day), 00:15, 06:15, 12:15 | 14h |
+| forum-watch | every 10 min | every 10 min | 2h |
 | pg-offsite | daily 04:30 | daily 20:30 (prev. day) | 48h |
 | disk-watch | every 10 min | every 10 min | 2h |
 | log-archive | every 5 min | every 5 min | 2h |
