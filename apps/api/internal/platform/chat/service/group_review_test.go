@@ -368,3 +368,93 @@ func TestTheServiceMessageSaysHowSomeoneCame(t *testing.T) {
 	r.join(t, id, 6)
 	check(6, "members_added", 1)
 }
+
+// Writes to one group follow each other. While the disk was slow in a load
+// test, those waiting held every database connection, and reading or writing
+// anything else in chat waited with them.
+func TestABusyGroupDoesNotHoldUpTheRest(t *testing.T) {
+	r := newRig(t, 1, 2, 3)
+	ctx := context.Background()
+	id := r.group(t, GroupInput{}, 2)
+	other := r.direct(t, 1, 3)
+	hold := testDB.Begin()
+	hold.Exec(`SELECT 1 FROM chat_conversation WHERE id = ? FOR UPDATE`, id)
+	done := make(chan error, groupMessagesPerSecond)
+	for range groupMessagesPerSecond {
+		go func() {
+			_, err := r.svc.Send(ctx, actor(2), id, SendInput{Text: "排队"})
+			done <- err
+		}()
+	}
+	time.Sleep(200 * time.Millisecond)
+	quick, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	_, err := r.svc.Send(quick, actor(1), other, SendInput{Text: "私聊"})
+	hold.Commit()
+	if err != nil {
+		t.Errorf("a direct message while a group is busy: %v", err)
+	}
+	for range groupMessagesPerSecond {
+		if err := <-done; err != nil {
+			t.Errorf("one that waited its turn: %v", err)
+		}
+	}
+}
+
+func TestWaitingForABusyGroupEnds(t *testing.T) {
+	r := newRig(t, 1, 2)
+	r.svc.groupWait = 100 * time.Millisecond
+	id := r.group(t, GroupInput{}, 2)
+	hold := testDB.Begin()
+	defer hold.Rollback()
+	hold.Exec(`SELECT 1 FROM chat_conversation WHERE id = ? FOR UPDATE`, id)
+	for range writersPerGroup {
+		go func() { _, _ = r.svc.Send(context.Background(), actor(1), id, SendInput{Text: "占着"}) }()
+	}
+	time.Sleep(100 * time.Millisecond)
+	_, err := r.svc.Send(context.Background(), actor(2), id, SendInput{Text: "等不到"})
+	var limited *RateLimitError
+	if !errors.As(err, &limited) {
+		t.Fatalf("want to be told to come back, got %v", err)
+	}
+}
+
+func TestACrowdJoiningDoesNotTurnMessagesAway(t *testing.T) {
+	r := newRig(t, 1, 2)
+	ctx := context.Background()
+	id := r.group(t, GroupInput{Visibility: ptr(model.VisibilityPublic)}, 2)
+	const crowd = 30
+	for i := range crowd {
+		uid := int64(100 + i)
+		r.users.m[uid] = Profile{ID: uid, Name: "n", CreatedAt: old}
+	}
+	hold := testDB.Begin()
+	hold.Exec(`SELECT 1 FROM chat_conversation WHERE id = ? FOR UPDATE`, id)
+	order := make(chan string, crowd+1)
+	for i := range crowd {
+		go func() {
+			if _, err := r.svc.JoinPublicGroup(ctx, actor(int64(100+i)), id); err != nil {
+				t.Errorf("join: %v", err)
+			}
+			order <- "join"
+		}()
+	}
+	time.Sleep(150 * time.Millisecond)
+	go func() {
+		if _, err := r.svc.Send(ctx, actor(2), id, SendInput{Text: "插队"}); err != nil {
+			t.Errorf("send: %v", err)
+		}
+		order <- "send"
+	}()
+	time.Sleep(50 * time.Millisecond)
+	hold.Commit()
+	place := 0
+	for i := range crowd + 1 {
+		if <-order == "send" {
+			place = i + 1
+		}
+	}
+	if place > 5 {
+		t.Fatalf("the message came %d. after a crowd of joiners", place)
+	}
+}
