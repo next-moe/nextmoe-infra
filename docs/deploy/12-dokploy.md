@@ -1,5 +1,7 @@
 # 12 · Dokploy 部署(单服务器 / 自托管 PaaS)
 
+> **论坛不在这台机器上(2026-12-31 起)**:生产的 kungal 在自己的主机上运行,`kungalgame` 库和它的 Redis 也在那里;部署走论坛仓库的 `deploy/own-host`。本篇里 kungal 作为 Dokploy 应用、共用 infra Postgres 的内容只适用于单机搭建。
+
 [Dokploy](https://dokploy.com/)([文档](https://docs.dokploy.com/docs/core/docker-compose)、[GitHub](https://github.com/Dokploy/dokploy))是开源自托管 PaaS。它**取代了手动边缘反代([09](./09-edge-caddy.md)/[10](./10-edge-nginx.md)/[11](./11-edge-cloudflare-tunnel.md)三选一)**:内置 **Traefik** 做反代 + **自动 Let's Encrypt SSL**,并额外提供 UI 编排、环境变量管理、实时日志/监控、备份。本套生态(三仓 compose + build + 服务名 s2s)与它的模型高度契合。
 
 > 选了 Dokploy 就**不要再叠加** Caddy/nginx/Cloudflare Tunnel —— Traefik 已是它的反代。09-11 仅作"不用 Dokploy 时"的替代方案。
