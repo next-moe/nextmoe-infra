@@ -1574,6 +1574,21 @@ components:
         - property
         - value
       type: object
+    Synopsis:
+      additionalProperties: false
+      properties:
+        is_machine:
+          description: A machine translation of ours, not the publisher's words.
+          type: boolean
+        lang:
+          type: string
+        text:
+          type: string
+      required:
+        - text
+        - lang
+        - is_machine
+      type: object
     TakedownInputBody:
       additionalProperties: false
       properties:
@@ -1641,6 +1656,9 @@ components:
     Title:
       additionalProperties: false
       properties:
+        is_machine:
+          description: A machine translation of ours, not a title anyone published.
+          type: boolean
         kind:
           enum:
             - official
@@ -1656,6 +1674,7 @@ components:
         - text
         - lang
         - kind
+        - is_machine
       type: object
     Todo:
       additionalProperties: false
@@ -1915,10 +1934,12 @@ components:
             - hiatus
             - unknown
           type: string
-        synopsis:
-          description: The publisher's synopsis; null when there is none or it is taken down.
+        synopses:
+          description: One per language, the original language first; empty when there is none or it is taken down.
+          items:
+            $ref: "#/components/schemas/Synopsis"
           type:
-            - string
+            - array
             - "null"
         titles:
           items:
@@ -1937,7 +1958,7 @@ components:
         - display_safety
         - olang
         - titles
-        - synopsis
+        - synopses
         - cover
         - book
         - parts

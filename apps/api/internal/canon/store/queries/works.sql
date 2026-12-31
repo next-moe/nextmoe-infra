@@ -8,7 +8,7 @@ SELECT * FROM canon.work WHERE id = ANY(@ids::bigint[]) AND (@medium::text = '' 
 SELECT * FROM canon.work WHERE id > @after AND (@medium::text = '' OR medium = @medium::text) ORDER BY id LIMIT @max_rows::bigint;
 
 -- name: TitlesOfWorks :many
-SELECT work_id, text, lang, kind FROM canon.work_title WHERE work_id = ANY(@work_ids::bigint[]) ORDER BY position, id;
+SELECT work_id, text, lang, kind, machine FROM canon.work_title WHERE work_id = ANY(@work_ids::bigint[]) ORDER BY position, id;
 
 -- name: BooksOfWorks :many
 SELECT work_id, category FROM canon.book_work WHERE work_id = ANY(@work_ids::bigint[]);

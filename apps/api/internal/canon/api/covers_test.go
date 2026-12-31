@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 
 	"api/internal/canon/canontest"
@@ -45,8 +46,8 @@ func TestCoversSubtitlesAndSynopses(t *testing.T) {
 	if w.Cover == nil || w.Cover.URL != imageclient.MainURL(cdn, "img-"+ja, "webp") || w.Cover.Width != 600 {
 		t.Errorf("work cover %+v, want the ja release's", w.Cover)
 	}
-	if w.Synopsis == nil || *w.Synopsis != synopsis || w.Parts[0].Subtitle != "炎の章" {
-		t.Errorf("synopsis %v, subtitle %q", w.Synopsis, w.Parts[0].Subtitle)
+	if !slices.Equal(w.Synopses, []Synopsis{{Text: synopsis, Lang: "ja"}}) || w.Parts[0].Subtitle != "炎の章" {
+		t.Errorf("synopses %+v, subtitle %q", w.Synopses, w.Parts[0].Subtitle)
 	}
 
 	if _, err := takedown.Take(ctx, client, takedown.Notice{NoticeID: "trust:" + ja[:12], Scope: "asset", Entity: "release",
@@ -63,8 +64,8 @@ func TestCoversSubtitlesAndSynopses(t *testing.T) {
 	}
 	w = Work{}
 	get(t, h, workPath, &w)
-	if w.Cover == nil || w.Cover.URL != imageclient.MainURL(cdn, "img-"+zh, "webp") || w.Synopsis != nil {
-		t.Errorf("after takedowns: cover %+v, synopsis %v", w.Cover, w.Synopsis)
+	if w.Cover == nil || w.Cover.URL != imageclient.MainURL(cdn, "img-"+zh, "webp") || w.Synopses == nil || len(w.Synopses) != 0 {
+		t.Errorf("after takedowns: cover %+v, synopses %+v", w.Cover, w.Synopses)
 	}
 
 	bare, _ := New(client)

@@ -8,9 +8,16 @@ import (
 )
 
 type Title struct {
-	Text string `json:"text"`
-	Lang string `json:"lang"`
-	Kind string `json:"kind" vocab:"title_kind"`
+	Text      string `json:"text"`
+	Lang      string `json:"lang"`
+	Kind      string `json:"kind" vocab:"title_kind"`
+	IsMachine bool   `json:"is_machine" doc:"A machine translation of ours, not a title anyone published."`
+}
+
+type Synopsis struct {
+	Text      string `json:"text"`
+	Lang      string `json:"lang"`
+	IsMachine bool   `json:"is_machine" doc:"A machine translation of ours, not the publisher's words."`
 }
 
 type Part struct {
@@ -54,19 +61,19 @@ type BookWork struct {
 }
 
 type Work struct {
-	ID            string    `json:"id"`
-	Medium        string    `json:"medium" vocab:"medium"`
-	Status        string    `json:"status" vocab:"work_status"`
-	ContentRating string    `json:"content_rating" vocab:"content_rating" doc:"unrated when the publisher printed no age mark; not a judgement of all ages."`
-	DisplaySafety string    `json:"display_safety" vocab:"display_safety" doc:"Whether the titles may show on a safe-for-work page; unjudged is not safe."`
-	Olang         string    `json:"olang"`
-	Titles        []Title   `json:"titles"`
-	Synopsis      *string   `json:"synopsis" doc:"The publisher's synopsis; null when there is none or it is taken down."`
-	Cover         *Image    `json:"cover" doc:"The hosted cover of the first part that has one, from a release in the original language when there is one."`
-	Book          *BookWork `json:"book"`
-	Parts         []Part    `json:"parts"`
-	Credits       []Credit  `json:"credits" doc:"Who is credited on the whole work; a part's own authors are on the part, an edition's translators on the release."`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ID            string     `json:"id"`
+	Medium        string     `json:"medium" vocab:"medium"`
+	Status        string     `json:"status" vocab:"work_status"`
+	ContentRating string     `json:"content_rating" vocab:"content_rating" doc:"unrated when the publisher printed no age mark; not a judgement of all ages."`
+	DisplaySafety string     `json:"display_safety" vocab:"display_safety" doc:"Whether the titles may show on a safe-for-work page; unjudged is not safe."`
+	Olang         string     `json:"olang"`
+	Titles        []Title    `json:"titles"`
+	Synopses      []Synopsis `json:"synopses" doc:"One per language, the original language first; empty when there is none or it is taken down."`
+	Cover         *Image     `json:"cover" doc:"The hosted cover of the first part that has one, from a release in the original language when there is one."`
+	Book          *BookWork  `json:"book"`
+	Parts         []Part     `json:"parts"`
+	Credits       []Credit   `json:"credits" doc:"Who is credited on the whole work; a part's own authors are on the part, an edition's translators on the release."`
+	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
 type BookRelease struct {

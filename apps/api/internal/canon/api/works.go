@@ -130,12 +130,12 @@ func (a *API) shapeWorks(ctx context.Context, ws []store.Work) ([]Work, error) {
 	out := make([]Work, 0, len(ws))
 	for _, w := range ws {
 		v := Work{ID: id(w.ID), Medium: w.Medium, Status: w.Status, ContentRating: w.ContentRating, DisplaySafety: w.DisplaySafety, Olang: store.Text(w.Olang),
-			Titles: []Title{}, Parts: []Part{}, Credits: shapeCredits(creditsOf[w.ID]), UpdatedAt: w.UpdatedAt}
+			Titles: []Title{}, Synopses: []Synopsis{}, Parts: []Part{}, Credits: shapeCredits(creditsOf[w.ID]), UpdatedAt: w.UpdatedAt}
 		for _, t := range titlesOf[w.ID] {
-			v.Titles = append(v.Titles, Title{Text: t.Text, Lang: t.Lang, Kind: t.Kind})
+			v.Titles = append(v.Titles, Title{Text: t.Text, Lang: t.Lang, Kind: t.Kind, IsMachine: t.Machine})
 		}
-		if store.Text(w.Synopsis) != "" && !slices.Contains(quiet, w.ID) {
-			v.Synopsis = w.Synopsis
+		if text := store.Text(w.Synopsis); text != "" && !slices.Contains(quiet, w.ID) {
+			v.Synopses = append(v.Synopses, Synopsis{Text: text, Lang: v.Olang})
 		}
 		for _, b := range bookOf[w.ID] {
 			v.Book = &BookWork{Category: b.Category}

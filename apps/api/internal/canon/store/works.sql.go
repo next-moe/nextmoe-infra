@@ -220,14 +220,15 @@ func (q *Queries) SilencedSynopses(ctx context.Context, workIds []int64) ([]int6
 }
 
 const titlesOfWorks = `-- name: TitlesOfWorks :many
-SELECT work_id, text, lang, kind FROM canon.work_title WHERE work_id = ANY($1::bigint[]) ORDER BY position, id
+SELECT work_id, text, lang, kind, machine FROM canon.work_title WHERE work_id = ANY($1::bigint[]) ORDER BY position, id
 `
 
 type TitlesOfWorksRow struct {
-	WorkID int64
-	Text   string
-	Lang   string
-	Kind   string
+	WorkID  int64
+	Text    string
+	Lang    string
+	Kind    string
+	Machine bool
 }
 
 func (q *Queries) TitlesOfWorks(ctx context.Context, workIds []int64) ([]TitlesOfWorksRow, error) {
@@ -244,6 +245,7 @@ func (q *Queries) TitlesOfWorks(ctx context.Context, workIds []int64) ([]TitlesO
 			&i.Text,
 			&i.Lang,
 			&i.Kind,
+			&i.Machine,
 		); err != nil {
 			return nil, err
 		}
