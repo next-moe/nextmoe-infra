@@ -292,6 +292,7 @@ type outgoing struct {
 	entities []content.Entity
 	media    *dto.Media
 	card     *dto.ContextCard
+	origin   *storedOrigin
 }
 
 func (o outgoing) row(a Actor) *model.ChatMessage {
@@ -308,6 +309,9 @@ func (o outgoing) row(a Actor) *model.ChatMessage {
 	}
 	if o.card != nil {
 		row.Context = jsonOf(o.card)
+	}
+	if o.origin != nil {
+		row.ForwardOrigin = jsonOf(o.origin)
 	}
 	return row
 }

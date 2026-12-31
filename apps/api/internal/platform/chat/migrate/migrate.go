@@ -87,6 +87,10 @@ var rawIndexes = []struct{ name, sql string }{
 	{"idx_chat_member_groups", `
 		CREATE INDEX IF NOT EXISTS idx_chat_member_groups
 		    ON chat_member(user_id) WHERE left_at IS NULL AND notification_level IS NOT NULL`},
+	// 2026-12-31: how many messages answer one, and which.
+	{"idx_chat_message_reply", `
+		CREATE INDEX IF NOT EXISTS idx_chat_message_reply
+		    ON chat_message(conversation_id, reply_to_seq) WHERE reply_to_seq IS NOT NULL`},
 	{"idx_chat_member_owner", `
 		CREATE INDEX IF NOT EXISTS idx_chat_member_owner
 		    ON chat_member(user_id) WHERE role = 'owner' AND left_at IS NULL`},

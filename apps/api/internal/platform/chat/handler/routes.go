@@ -43,6 +43,13 @@ func (h *Handler) register(api huma.API) {
 		Summary: "Delete messages for everyone (the caller's own; in a group, anyone's for an administrator), or hide any from the caller alone (direct only)"}, h.deleteMessages)
 	huma.Register(api, huma.Operation{OperationID: "setChatReaction", Method: http.MethodPut, Path: "/v2/chat/messages/{id}/reaction", Tags: tag, Errors: writeErrs,
 		Summary: "Set the caller's reaction to a message, replacing any earlier one; null removes it"}, h.react)
+	huma.Register(api, huma.Operation{OperationID: "listChatReactors", Method: http.MethodGet, Path: "/v2/chat/messages/{id}/reactions", Tags: tag, Errors: readErrs,
+		Summary: "Who reacted to a message, most recent first"}, h.reactors)
+	huma.Register(api, huma.Operation{OperationID: "searchChatMessages", Method: http.MethodGet, Path: "/v2/chat/conversations/{id}/messages/search", Tags: tag, Errors: readErrs,
+		Summary: "Find messages in a conversation, newest first: by words, sender, the message they answer, or photos and links"}, h.search)
+	huma.Register(api, huma.Operation{OperationID: "forwardChatMessages", Method: http.MethodPost, Path: "/v2/chat/conversations/{id}/messages/forward", Tags: tag, Errors: writeErrs,
+		DefaultStatus: http.StatusCreated,
+		Summary:       "Forward up to 50 messages into this conversation; they name who wrote them, and the group when it is public"}, h.forward)
 	huma.Register(api, huma.Operation{OperationID: "readChatConversation", Method: http.MethodPost, Path: "/v2/chat/conversations/{id}/read", Tags: tag, Errors: writeErrs,
 		Summary: "Move the caller's read position forward and clear a manual unread mark"}, h.read)
 	huma.Register(api, huma.Operation{OperationID: "updateChatDialog", Method: http.MethodPatch, Path: "/v2/chat/conversations/{id}/me", Tags: tag, Errors: writeErrs,

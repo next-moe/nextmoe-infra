@@ -82,6 +82,19 @@ type Quote struct {
 	Offset   int      `json:"offset" doc:"where the quote starts in the replied message, in UTF-16 code units"`
 }
 
+type ForwardOrigin struct {
+	UserID         string    `json:"user_id" doc:"who wrote it first"`
+	ConversationID *string   `json:"conversation_id" doc:"the public group it comes from; null when it was said in private"`
+	Seq            *int64    `json:"seq" doc:"where it is in that group"`
+	SentAt         time.Time `json:"sent_at"`
+}
+
+type Reactor struct {
+	UserID    string    `json:"user_id"`
+	Reaction  string    `json:"reaction"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type ContextCard struct {
 	Site  string `json:"site"`
 	Kind  string `json:"kind" doc:"what the card points at on that site, e.g. patch, resource, topic"`
@@ -121,6 +134,8 @@ type Message struct {
 	MediaGroupID    *string         `json:"media_group_id" doc:"an album: the messages sent together share it"`
 	ReplyTo         *ReplyPreview   `json:"reply_to"`
 	ReplyQuote      *Quote          `json:"reply_quote"`
+	ReplyCount      int             `json:"reply_count" doc:"how many messages answer this one; add one yourself when an answer arrives"`
+	ForwardFrom     *ForwardOrigin  `json:"forward_from"`
 	ServiceAction   *ServiceAction  `json:"service_action"`
 	Context         *ContextCard    `json:"context"`
 	Reactions       []ReactionCount `json:"reactions" doc:"count descending, then first reacted first"`

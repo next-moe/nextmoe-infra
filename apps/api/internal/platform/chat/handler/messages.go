@@ -249,3 +249,109 @@ func (h *Handler) report(ctx context.Context, in *reportInput) (*reportOutput, e
 	}
 	return &reportOutput{Body: ReportBody{Object: "report", ID: dto.ID(res.ReportID), Created: res.Created}}, nil
 }
+
+type searchInput struct {
+	IDPath
+	Q          string `query:"q" maxLength:"400" doc:"words in the text, in any case"`
+	SenderID   string `query:"sender_id" pattern:"^[0-9]*$" maxLength:"20"`
+	ReplyToSeq int64  `query:"reply_to_seq" minimum:"0" doc:"the messages that answer this one"`
+	Media      string `query:"media" enum:"photo,link"`
+	Cursor     string `query:"cursor" pattern:"^[0-9]*$" maxLength:"20" doc:"next_cursor from the previous page"`
+	Limit      int    `query:"limit" minimum:"0" maximum:"100" doc:"page size, default 50"`
+}
+
+type FoundBody struct {
+	Object     string        `json:"object" enum:"list"`
+	Items      []dto.Message `json:"items"`
+	Users      []dto.User    `json:"users"`
+	NextCursor *string       `json:"next_cursor,omitempty"`
+}
+
+type foundOutput struct{ Body FoundBody }
+
+func (h *Handler) search(ctx context.Context, in *searchInput) (*foundOutput, error) {
+	a, id, err := h.target(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	q := service.SearchInput{Query: in.Q, Media: in.Media, Limit: in.Limit}
+	q.Before, _ = dto.ParseID(in.Cursor)
+	if uid, ok := dto.ParseID(in.SenderID); ok {
+		q.SenderID = &uid
+	}
+	if in.ReplyToSeq > 0 {
+		q.ReplyToSeq = &in.ReplyToSeq
+	}
+	p, err := h.opt.Chat.SearchMessages(ctx, a, id, q)
+	if err != nil {
+		return nil, fail(ctx, "search", err)
+	}
+	out := &foundOutput{Body: FoundBody{Object: "list", Items: p.Messages, Users: p.Users}}
+	if p.NextBefore > 0 {
+		next := dto.ID(p.NextBefore)
+		out.Body.NextCursor = &next
+	}
+	return out, nil
+}
+
+type reactorsInput struct {
+	MessagePath
+	Reaction string `query:"reaction" maxLength:"64" doc:"only this one"`
+	Cursor   string `query:"cursor" maxLength:"64" doc:"next_cursor from the previous page"`
+	Limit    int    `query:"limit" minimum:"0" maximum:"100" doc:"page size, default 50"`
+}
+
+type ReactorListBody struct {
+	Object     string        `json:"object" enum:"list"`
+	Items      []dto.Reactor `json:"items"`
+	Users      []dto.User    `json:"users"`
+	NextCursor *string       `json:"next_cursor,omitempty"`
+}
+
+type reactorsOutput struct{ Body ReactorListBody }
+
+func (h *Handler) reactors(ctx context.Context, in *reactorsInput) (*reactorsOutput, error) {
+	a, id, err := h.target(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	p, err := h.opt.Chat.Reactors(ctx, a, id, in.Reaction, in.Cursor, in.Limit)
+	if err != nil {
+		return nil, fail(ctx, "reactors", err)
+	}
+	return &reactorsOutput{Body: ReactorListBody{Object: "list", Items: p.Items, Users: p.Users, NextCursor: nextCursor(p.NextCursor)}}, nil
+}
+
+type forwardInput struct {
+	IDPath
+	Body struct {
+		FromConversationID string   `json:"from_conversation_id" pattern:"^[0-9]+$" maxLength:"20"`
+		Seqs               []int64  `json:"seqs" minItems:"1" maxItems:"50"`
+		ClientMessageIDs   []string `json:"client_message_ids,omitempty" maxItems:"50" doc:"one UUID for each message by ascending seq; resending them returns the first attempt"`
+		Silent             bool     `json:"silent,omitempty"`
+	}
+}
+
+type ForwardedBody struct {
+	Object string        `json:"object" enum:"list"`
+	Items  []dto.Message `json:"items"`
+	Users  []dto.User    `json:"users"`
+}
+
+type forwardedOutput struct{ Body ForwardedBody }
+
+func (h *Handler) forward(ctx context.Context, in *forwardInput) (*forwardedOutput, error) {
+	a, id, err := h.target(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	from, err := parseID(ctx, "from_conversation_id", in.Body.FromConversationID)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.opt.Chat.Forward(ctx, a, id, service.ForwardInput{From: from, Seqs: in.Body.Seqs, ClientMessageIDs: in.Body.ClientMessageIDs, Silent: in.Body.Silent})
+	if err != nil {
+		return nil, fail(ctx, "forward", err)
+	}
+	return &forwardedOutput{Body: ForwardedBody{Object: "list", Items: res.Messages, Users: res.Users}}, nil
+}

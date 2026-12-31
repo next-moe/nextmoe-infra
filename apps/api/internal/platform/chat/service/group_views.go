@@ -204,7 +204,7 @@ func (s *Service) groupMessageViews(db *gorm.DB, rows []model.ChatMessage, r gro
 		}
 		list = append(list, v)
 	}
-	if err := fillSenders(db, list); err != nil {
+	if err := fillRest(db, list); err != nil {
 		return nil, err
 	}
 	out := make(messageViews, len(list))

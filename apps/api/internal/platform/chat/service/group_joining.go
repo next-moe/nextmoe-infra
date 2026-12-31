@@ -89,7 +89,7 @@ func (s *Service) Directory(ctx context.Context, a Actor, query, cursor string, 
 		q = q.Where("g.visibility = 'public' AND g.suspended_at IS NULL")
 	}
 	if query = strings.TrimSpace(query); query != "" {
-		like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query) + "%"
+		like := likePattern(query)
 		q = q.Where("(c.title ILIKE ? OR c.about ILIKE ?)", like, like)
 	}
 	if cursor != "" {

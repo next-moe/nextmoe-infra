@@ -201,7 +201,8 @@ func (s *Service) messageView(m model.ChatMessage, viewer int64, reactions []dto
 		Media: decodeJSON[dto.Media](m.Media), MediaGroupID: dto.IDPtr(m.MediaGroupID),
 		ServiceAction: actionView(decodeJSON[storedAction](m.ServiceAction)),
 		Context:       decodeJSON[dto.ContextCard](m.Context), Reactions: reactions,
-		Silent: m.Silent, PinnedAt: m.PinnedAt, EditedAt: m.EditedAt, CreatedAt: m.CreatedAt,
+		ForwardFrom: originView(decodeJSON[storedOrigin](m.ForwardOrigin)),
+		Silent:      m.Silent, PinnedAt: m.PinnedAt, EditedAt: m.EditedAt, CreatedAt: m.CreatedAt,
 	}
 	if v.Reactions == nil {
 		v.Reactions = []dto.ReactionCount{}
@@ -263,7 +264,39 @@ func (s *Service) hydrate(db *gorm.DB, viewer int64, msgs []model.ChatMessage) (
 		}
 		out = append(out, s.messageView(m, viewer, reactions[m.ID], reply))
 	}
-	return out, fillSenders(db, out)
+	return out, fillRest(db, out)
+}
+
+func fillRest(db *gorm.DB, views []dto.Message) error {
+	if len(views) == 0 {
+		return nil
+	}
+	if err := fillSenders(db, views); err != nil {
+		return err
+	}
+	keys := make([][]any, len(views))
+	for i, v := range views {
+		id, _ := dto.ParseID(v.ConversationID)
+		keys[i] = []any{id, v.Seq}
+	}
+	var rows []struct {
+		ConversationID int64 `gorm:"column:conversation_id"`
+		ReplyToSeq     int64 `gorm:"column:reply_to_seq"`
+		N              int   `gorm:"column:n"`
+	}
+	if err := db.Raw(`SELECT conversation_id, reply_to_seq, count(*) AS n FROM chat_message
+		WHERE (conversation_id, reply_to_seq) IN ? AND reply_to_seq IS NOT NULL AND deleted_at IS NULL
+		GROUP BY conversation_id, reply_to_seq`, keys).Scan(&rows).Error; err != nil {
+		return err
+	}
+	counts := make(map[string]int, len(rows))
+	for _, r := range rows {
+		counts[dto.ID(r.ConversationID)+":"+itoa(r.ReplyToSeq)] = r.N
+	}
+	for i := range views {
+		views[i].ReplyCount = counts[views[i].ConversationID+":"+itoa(views[i].Seq)]
+	}
+	return nil
 }
 
 type senderKey struct{ conversation, user string }
@@ -274,9 +307,6 @@ func fillSenders(db *gorm.DB, views []dto.Message) error {
 		c, _ := dto.ParseID(v.ConversationID)
 		u, _ := dto.ParseID(v.SenderID)
 		convs, users = append(convs, c), append(users, u)
-	}
-	if len(views) == 0 {
-		return nil
 	}
 	var rows []model.ChatMember
 	if err := db.Select("conversation_id", "user_id", "role", "tag").
@@ -504,6 +534,9 @@ func messageUserIDs(ms []dto.Message) []int64 {
 		raw = append(raw, m.SenderID)
 		for _, r := range m.Reactions {
 			raw = append(raw, r.Reactors...)
+		}
+		if m.ForwardFrom != nil {
+			raw = append(raw, m.ForwardFrom.UserID)
 		}
 		if m.ReplyTo != nil {
 			raw = append(raw, m.ReplyTo.SenderID)

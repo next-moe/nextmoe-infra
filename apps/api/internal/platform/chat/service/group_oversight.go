@@ -185,7 +185,7 @@ func (s *Service) purgeFromGroup(ctx context.Context, conversationID, uid int64)
 		var erased []int64
 		if err := g.tx.Raw(`
 			UPDATE chat_message SET deleted_at = ?, text = '', entities = NULL, media = NULL,
-			       reply_quote = NULL, context = NULL, pinned_at = NULL
+			       reply_quote = NULL, context = NULL, forward_origin = NULL, pinned_at = NULL
 			 WHERE conversation_id = ? AND sender_id = ? AND deleted_at IS NULL
 			RETURNING seq`, g.now, g.conv.ID, uid).Scan(&erased).Error; err != nil {
 			return err

@@ -101,11 +101,7 @@ func (s *Service) sendGroup(ctx context.Context, a Actor, conversationID int64, 
 			}
 			return err
 		}
-		if err := g.tx.Model(&model.ChatMember{}).Where("conversation_id = ? AND user_id = ?", g.conv.ID, a.UserID).
-			Updates(map[string]any{"last_read_seq": msg.Seq, "marked_unread": false, "last_sent_at": g.now, "updated_at": g.now}).Error; err != nil {
-			return err
-		}
-		if err := g.tx.Where("user_id = ? AND conversation_id = ?", a.UserID, g.conv.ID).Delete(&model.ChatUnreadMention{}).Error; err != nil {
+		if err := g.caughtUp(); err != nil {
 			return err
 		}
 		to := slices.Clone(mentioned)
@@ -122,10 +118,23 @@ func (s *Service) sendGroup(ctx context.Context, a Actor, conversationID int64, 
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.advanceGroupRead(ctx, conversationID, a.UserID, msg.Seq); err != nil {
+	s.noteOwnRead(ctx, conversationID, a.UserID, msg.Seq)
+	return s.messageResult(ctx, a.UserID, *msg)
+}
+
+// caughtUp: whoever sends has read everything before it.
+func (g *groupTx) caughtUp() error {
+	if err := g.tx.Model(&model.ChatMember{}).Where("conversation_id = ? AND user_id = ?", g.conv.ID, g.me.UserID).
+		Updates(map[string]any{"last_read_seq": g.conv.LastSeq, "marked_unread": false, "last_sent_at": g.now, "updated_at": g.now}).Error; err != nil {
+		return err
+	}
+	return g.tx.Where("user_id = ? AND conversation_id = ?", g.me.UserID, g.conv.ID).Delete(&model.ChatUnreadMention{}).Error
+}
+
+func (s *Service) noteOwnRead(ctx context.Context, conversationID, uid, seq int64) {
+	if _, err := s.advanceGroupRead(ctx, conversationID, uid, seq); err != nil {
 		slog.Warn("chat group read position", "conversation_id", conversationID, "err", err)
 	}
-	return s.messageResult(ctx, a.UserID, *msg)
 }
 
 func (s *Service) blockersAmong(ctx context.Context, conversationID, uid int64, mentioned []int64, replyTo *int64) (map[int64]bool, error) {

@@ -85,7 +85,7 @@ func eraseRows(tx *gorm.DB, conversationID int64, targets []model.ChatMessage, n
 	}
 	if err := tx.Exec(`
 		UPDATE chat_message SET deleted_at = ?, text = '', entities = NULL, media = NULL,
-		       reply_quote = NULL, context = NULL, pinned_at = NULL
+		       reply_quote = NULL, context = NULL, forward_origin = NULL, pinned_at = NULL
 		 WHERE id IN ?`, now, ids).Error; err != nil {
 		return nil, nil, err
 	}

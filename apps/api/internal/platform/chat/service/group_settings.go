@@ -288,7 +288,7 @@ func (s *Service) DissolveGroup(ctx context.Context, a Actor, conversationID int
 			return notPermitted("only the group's owner can do this")
 		}
 		if g.me.Role != model.RoleOwner {
-			slog.Info("chat group dissolved by a site administrator", "conversation_id", g.conv.ID, "title", g.conv.Title, "by", a.UserID)
+			slog.Info("chat group dissolved by a site administrator", "conversation_id", g.conv.ID, "title", *g.conv.Title, "by", a.UserID)
 		}
 		g.emit(model.UpdateConversation, map[string]any{"deleted": true})
 		return g.tx.Model(&model.ChatConversation{}).Where("id = ?", g.conv.ID).Update("deleted_at", g.now).Error
