@@ -54,6 +54,8 @@ func (s *Service) PingImages(ctx context.Context) (int64, int, error) {
 		SELECT DISTINCT media->>'image_hash' FROM chat_message
 		 WHERE media->>'type' = ? AND deleted_at IS NULL AND media->>'image_hash' IS NOT NULL
 		UNION
+		SELECT body->'media'->>'image_hash' FROM chat_scheduled_message WHERE body->'media'->>'type' = 'photo'
+		UNION
 		SELECT photo_image_hash FROM chat_conversation WHERE photo_image_hash IS NOT NULL AND deleted_at IS NULL`, MediaPhoto).
 		Scan(&hashes).Error; err != nil {
 		return 0, 0, err

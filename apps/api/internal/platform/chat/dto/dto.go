@@ -82,6 +82,55 @@ type Quote struct {
 	Offset   int      `json:"offset" doc:"where the quote starts in the replied message, in UTF-16 code units"`
 }
 
+type ForwardOrigin struct {
+	UserID         string    `json:"user_id" doc:"who wrote it first"`
+	ConversationID *string   `json:"conversation_id" doc:"the public group it comes from; null when it was said in private"`
+	Seq            *int64    `json:"seq" doc:"where it is in that group"`
+	SentAt         time.Time `json:"sent_at"`
+}
+
+type PollOption struct {
+	ID    int16  `json:"id"`
+	Text  string `json:"text"`
+	Votes int    `json:"votes"`
+}
+
+type Poll struct {
+	Options     []PollOption `json:"options"`
+	TotalVoters int          `json:"total_voters"`
+	Multiple    bool         `json:"multiple" doc:"more than one option can be chosen"`
+	Anonymous   bool         `json:"anonymous" doc:"nobody can see who chose what"`
+	ClosesAt    *time.Time   `json:"closes_at"`
+	Closed      bool         `json:"closed"`
+	Chosen      []int16      `json:"chosen" doc:"the options the caller chose. Always empty in a group push, which goes to everybody: keep the ones known"`
+}
+
+type Voter struct {
+	UserID    string    `json:"user_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type ScheduledMessage struct {
+	Object         string    `json:"object" enum:"scheduled_message"`
+	ID             string    `json:"id"`
+	ConversationID string    `json:"conversation_id"`
+	Text           string    `json:"text"`
+	Entities       []Entity  `json:"entities"`
+	Media          *Media    `json:"media"`
+	IsPoll         bool      `json:"is_poll"`
+	ReplyToSeq     *int64    `json:"reply_to_seq"`
+	Silent         bool      `json:"silent"`
+	SendAt         time.Time `json:"send_at"`
+	FailedReason   *string   `json:"failed_reason" enum:"not_in_conversation,blocked,restricted,group_suspended,not_permitted,invalid,failed" doc:"why it could not be sent; it then stays until deleted or sent by hand"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+type Reactor struct {
+	UserID    string    `json:"user_id"`
+	Reaction  string    `json:"reaction"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type ContextCard struct {
 	Site  string `json:"site"`
 	Kind  string `json:"kind" doc:"what the card points at on that site, e.g. patch, resource, topic"`
@@ -102,6 +151,8 @@ type ReactionCount struct {
 	Reaction string `json:"reaction"`
 	Count    int    `json:"count"`
 	Reacted  bool   `json:"reacted" doc:"the caller is one of the reactors"`
+	// Three is what fits in a chip.
+	Reactors []string `json:"reactors" doc:"who reacted, first to last, while they are at most three; empty when more"`
 }
 
 type Message struct {
@@ -110,6 +161,8 @@ type Message struct {
 	ConversationID  string          `json:"conversation_id"`
 	Seq             int64           `json:"seq" doc:"position in the conversation, from 1 with no gaps; a deleted message keeps its number"`
 	SenderID        string          `json:"sender_id"`
+	SenderRole      *string         `json:"sender_role" enum:"owner,admin,member" doc:"group only: the sender's role now; null when they have left"`
+	SenderTag       *string         `json:"sender_tag" doc:"group only: the tag shown beside the sender's name"`
 	Kind            string          `json:"kind" enum:"message,service"`
 	Text            string          `json:"text"`
 	Entities        []Entity        `json:"entities"`
@@ -117,6 +170,10 @@ type Message struct {
 	MediaGroupID    *string         `json:"media_group_id" doc:"an album: the messages sent together share it"`
 	ReplyTo         *ReplyPreview   `json:"reply_to"`
 	ReplyQuote      *Quote          `json:"reply_quote"`
+	ReplyCount      int             `json:"reply_count" doc:"how many messages answer this one; add one yourself when an answer arrives"`
+	ForwardFrom     *ForwardOrigin  `json:"forward_from"`
+	Poll            *Poll           `json:"poll" doc:"text is the question"`
+	ExpiresAt       *time.Time      `json:"expires_at" doc:"when the message deletes itself"`
 	ServiceAction   *ServiceAction  `json:"service_action"`
 	Context         *ContextCard    `json:"context"`
 	Reactions       []ReactionCount `json:"reactions" doc:"count descending, then first reacted first"`
@@ -151,6 +208,11 @@ type DialogState struct {
 	UnreadMentionCount int32      `json:"unread_mention_count" doc:"group only: unread messages that mention or answer the caller"`
 	RestrictedUntil    *time.Time `json:"restricted_until" doc:"group only: until when an administrator has stopped the caller from sending; 9999-12-31 = until lifted"`
 	NextSendAt         *time.Time `json:"next_send_at" doc:"group only: when slow mode next lets the caller send; null = now"`
+
+	Tag         *string      `json:"tag" doc:"group only: the caller's own tag"`
+	AdminRights *AdminRights `json:"admin_rights" doc:"group only: what the caller may do as its administrator; every right for the owner, null for a plain member"`
+	Member      bool         `json:"member" doc:"false = the caller is a site administrator looking at a group they are not in: nothing can be sent, and a private group's messages cannot be read"`
+	Staff       bool         `json:"staff" doc:"group only: the caller is a site administrator and stands above the owner here"`
 }
 
 type Conversation struct {
@@ -161,14 +223,16 @@ type Conversation struct {
 	About          *string     `json:"about"`
 	PhotoImageHash *string     `json:"photo_image_hash"`
 	PhotoURL       *string     `json:"photo_url" doc:"where photo_image_hash is served"`
-	PeerID         *string     `json:"peer_id" doc:"direct only: the other person"`
+	PeerID         *string     `json:"peer_id" doc:"direct only: the other person; the caller's own id for their saved messages"`
 	MemberCount    int32       `json:"member_count"`
 	LastSeq        int64       `json:"last_seq"`
-	PeerReadSeq    int64       `json:"peer_read_seq" doc:"how far the others have read: direct = the peer's position (0 while the caller's request is pending), always 0 for a group (see GET /v2/chat/messages/{id}/read-by)"`
+	PeerReadSeq    int64       `json:"peer_read_seq" doc:"how far the others have read: direct = the peer's position (0 while the caller's request is pending), group = the furthest anyone else has read, so a message at or below it has been read by at least one person"`
 	CreatedAt      time.Time   `json:"created_at"`
 	Me             DialogState `json:"me"`
 	LastMessage    *Message    `json:"last_message" doc:"the newest message the caller can see"`
-	Group          *GroupInfo  `json:"group" doc:"null for a direct conversation"`
+
+	MessageTTLSeconds int32      `json:"message_ttl_seconds" doc:"messages sent from now on delete themselves after so long; 0 = never"`
+	Group             *GroupInfo `json:"group" doc:"null for a direct conversation"`
 }
 
 type Member struct {
@@ -176,6 +240,9 @@ type Member struct {
 	Role            string     `json:"role" enum:"owner,admin,member"`
 	JoinedAt        time.Time  `json:"joined_at"`
 	RestrictedUntil *time.Time `json:"restricted_until" doc:"until when an administrator has stopped them from sending; a time in the past no longer applies"`
+
+	Tag         *string      `json:"tag" doc:"group only: shown beside their name"`
+	AdminRights *AdminRights `json:"admin_rights" doc:"group only: null for a plain member"`
 }
 
 type ConversationDetail struct {
@@ -224,4 +291,9 @@ type ReactionOption struct {
 	Key   string `json:"key"`
 	Emoji string `json:"emoji"`
 	Label string `json:"label"`
+
+	Category string   `json:"category" enum:"smileys,people,nature,food,activity,travel,objects,symbols,flags"`
+	Keywords []string `json:"keywords" doc:"what else to find it by, in Chinese and English"`
+	ImageURL *string  `json:"image_url" doc:"the animation; null = show the emoji"`
+	StillURL *string  `json:"still_url" doc:"its first frame, about 3 KB"`
 }

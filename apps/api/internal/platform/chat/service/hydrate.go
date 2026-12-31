@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"api/internal/platform/chat/content"
@@ -74,6 +76,16 @@ type reactionAgg struct {
 	N         int       `gorm:"column:n"`
 	Reacted   bool      `gorm:"column:reacted"`
 	First     time.Time `gorm:"column:first"`
+	Reactors  string    `gorm:"column:reactors"`
+}
+
+const maxReactorsShown = 3
+
+func reactorList(joined string) []string {
+	if joined == "" {
+		return []string{}
+	}
+	return strings.Split(joined, ",")
 }
 
 func loadReactions(db *gorm.DB, viewer int64, ids []int64) (map[int64][]dto.ReactionCount, error) {
@@ -83,9 +95,10 @@ func loadReactions(db *gorm.DB, viewer int64, ids []int64) (map[int64][]dto.Reac
 	}
 	var rows []reactionAgg
 	if err := db.Raw(`
-		SELECT message_id, reaction, count(*) AS n, bool_or(user_id = ?) AS reacted, min(created_at) AS first
+		SELECT message_id, reaction, count(*) AS n, bool_or(user_id = ?) AS reacted, min(created_at) AS first,
+		       CASE WHEN count(*) <= ? THEN string_agg(user_id::text, ',' ORDER BY created_at, user_id) ELSE '' END AS reactors
 		  FROM chat_reaction WHERE message_id IN ?
-		 GROUP BY message_id, reaction`, viewer, ids).Scan(&rows).Error; err != nil {
+		 GROUP BY message_id, reaction`, viewer, maxReactorsShown, ids).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
@@ -95,7 +108,7 @@ func loadReactions(db *gorm.DB, viewer int64, ids []int64) (map[int64][]dto.Reac
 		return rows[i].First.Before(rows[j].First)
 	})
 	for _, r := range rows {
-		out[r.MessageID] = append(out[r.MessageID], dto.ReactionCount{Reaction: r.Reaction, Count: r.N, Reacted: r.Reacted})
+		out[r.MessageID] = append(out[r.MessageID], dto.ReactionCount{Reaction: r.Reaction, Count: r.N, Reacted: r.Reacted, Reactors: reactorList(r.Reactors)})
 	}
 	return out, nil
 }
@@ -188,7 +201,8 @@ func (s *Service) messageView(m model.ChatMessage, viewer int64, reactions []dto
 		Media: decodeJSON[dto.Media](m.Media), MediaGroupID: dto.IDPtr(m.MediaGroupID),
 		ServiceAction: actionView(decodeJSON[storedAction](m.ServiceAction)),
 		Context:       decodeJSON[dto.ContextCard](m.Context), Reactions: reactions,
-		Silent: m.Silent, PinnedAt: m.PinnedAt, EditedAt: m.EditedAt, CreatedAt: m.CreatedAt,
+		ForwardFrom: originView(decodeJSON[storedOrigin](m.ForwardOrigin)),
+		Silent:      m.Silent, PinnedAt: m.PinnedAt, EditedAt: m.EditedAt, ExpiresAt: m.ExpiresAt, CreatedAt: m.CreatedAt,
 	}
 	if v.Reactions == nil {
 		v.Reactions = []dto.ReactionCount{}
@@ -250,7 +264,74 @@ func (s *Service) hydrate(db *gorm.DB, viewer int64, msgs []model.ChatMessage) (
 		}
 		out = append(out, s.messageView(m, viewer, reactions[m.ID], reply))
 	}
-	return out, nil
+	return out, fillRest(db, viewer, s.now(), out)
+}
+
+func fillRest(db *gorm.DB, viewer int64, now time.Time, views []dto.Message) error {
+	if len(views) == 0 {
+		return nil
+	}
+	if err := fillSenders(db, views); err != nil {
+		return err
+	}
+	if err := fillPolls(db, viewer, now, views); err != nil {
+		return err
+	}
+	keys := make([][]any, len(views))
+	for i, v := range views {
+		id, _ := dto.ParseID(v.ConversationID)
+		keys[i] = []any{id, v.Seq}
+	}
+	var rows []struct {
+		ConversationID int64 `gorm:"column:conversation_id"`
+		ReplyToSeq     int64 `gorm:"column:reply_to_seq"`
+		N              int   `gorm:"column:n"`
+	}
+	if err := db.Raw(`SELECT conversation_id, reply_to_seq, count(*) AS n FROM chat_message
+		WHERE (conversation_id, reply_to_seq) IN ? AND reply_to_seq IS NOT NULL AND deleted_at IS NULL
+		GROUP BY conversation_id, reply_to_seq`, keys).Scan(&rows).Error; err != nil {
+		return err
+	}
+	counts := make(map[string]int, len(rows))
+	for _, r := range rows {
+		counts[dto.ID(r.ConversationID)+":"+itoa(r.ReplyToSeq)] = r.N
+	}
+	for i := range views {
+		views[i].ReplyCount = counts[views[i].ConversationID+":"+itoa(views[i].Seq)]
+	}
+	return nil
+}
+
+type senderKey struct{ conversation, user string }
+
+func fillSenders(db *gorm.DB, views []dto.Message) error {
+	var convs, users []int64
+	for _, v := range views {
+		c, _ := dto.ParseID(v.ConversationID)
+		u, _ := dto.ParseID(v.SenderID)
+		convs, users = append(convs, c), append(users, u)
+	}
+	var rows []model.ChatMember
+	if err := db.Select("conversation_id", "user_id", "role", "tag").
+		Where("conversation_id IN ? AND user_id IN ? AND left_at IS NULL AND notification_level IS NOT NULL", compact(convs), compact(users)).
+		Find(&rows).Error; err != nil {
+		return err
+	}
+	by := make(map[senderKey]model.ChatMember, len(rows))
+	for _, r := range rows {
+		by[senderKey{dto.ID(r.ConversationID), dto.ID(r.UserID)}] = r
+	}
+	for i := range views {
+		if m, ok := by[senderKey{views[i].ConversationID, views[i].SenderID}]; ok {
+			views[i].SenderRole, views[i].SenderTag = &m.Role, m.Tag
+		}
+	}
+	return nil
+}
+
+func compact(ids []int64) []int64 {
+	slices.Sort(ids)
+	return slices.Compact(ids)
 }
 
 func draftView(j datatypes.JSON) *dto.Draft {
@@ -266,7 +347,7 @@ func dialogView(m model.ChatMember) dto.DialogState {
 		Role: m.Role, Accepted: m.AcceptedAt != nil, LastReadSeq: m.LastReadSeq, UnreadCount: m.UnreadCount,
 		MarkedUnread: m.MarkedUnread, ClearedThroughSeq: m.ClearedThroughSeq, VisibleFromSeq: m.VisibleFromSeq,
 		MutedUntil: m.MutedUntil, Archived: m.ArchivedAt != nil, PinnedRank: m.PinnedRank, Draft: draftView(m.Draft),
-		NotificationLevel: model.NotifyAll,
+		NotificationLevel: model.NotifyAll, Member: true,
 	}
 }
 
@@ -281,6 +362,11 @@ func peerOf(c model.ChatConversation, viewer int64) *int64 {
 	return &peer
 }
 
+// isSaved: the conversation someone has with themselves, for keeping things.
+func isSaved(c model.ChatConversation) bool {
+	return c.DirectUserLowID != nil && c.DirectUserHighID != nil && *c.DirectUserLowID == *c.DirectUserHighID
+}
+
 type peerRead struct {
 	ConversationID int64 `gorm:"column:conversation_id"`
 	MaxRead        int64 `gorm:"column:max_read"`
@@ -289,14 +375,21 @@ type peerRead struct {
 
 func peerReadSeqs(db *gorm.DB, viewer int64, convs []model.ChatConversation) (map[int64]int64, error) {
 	out := map[int64]int64{}
-	if len(convs) == 0 {
-		return out, nil
-	}
-	var ids []int64
+	var ids, groups []int64
 	for _, c := range convs {
 		if c.Kind == model.KindDirect {
 			ids = append(ids, c.ID)
+		} else {
+			groups = append(groups, c.ID)
 		}
+	}
+	for _, c := range convs {
+		if isSaved(c) {
+			out[c.ID] = c.LastSeq
+		}
+	}
+	if err := groupPeerReads(db, viewer, groups, out); err != nil {
+		return nil, err
 	}
 	if len(ids) == 0 {
 		return out, nil
@@ -405,6 +498,9 @@ func (s *Service) conversationViews(db *gorm.DB, viewer int64, rows []dialogRow)
 			LastMessage: byConv[c.ID],
 		}
 		out[i].PhotoURL = s.photoURL(c)
+		if c.MessageTTLSeconds != nil {
+			out[i].MessageTTLSeconds = *c.MessageTTLSeconds
+		}
 		if r.Group != nil {
 			out[i].Group = groupView(c, *r.Group)
 			out[i].Me = groupDialogView(r.Member, c, *r.Group, counts[c.ID], s.now())
@@ -452,6 +548,12 @@ func messageUserIDs(ms []dto.Message) []int64 {
 	var raw []string
 	for _, m := range ms {
 		raw = append(raw, m.SenderID)
+		for _, r := range m.Reactions {
+			raw = append(raw, r.Reactors...)
+		}
+		if m.ForwardFrom != nil {
+			raw = append(raw, m.ForwardFrom.UserID)
+		}
 		if m.ReplyTo != nil {
 			raw = append(raw, m.ReplyTo.SenderID)
 		}

@@ -213,7 +213,8 @@ Deleting (`POST /conversations/{id}/messages/delete {seqs, for_everyone}`):
 
 Reactions (`PUT /messages/{id}/reaction {reaction}`): one per person per
 message; a different key replaces it, `null` removes it. The vocabulary is
-`GET /v2/chat/reactions`, the forum's set (Telegram's defaults), stored as keys.
+`GET /v2/chat/reactions`, the forum's set (Telegram's defaults), stored as keys;
+§14 has the whole set.
 
 Pins (`PUT` / `DELETE /conversations/{id}/pins/{seq}`): several messages can be
 pinned; pinning posts a `message_pinned` service message. 10 pin changes a
@@ -434,7 +435,16 @@ because its numbers may not have gaps.
 
 `members` in the detail lists only the owner and the administrators. `me` adds
 `notification_level`, `unread_mention_count`, `restricted_until`, `next_send_at`.
-`peer_read_seq` is always 0: there is no double tick in a group.
+`peer_read_seq` is the furthest anyone else has read (since 1.4.0): a message of
+the caller's at or below it has been read by somebody, which is the double tick.
+It moves live with `{"type": "group_peer_read", "conversation_id", "user_id",
+"max_seq"}` on the group's channel: skip it when `user_id` is the caller, else
+keep the larger. A message by someone else says the same about everything before
+it. Above 100 members the push comes at most every 2 seconds.
+
+`me` and each member carry `tag` and `admin_rights` (13.7), and a message the
+`sender_role` and `sender_tag` to show beside the sender's name. `me.member:
+false` is a site administrator looking from outside (13.7).
 
 `GET /conversations/{id}/members` pages the members, and with `q` finds up to 20
 by name for completing a mention. Offer the senders already on screen first and
@@ -497,7 +507,7 @@ message would come back as thousands of requests.
 | `delete_messages` | `{seqs}`, at most 100 | `last_message`: the group's newest message now |
 | `message_reactions` | `{seq, user_id, reaction}`; `reaction: null` = taken back | `reactions`: the counts now |
 | `pinned_messages` | `{seqs, pinned}` | `message`: the pinned one |
-| `member` | `{user_id, action, role, member_count}`, and `group` when `features` changed; `action`: `joined`, `left`, `removed`, `role_changed`, `deleted` | |
+| `member` | `{user_id, action, role, member_count}`, and `group` when `features` changed; `action`: `joined`, `left`, `removed`, `role_changed`, `rights_changed`, `tag_changed` (these three with `tag`, the first two with `admin_rights`), `deleted` | |
 | `conversation` | what changed of `title`, `about`, `photo_image_hash` + `photo_url`, `member_count`, `group` (whole); or `{deleted: true}` | |
 
 - `{"type": "typing"}` comes on the group's channel too, to the one typing as
@@ -533,8 +543,10 @@ message would come back as thousands of requests.
    entry too.
 6. After reconnecting, read the caller's own stream, `/state` and the first page of
    the inbox, a random 0 to 5 seconds later.
-7. Report reading at most every 15 seconds per group, and when leaving it, hiding
-   the page or closing it. The caller's other connections get
+7. Report reading at most every 15 seconds per group, every 1.5 where
+   `features.read_by` is on, and when leaving it, hiding the page or closing it. A
+   manual unread mark is cleared by reporting any position: do so on opening a
+   conversation that carries one, and send what is pending before setting one. The caller's other connections get
    `{"type": "group_read", "conversation_id", "last_read_seq", "unread_count",
    "unread_mention_count"}`, which has no number and is not in any stream.
 8. The mention button: `GET …/mentions` lists where, `POST …/mentions/read` clears
@@ -567,20 +579,34 @@ omitted.
 
 | who | may |
 |---|---|
-| owner | everything, and alone: roles, visibility, handing over, dissolving, acting on administrators |
-| administrator (at most 20) | delete anyone's message, pin, restrict, remove, ban, decide requests, links, settings; exempt from slow mode and permissions |
+| owner | everything, and alone: visibility, handing over, dissolving, acting on administrators |
+| administrator (at most 20) | what their `admin_rights` say; exempt from slow mode and permissions |
 | member | what `permissions` allow, and delete their own messages |
+| site administrator (`chat.group_moderate`) | everything above, over the owner too, in any group and without joining it |
 
+- `admin_rights`: `change_info`, `delete_messages`, `ban_members`, `invite`, `pin`,
+  `manage_tags`, `add_admins`. `PATCH …/members/{user_id} {role: "admin",
+  admin_rights}` appoints; without `admin_rights` it gives all but `add_admins`. An
+  administrator who may add others gives only rights they hold, and takes none
+  away.
+- `tag` (at most 16 characters) is set by the owner or with `manage_tags`; on
+  oneself it needs `permissions.edit_tag`. One that reads like a title the person
+  does not hold is refused. It goes when they leave.
+- A site administrator outside a group gets `me: {staff: true, member: false}`.
+  They get no pushes: read the update stream every few seconds while it is open.
+  **A private group's messages stay closed to them** (`403`): they see its
+  profile, members and log, and can remove, ban, suspend, hand over or dissolve,
+  not read. `GET /groups?all=true` lists every group for them. What they do is in
+  the group's log with `data.staff`. Taking out an owner passes the group to the
+  longest-serving administrator, else member.
 - `PATCH …/members/{user_id} {restricted, restricted_until}` stops someone from
   sending, reacting and renaming; they get a `dialog {restricted_until}` update.
   It outlasts leaving and coming back.
 - `POST …/bans` removes someone and keeps them out by every route; `delete_hours`
   (up to 168) also deletes what they sent lately.
 - Every such act is in `GET …/admin-log`, for administrators.
-- Platform staff holding `chat.group_moderate` can suspend a group
-  (`PUT /groups/{id}/suspension`), as a decided report does. A suspended group can
-  be read and left, nothing else, and is not listed. Neither lets anyone read a
-  group they are not in.
+- `PUT /groups/{id}/suspension` suspends a group, as a decided report does. A
+  suspended group can be read and left, nothing else, and is not listed.
 - A group message can only be deleted for everyone; hiding one from oneself alone
   (`for_everyone: false`) is `422`. Clearing one's own history works.
 - `CHAT_SLOW_MODE` carries `Retry-After`: count down from it, there is no need to
@@ -592,3 +618,38 @@ omitted.
   day that invite people (creating a group with `member_ids` included), 30 joins
   an hour, 60 changes to a group in 10 minutes and 10 for a plain member.
 
+## 14. More on messages (since 1.4.0)
+
+These work in direct conversations too, except where noted.
+
+- **Reactions.** `GET /reactions` still answers the usual 33;
+  `?all=true` answers Telegram's whole animated set, over 600, with `category`,
+  `keywords`, `image_url` (the animation, about 50 KB) and `still_url` (about
+  3 KB: show this one in a picker). A message can carry any of them either way.
+  A key outside the 33 is the emoji itself: **show a key you do not know as it
+  is**. `reactors` names who reacted while they are at most three;
+  `GET /messages/{id}/reactions` lists everybody.
+- **Answers.** `reply_count` on a message; add one when an answer to it arrives.
+- **Search.** `GET /conversations/{id}/messages/search` by `q`, `sender_id`,
+  `reply_to_seq` or `media=photo|link`, together if need be, newest first.
+- **Forwarding.** `POST /conversations/{id}/messages/forward
+  {from_conversation_id, seqs}`, up to 50, into the conversation of the path.
+  `forward_from` names who wrote the message first, and the group when it is a
+  public one. Nobody mentioned in it is told.
+- **Links.** A site links to a message as it likes, from the conversation's id and
+  the `seq`; someone not in the group gets `404` and can be shown
+  `GET /groups/{id}` instead.
+- **Polls.** `poll {options, multiple, anonymous, closes_at}` when sending; `text` is
+  the question, so a client without polls still shows it. `PUT
+  /messages/{id}/vote {options}` answers, `[]` takes it back. Changes come as
+  `edit_message` updates with no `edited_at`, several votes in one. **A group push
+  has `chosen: []` for everybody: keep the caller's own.** Not editable, not
+  forwardable.
+- **Later.** `POST /conversations/{id}/scheduled {…, send_at}`; what cannot be sent
+  when its time comes stays in the list with `failed_reason`.
+- **Without a sound.** `silent: true` when sending or scheduling.
+- **Self-deleting.** `PUT /conversations/{id}/message-ttl {seconds}`: a day, a week
+  or 30 days, for messages sent from then on. They go like any deleted message,
+  within a minute of `expires_at`.
+- **Saved messages.** `PUT /direct/{own id}` opens the conversation someone has with
+  themselves; `peer_id` is their own id.

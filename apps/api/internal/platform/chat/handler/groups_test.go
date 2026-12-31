@@ -150,7 +150,10 @@ func TestEveryGroupRoute(t *testing.T) {
 	if out := do("POST", conv+"/messages", "write:1", `{"text":"x"}`, 403); out["code"] != "CHAT_GROUP_SUSPENDED" {
 		t.Fatalf("suspended: %v", out)
 	}
-	do("GET", conv+"/messages", "read:9", "", 404)
+	do("GET", conv+"/messages", "read:9", "", 200)
+	do("GET", conv+"/messages", "read:8", "", 404)
+	do("GET", "/v2/chat/groups?all=true", "read:9", "", 200)
+	do("GET", "/v2/chat/groups?all=true", "read:8", "", 403)
 	do("PUT", "/v2/chat/groups/"+id+"/suspension", "write:9", `{"suspended":false}`, 204)
 
 	do("POST", conv+"/leave", "write:1", "", 403)

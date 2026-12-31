@@ -78,9 +78,11 @@ type updateMemberInput struct {
 	IDPath
 	UserPath
 	Body struct {
-		Role            *string    `json:"role,omitempty" enum:"admin,member" doc:"only the owner can change roles"`
-		Restricted      *bool      `json:"restricted,omitempty" doc:"true stops them from sending and reacting, false lifts it"`
-		RestrictedUntil *time.Time `json:"restricted_until,omitempty" doc:"with restricted=true: until when; omit to restrict until lifted"`
+		Role            *string          `json:"role,omitempty" enum:"admin,member" doc:"taken away only by the owner; given by an administrator who may add others"`
+		AdminRights     *dto.AdminRights `json:"admin_rights,omitempty" doc:"what they may do as an administrator; appointing without it gives everything but add_admins"`
+		Tag             *string          `json:"tag,omitempty" maxLength:"64" doc:"at most 16 characters, empty removes it; on oneself it needs the group's edit_tag"`
+		Restricted      *bool            `json:"restricted,omitempty" doc:"true stops them from sending and reacting, false lifts it"`
+		RestrictedUntil *time.Time       `json:"restricted_until,omitempty" doc:"with restricted=true: until when; omit to restrict until lifted"`
 	}
 }
 
@@ -96,7 +98,7 @@ func (h *Handler) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.opt.Chat.UpdateMember(ctx, a, id, uid, service.MemberPatch{Role: in.Body.Role, Restricted: in.Body.Restricted, RestrictedUntil: timePtr(in.Body.RestrictedUntil)})
+	m, err := h.opt.Chat.UpdateMember(ctx, a, id, uid, service.MemberPatch{Role: in.Body.Role, AdminRights: in.Body.AdminRights, Tag: in.Body.Tag, Restricted: in.Body.Restricted, RestrictedUntil: timePtr(in.Body.RestrictedUntil)})
 	if err != nil {
 		return nil, fail(ctx, "update member", err)
 	}

@@ -91,6 +91,37 @@ components:
         - items
         - users
       type: object
+    AdminRights:
+      additionalProperties: false
+      properties:
+        add_admins:
+          description: appoint administrators with rights they hold themselves
+          type: boolean
+        ban_members:
+          description: restrict, remove and ban members
+          type: boolean
+        change_info:
+          description: change the group's profile and settings; only the owner can change its visibility
+          type: boolean
+        delete_messages:
+          type: boolean
+        invite:
+          description: add people, manage invite links and decide join requests
+          type: boolean
+        manage_tags:
+          description: set the tags of members
+          type: boolean
+        pin:
+          type: boolean
+      required:
+        - change_info
+        - delete_messages
+        - ban_members
+        - invite
+        - pin
+        - manage_tags
+        - add_admins
+      type: object
     Ban:
       additionalProperties: false
       properties:
@@ -268,17 +299,21 @@ components:
         member_count:
           format: int32
           type: integer
+        message_ttl_seconds:
+          description: messages sent from now on delete themselves after so long; 0 = never
+          format: int32
+          type: integer
         object:
           enum:
             - conversation
           type: string
         peer_id:
-          description: "direct only: the other person"
+          description: "direct only: the other person; the caller's own id for their saved messages"
           type:
             - string
             - "null"
         peer_read_seq:
-          description: "how far the others have read: direct = the peer's position (0 while the caller's request is pending), always 0 for a group (see GET /v2/chat/messages/{id}/read-by)"
+          description: "how far the others have read: direct = the peer's position (0 while the caller's request is pending), group = the furthest anyone else has read, so a message at or below it has been read by at least one person"
           format: int64
           type: integer
         photo_image_hash:
@@ -309,6 +344,7 @@ components:
         - created_at
         - me
         - last_message
+        - message_ttl_seconds
         - group
       type: object
     ConversationBody:
@@ -358,17 +394,21 @@ components:
           items:
             $ref: "#/components/schemas/Member"
           type: array
+        message_ttl_seconds:
+          description: messages sent from now on delete themselves after so long; 0 = never
+          format: int32
+          type: integer
         object:
           enum:
             - conversation
           type: string
         peer_id:
-          description: "direct only: the other person"
+          description: "direct only: the other person; the caller's own id for their saved messages"
           type:
             - string
             - "null"
         peer_read_seq:
-          description: "how far the others have read: direct = the peer's position (0 while the caller's request is pending), always 0 for a group (see GET /v2/chat/messages/{id}/read-by)"
+          description: "how far the others have read: direct = the peer's position (0 while the caller's request is pending), group = the furthest anyone else has read, so a message at or below it has been read by at least one person"
           format: int64
           type: integer
         photo_image_hash:
@@ -418,6 +458,7 @@ components:
         - created_at
         - me
         - last_message
+        - message_ttl_seconds
         - group
       type: object
     ConversationListBody:
@@ -586,17 +627,21 @@ components:
           items:
             $ref: "#/components/schemas/Member"
           type: array
+        message_ttl_seconds:
+          description: messages sent from now on delete themselves after so long; 0 = never
+          format: int32
+          type: integer
         object:
           enum:
             - conversation
           type: string
         peer_id:
-          description: "direct only: the other person"
+          description: "direct only: the other person; the caller's own id for their saved messages"
           type:
             - string
             - "null"
         peer_read_seq:
-          description: "how far the others have read: direct = the peer's position (0 while the caller's request is pending), always 0 for a group (see GET /v2/chat/messages/{id}/read-by)"
+          description: "how far the others have read: direct = the peer's position (0 while the caller's request is pending), group = the furthest anyone else has read, so a message at or below it has been read by at least one person"
           format: int64
           type: integer
         photo_image_hash:
@@ -647,6 +692,7 @@ components:
         - created_at
         - me
         - last_message
+        - message_ttl_seconds
         - group
       type: object
     DecideInputBody:
@@ -730,6 +776,11 @@ components:
         accepted:
           description: false = this conversation is in the caller's message requests
           type: boolean
+        admin_rights:
+          anyOf:
+            - $ref: "#/components/schemas/AdminRights"
+            - type: "null"
+          description: "group only: what the caller may do as its administrator; every right for the owner, null for a plain member"
         archived:
           type: boolean
         cleared_through_seq:
@@ -743,6 +794,9 @@ components:
           format: int64
           type: integer
         marked_unread:
+          type: boolean
+        member:
+          description: "false = the caller is a site administrator looking at a group they are not in: nothing can be sent, and a private group's messages cannot be read"
           type: boolean
         muted_until:
           description: null = not muted; 9999-12-31 = muted until unmuted
@@ -784,6 +838,14 @@ components:
             - admin
             - member
           type: string
+        staff:
+          description: "group only: the caller is a site administrator and stands above the owner here"
+          type: boolean
+        tag:
+          description: "group only: the caller's own tag"
+          type:
+            - string
+            - "null"
         unread_count:
           format: int32
           type: integer
@@ -811,6 +873,10 @@ components:
         - unread_mention_count
         - restricted_until
         - next_send_at
+        - tag
+        - admin_rights
+        - member
+        - staff
       type: object
     DialogInputBody:
       additionalProperties: false
@@ -849,6 +915,11 @@ components:
         accepted:
           description: false = this conversation is in the caller's message requests
           type: boolean
+        admin_rights:
+          anyOf:
+            - $ref: "#/components/schemas/AdminRights"
+            - type: "null"
+          description: "group only: what the caller may do as its administrator; every right for the owner, null for a plain member"
         archived:
           type: boolean
         cleared_through_seq:
@@ -862,6 +933,9 @@ components:
           format: int64
           type: integer
         marked_unread:
+          type: boolean
+        member:
+          description: "false = the caller is a site administrator looking at a group they are not in: nothing can be sent, and a private group's messages cannot be read"
           type: boolean
         muted_until:
           description: null = not muted; 9999-12-31 = muted until unmuted
@@ -899,6 +973,14 @@ components:
             - admin
             - member
           type: string
+        staff:
+          description: "group only: the caller is a site administrator and stands above the owner here"
+          type: boolean
+        tag:
+          description: "group only: the caller's own tag"
+          type:
+            - string
+            - "null"
         unread_count:
           format: int32
           type: integer
@@ -925,6 +1007,10 @@ components:
         - unread_mention_count
         - restricted_until
         - next_send_at
+        - tag
+        - admin_rights
+        - member
+        - staff
       type: object
     Draft:
       additionalProperties: false
@@ -1143,6 +1229,125 @@ components:
           minimum: -9007199254740991
           type: number
       type: object
+    ForwardInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://api.nextmoe.dev/ForwardInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        client_message_ids:
+          description: one UUID for each message by ascending seq; resending them returns the first attempt
+          items:
+            type: string
+          maxItems: 50
+          type:
+            - array
+            - "null"
+        from_conversation_id:
+          maxLength: 20
+          pattern: ^[0-9]+$
+          type: string
+        seqs:
+          items:
+            format: int64
+            type: integer
+          maxItems: 50
+          minItems: 1
+          type:
+            - array
+            - "null"
+        silent:
+          type: boolean
+      required:
+        - from_conversation_id
+        - seqs
+      type: object
+    ForwardOrigin:
+      additionalProperties: false
+      properties:
+        conversation_id:
+          description: the public group it comes from; null when it was said in private
+          type:
+            - string
+            - "null"
+        sent_at:
+          format: date-time
+          type: string
+        seq:
+          description: where it is in that group
+          format: int64
+          type:
+            - integer
+            - "null"
+        user_id:
+          description: who wrote it first
+          type: string
+      required:
+        - user_id
+        - conversation_id
+        - seq
+        - sent_at
+      type: object
+    ForwardedBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://api.nextmoe.dev/ForwardedBody.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/Message"
+          type: array
+        object:
+          enum:
+            - list
+          type: string
+        users:
+          items:
+            $ref: "#/components/schemas/User"
+          type: array
+      required:
+        - object
+        - items
+        - users
+      type: object
+    FoundBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://api.nextmoe.dev/FoundBody.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/Message"
+          type: array
+        next_cursor:
+          type: string
+        object:
+          enum:
+            - list
+          type: string
+        users:
+          items:
+            $ref: "#/components/schemas/User"
+          type: array
+      required:
+        - object
+        - items
+        - users
+      type: object
     GroupFeatures:
       additionalProperties: false
       properties:
@@ -1240,6 +1445,9 @@ components:
         edit_info:
           description: change the title, description and photo
           type: boolean
+        edit_tag:
+          description: choose the tag shown beside their own name
+          type: boolean
         invite:
           description: add people directly
           type: boolean
@@ -1263,6 +1471,7 @@ components:
         - invite
         - pin
         - edit_info
+        - edit_tag
       type: object
     GroupPreview:
       additionalProperties: false
@@ -1302,6 +1511,9 @@ components:
             - invited
             - member
           type: string
+        suspended:
+          description: only ever true for a site administrator listing all groups
+          type: boolean
         title:
           type: string
         visibility:
@@ -1319,6 +1531,7 @@ components:
         - visibility
         - requires_approval
         - standing
+        - suspended
       type: object
     GroupState:
       additionalProperties: false
@@ -1737,6 +1950,11 @@ components:
     Member:
       additionalProperties: false
       properties:
+        admin_rights:
+          anyOf:
+            - $ref: "#/components/schemas/AdminRights"
+            - type: "null"
+          description: "group only: null for a plain member"
         joined_at:
           format: date-time
           type: string
@@ -1752,6 +1970,11 @@ components:
             - admin
             - member
           type: string
+        tag:
+          description: "group only: shown beside their name"
+          type:
+            - string
+            - "null"
         user_id:
           type: string
       required:
@@ -1759,6 +1982,8 @@ components:
         - role
         - joined_at
         - restricted_until
+        - tag
+        - admin_rights
       type: object
     MemberBody:
       additionalProperties: false
@@ -1770,6 +1995,11 @@ components:
           format: uri
           readOnly: true
           type: string
+        admin_rights:
+          anyOf:
+            - $ref: "#/components/schemas/AdminRights"
+            - type: "null"
+          description: "group only: null for a plain member"
         joined_at:
           format: date-time
           type: string
@@ -1789,6 +2019,11 @@ components:
             - admin
             - member
           type: string
+        tag:
+          description: "group only: shown beside their name"
+          type:
+            - string
+            - "null"
         user_id:
           type: string
       required:
@@ -1797,6 +2032,8 @@ components:
         - role
         - joined_at
         - restricted_until
+        - tag
+        - admin_rights
       type: object
     MemberListBody:
       additionalProperties: false
@@ -1876,6 +2113,16 @@ components:
           items:
             $ref: "#/components/schemas/Entity"
           type: array
+        expires_at:
+          description: when the message deletes itself
+          format: date-time
+          type:
+            - string
+            - "null"
+        forward_from:
+          anyOf:
+            - $ref: "#/components/schemas/ForwardOrigin"
+            - type: "null"
         id:
           type: string
         kind:
@@ -1901,11 +2148,20 @@ components:
           type:
             - string
             - "null"
+        poll:
+          anyOf:
+            - $ref: "#/components/schemas/Poll"
+            - type: "null"
+          description: text is the question
         reactions:
           description: count descending, then first reacted first
           items:
             $ref: "#/components/schemas/ReactionCount"
           type: array
+        reply_count:
+          description: how many messages answer this one; add one yourself when an answer arrives
+          format: int64
+          type: integer
         reply_quote:
           anyOf:
             - $ref: "#/components/schemas/Quote"
@@ -1916,6 +2172,21 @@ components:
             - type: "null"
         sender_id:
           type: string
+        sender_role:
+          description: "group only: the sender's role now; null when they have left"
+          enum:
+            - owner
+            - admin
+            - member
+            - null
+          type:
+            - string
+            - "null"
+        sender_tag:
+          description: "group only: the tag shown beside the sender's name"
+          type:
+            - string
+            - "null"
         seq:
           description: position in the conversation, from 1 with no gaps; a deleted message keeps its number
           format: int64
@@ -1934,6 +2205,8 @@ components:
         - conversation_id
         - seq
         - sender_id
+        - sender_role
+        - sender_tag
         - kind
         - text
         - entities
@@ -1941,6 +2214,10 @@ components:
         - media_group_id
         - reply_to
         - reply_quote
+        - reply_count
+        - forward_from
+        - poll
+        - expires_at
         - service_action
         - context
         - reactions
@@ -1983,6 +2260,16 @@ components:
           items:
             $ref: "#/components/schemas/Entity"
           type: array
+        expires_at:
+          description: when the message deletes itself
+          format: date-time
+          type:
+            - string
+            - "null"
+        forward_from:
+          anyOf:
+            - $ref: "#/components/schemas/ForwardOrigin"
+            - type: "null"
         id:
           type: string
         kind:
@@ -2008,11 +2295,20 @@ components:
           type:
             - string
             - "null"
+        poll:
+          anyOf:
+            - $ref: "#/components/schemas/Poll"
+            - type: "null"
+          description: text is the question
         reactions:
           description: count descending, then first reacted first
           items:
             $ref: "#/components/schemas/ReactionCount"
           type: array
+        reply_count:
+          description: how many messages answer this one; add one yourself when an answer arrives
+          format: int64
+          type: integer
         reply_quote:
           anyOf:
             - $ref: "#/components/schemas/Quote"
@@ -2023,6 +2319,21 @@ components:
             - type: "null"
         sender_id:
           type: string
+        sender_role:
+          description: "group only: the sender's role now; null when they have left"
+          enum:
+            - owner
+            - admin
+            - member
+            - null
+          type:
+            - string
+            - "null"
+        sender_tag:
+          description: "group only: the tag shown beside the sender's name"
+          type:
+            - string
+            - "null"
         seq:
           description: position in the conversation, from 1 with no gaps; a deleted message keeps its number
           format: int64
@@ -2046,6 +2357,8 @@ components:
         - conversation_id
         - seq
         - sender_id
+        - sender_role
+        - sender_tag
         - kind
         - text
         - entities
@@ -2053,6 +2366,10 @@ components:
         - media_group_id
         - reply_to
         - reply_quote
+        - reply_count
+        - forward_from
+        - poll
+        - expires_at
         - service_action
         - context
         - reactions
@@ -2100,6 +2417,8 @@ components:
       properties:
         edit_info:
           type: boolean
+        edit_tag:
+          type: boolean
         invite:
           type: boolean
         pin:
@@ -2112,6 +2431,82 @@ components:
           type: boolean
         send_media:
           type: boolean
+      type: object
+    Poll:
+      additionalProperties: false
+      properties:
+        anonymous:
+          description: nobody can see who chose what
+          type: boolean
+        chosen:
+          description: "the options the caller chose. Always empty in a group push, which goes to everybody: keep the ones known"
+          items:
+            format: int32
+            type: integer
+          type: array
+        closed:
+          type: boolean
+        closes_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        multiple:
+          description: more than one option can be chosen
+          type: boolean
+        options:
+          items:
+            $ref: "#/components/schemas/PollOption"
+          type: array
+        total_voters:
+          format: int64
+          type: integer
+      required:
+        - options
+        - total_voters
+        - multiple
+        - anonymous
+        - closes_at
+        - closed
+        - chosen
+      type: object
+    PollBody:
+      additionalProperties: false
+      properties:
+        anonymous:
+          type: boolean
+        closes_at:
+          format: date-time
+          type: string
+        multiple:
+          type: boolean
+        options:
+          description: each at most 100 characters, all different
+          items:
+            type: string
+          maxItems: 12
+          minItems: 2
+          type:
+            - array
+            - "null"
+      required:
+        - options
+      type: object
+    PollOption:
+      additionalProperties: false
+      properties:
+        id:
+          format: int32
+          type: integer
+        text:
+          type: string
+        votes:
+          format: int64
+          type: integer
+      required:
+        - id
+        - text
+        - votes
       type: object
     Problem:
       additionalProperties: true
@@ -2258,10 +2653,16 @@ components:
           type: boolean
         reaction:
           type: string
+        reactors:
+          description: who reacted, first to last, while they are at most three; empty when more
+          items:
+            type: string
+          type: array
       required:
         - reaction
         - count
         - reacted
+        - reactors
       type: object
     ReactionListBody:
       additionalProperties: false
@@ -2288,16 +2689,47 @@ components:
     ReactionOption:
       additionalProperties: false
       properties:
+        category:
+          enum:
+            - smileys
+            - people
+            - nature
+            - food
+            - activity
+            - travel
+            - objects
+            - symbols
+            - flags
+          type: string
         emoji:
           type: string
+        image_url:
+          description: the animation; null = show the emoji
+          type:
+            - string
+            - "null"
         key:
           type: string
+        keywords:
+          description: what else to find it by, in Chinese and English
+          items:
+            type: string
+          type: array
         label:
           type: string
+        still_url:
+          description: its first frame, about 3 KB
+          type:
+            - string
+            - "null"
       required:
         - key
         - emoji
         - label
+        - category
+        - keywords
+        - image_url
+        - still_url
       type: object
     ReactionsBody:
       additionalProperties: false
@@ -2323,6 +2755,50 @@ components:
         - object
         - message_id
         - reactions
+      type: object
+    Reactor:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        reaction:
+          type: string
+        user_id:
+          type: string
+      required:
+        - user_id
+        - reaction
+        - created_at
+      type: object
+    ReactorListBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://api.nextmoe.dev/ReactorListBody.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/Reactor"
+          type: array
+        next_cursor:
+          type: string
+        object:
+          enum:
+            - list
+          type: string
+        users:
+          items:
+            $ref: "#/components/schemas/User"
+          type: array
+      required:
+        - object
+        - items
+        - users
       type: object
     ReadBody:
       additionalProperties: false
@@ -2555,6 +3031,153 @@ components:
       required:
         - reason
       type: object
+    ScheduleInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://api.nextmoe.dev/ScheduleInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        client_message_id:
+          description: a UUID the client makes up; resending it returns the first attempt's message
+          type: string
+        context:
+          $ref: "#/components/schemas/ContextInput"
+          description: a card pointing at the page the conversation is about
+        entities:
+          items:
+            $ref: "#/components/schemas/Entity"
+          maxItems: 100
+          type:
+            - array
+            - "null"
+        media:
+          $ref: "#/components/schemas/MediaInput"
+        media_group_id:
+          description: the same value on every photo of one album
+          maxLength: 20
+          pattern: ^[0-9]+$
+          type: string
+        poll:
+          $ref: "#/components/schemas/PollBody"
+          description: makes text the question of a poll; no media, no card, and it cannot be edited or forwarded
+        reply_quote:
+          $ref: "#/components/schemas/QuoteInput"
+          description: quote only part of the replied message
+        reply_to_seq:
+          format: int64
+          minimum: 1
+          type: integer
+        send_at:
+          description: within the next year; sent within about 5 seconds of it
+          format: date-time
+          type: string
+        silent:
+          description: deliver without a notification sound
+          type: boolean
+        text:
+          description: at most 4096 UTF-16 code units after trimming; may be empty on a media message
+          maxLength: 16384
+          type: string
+      required:
+        - send_at
+      type: object
+    ScheduledListBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://api.nextmoe.dev/ScheduledListBody.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/ScheduledMessage"
+          type: array
+        object:
+          enum:
+            - list
+          type: string
+      required:
+        - object
+        - items
+      type: object
+    ScheduledMessage:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://api.nextmoe.dev/ScheduledMessage.json
+          format: uri
+          readOnly: true
+          type: string
+        conversation_id:
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        entities:
+          items:
+            $ref: "#/components/schemas/Entity"
+          type: array
+        failed_reason:
+          description: why it could not be sent; it then stays until deleted or sent by hand
+          enum:
+            - not_in_conversation
+            - blocked
+            - restricted
+            - group_suspended
+            - not_permitted
+            - invalid
+            - failed
+            - null
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+        is_poll:
+          type: boolean
+        media:
+          anyOf:
+            - $ref: "#/components/schemas/Media"
+            - type: "null"
+        object:
+          enum:
+            - scheduled_message
+          type: string
+        reply_to_seq:
+          format: int64
+          type:
+            - integer
+            - "null"
+        send_at:
+          format: date-time
+          type: string
+        silent:
+          type: boolean
+        text:
+          type: string
+      required:
+        - object
+        - id
+        - conversation_id
+        - text
+        - entities
+        - media
+        - is_poll
+        - reply_to_seq
+        - silent
+        - send_at
+        - failed_reason
+        - created_at
+      type: object
     SendBody:
       additionalProperties: false
       properties:
@@ -2585,6 +3208,9 @@ components:
           maxLength: 20
           pattern: ^[0-9]+$
           type: string
+        poll:
+          $ref: "#/components/schemas/PollBody"
+          description: makes text the question of a poll; no media, no card, and it cannot be edited or forwarded
         reply_quote:
           $ref: "#/components/schemas/QuoteInput"
           description: quote only part of the replied message
@@ -2785,6 +3411,28 @@ components:
       required:
         - user_id
       type: object
+    TtlInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://api.nextmoe.dev/TtlInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        seconds:
+          description: 0 = never
+          enum:
+            - 0
+            - 86400
+            - 604800
+            - 2592000
+          format: int32
+          type: integer
+      required:
+        - seconds
+      type: object
     Update:
       additionalProperties: false
       properties:
@@ -2891,6 +3539,9 @@ components:
           format: uri
           readOnly: true
           type: string
+        admin_rights:
+          $ref: "#/components/schemas/AdminRights"
+          description: what they may do as an administrator; appointing without it gives everything but add_admins
         restricted:
           description: true stops them from sending and reacting, false lifts it
           type: boolean
@@ -2899,10 +3550,14 @@ components:
           format: date-time
           type: string
         role:
-          description: only the owner can change roles
+          description: taken away only by the owner; given by an administrator who may add others
           enum:
             - admin
             - member
+          type: string
+        tag:
+          description: at most 16 characters, empty removes it; on oneself it needs the group's edit_tag
+          maxLength: 64
           type: string
       type: object
     UpdatesBody:
@@ -2979,10 +3634,73 @@ components:
         - avatar
         - deleted
       type: object
+    VoteInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://api.nextmoe.dev/VoteInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        options:
+          description: option ids; empty takes the answer back
+          items:
+            format: int32
+            type: integer
+          maxItems: 12
+          type:
+            - array
+            - "null"
+      required:
+        - options
+      type: object
+    Voter:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        user_id:
+          type: string
+      required:
+        - user_id
+        - created_at
+      type: object
+    VoterListBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://api.nextmoe.dev/VoterListBody.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/Voter"
+          type: array
+        next_cursor:
+          type: string
+        object:
+          enum:
+            - list
+          type: string
+        users:
+          items:
+            $ref: "#/components/schemas/User"
+          type: array
+      required:
+        - object
+        - items
+        - users
+      type: object
 info:
   description: "Direct messages and groups shared by every NextMoe site and app. First-party clients only: a user access token with chat:read (reads) or chat:write (everything; also grants reads)."
   title: NextMoe Chat API
-  version: 1.3.1
+  version: 1.4.0
 openapi: 3.1.0
 paths:
   /v2/chat/conversations:
@@ -4661,6 +5379,73 @@ paths:
       summary: Mark single mentions read without moving the read position
       tags:
         - groups
+  /v2/chat/conversations/{id}/message-ttl:
+    put:
+      operationId: setChatMessageTTL
+      parameters:
+        - description: Conversation id.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Conversation id.
+            maxLength: 20
+            pattern: ^[0-9]+$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TtlInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Make messages sent from now on delete themselves; in a group it needs the change_info right
+      tags:
+        - chat
   /v2/chat/conversations/{id}/messages:
     get:
       operationId: listChatMessages
@@ -4890,6 +5675,181 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
       summary: Delete messages for everyone (the caller's own; in a group, anyone's for an administrator), or hide any from the caller alone (direct only)
+      tags:
+        - chat
+  /v2/chat/conversations/{id}/messages/forward:
+    post:
+      operationId: forwardChatMessages
+      parameters:
+        - description: Conversation id.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Conversation id.
+            maxLength: 20
+            pattern: ^[0-9]+$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForwardInputBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForwardedBody"
+          description: Created
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Forward up to 50 messages into this conversation; they name who wrote them, and the group when it is public
+      tags:
+        - chat
+  /v2/chat/conversations/{id}/messages/search:
+    get:
+      operationId: searchChatMessages
+      parameters:
+        - description: Conversation id.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Conversation id.
+            maxLength: 20
+            pattern: ^[0-9]+$
+            type: string
+        - description: words in the text, in any case
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: words in the text, in any case
+            maxLength: 400
+            type: string
+        - explode: false
+          in: query
+          name: sender_id
+          schema:
+            maxLength: 20
+            pattern: ^[0-9]*$
+            type: string
+        - description: the messages that answer this one
+          explode: false
+          in: query
+          name: reply_to_seq
+          schema:
+            description: the messages that answer this one
+            format: int64
+            minimum: 0
+            type: integer
+        - explode: false
+          in: query
+          name: media
+          schema:
+            enum:
+              - photo
+              - link
+            type: string
+        - description: next_cursor from the previous page
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: next_cursor from the previous page
+            maxLength: 20
+            pattern: ^[0-9]*$
+            type: string
+        - description: page size, default 50
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: page size, default 50
+            format: int64
+            maximum: 100
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoundBody"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: "Find messages in a conversation, newest first: by words, sender, the message they answer, or photos and links"
       tags:
         - chat
   /v2/chat/conversations/{id}/owner:
@@ -5240,6 +6200,129 @@ paths:
       summary: Report a group for its name, description, photo or purpose
       tags:
         - groups
+  /v2/chat/conversations/{id}/scheduled:
+    get:
+      operationId: listScheduledChatMessages
+      parameters:
+        - description: Conversation id.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Conversation id.
+            maxLength: 20
+            pattern: ^[0-9]+$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledListBody"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: The caller's messages waiting to be sent in this conversation, and those that could not be
+      tags:
+        - chat
+    post:
+      operationId: scheduleChatMessage
+      parameters:
+        - description: Conversation id.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Conversation id.
+            maxLength: 20
+            pattern: ^[0-9]+$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduleInputBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledMessage"
+          description: Created
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Send a message later
+      tags:
+        - chat
   /v2/chat/conversations/{id}/typing:
     post:
       operationId: sendChatTyping
@@ -5470,6 +6553,13 @@ paths:
             maximum: 100
             minimum: 0
             type: integer
+        - description: also private and suspended groups; only for site administrators
+          explode: false
+          in: query
+          name: all
+          schema:
+            description: also private and suspended groups; only for site administrators
+            type: boolean
       responses:
         "200":
           content:
@@ -5957,6 +7047,71 @@ paths:
       summary: Edit the caller's own message within 48 hours of sending
       tags:
         - chat
+  /v2/chat/messages/{id}/poll/close:
+    post:
+      operationId: closeChatPoll
+      parameters:
+        - description: Message id.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Message id.
+            maxLength: 20
+            pattern: ^[0-9]+$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageBody"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: "Close a poll for good: whoever asked, or an administrator"
+      tags:
+        - chat
   /v2/chat/messages/{id}/reaction:
     put:
       operationId: setChatReaction
@@ -6026,6 +7181,85 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
       summary: Set the caller's reaction to a message, replacing any earlier one; null removes it
+      tags:
+        - chat
+  /v2/chat/messages/{id}/reactions:
+    get:
+      operationId: listChatReactors
+      parameters:
+        - description: Message id.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Message id.
+            maxLength: 20
+            pattern: ^[0-9]+$
+            type: string
+        - description: only this one
+          explode: false
+          in: query
+          name: reaction
+          schema:
+            description: only this one
+            maxLength: 64
+            type: string
+        - description: next_cursor from the previous page
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: next_cursor from the previous page
+            maxLength: 64
+            type: string
+        - description: page size, default 50
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: page size, default 50
+            format: int64
+            maximum: 100
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReactorListBody"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Who reacted to a message, most recent first
       tags:
         - chat
   /v2/chat/messages/{id}/read-by:
@@ -6153,9 +7387,167 @@ paths:
       summary: Report someone else's message; the message and up to 10 before it go to moderators
       tags:
         - chat
+  /v2/chat/messages/{id}/vote:
+    put:
+      operationId: voteChatPoll
+      parameters:
+        - description: Message id.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Message id.
+            maxLength: 20
+            pattern: ^[0-9]+$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VoteInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageBody"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Answer a poll, replacing any earlier answer; no options takes it back
+      tags:
+        - chat
+  /v2/chat/messages/{id}/voters:
+    get:
+      operationId: listChatVoters
+      parameters:
+        - description: Message id.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Message id.
+            maxLength: 20
+            pattern: ^[0-9]+$
+            type: string
+        - explode: false
+          in: query
+          name: option
+          required: true
+          schema:
+            format: int32
+            minimum: 1
+            type: integer
+        - description: next_cursor from the previous page
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: next_cursor from the previous page
+            maxLength: 64
+            type: string
+        - description: page size, default 50
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: page size, default 50
+            format: int64
+            maximum: 100
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoterListBody"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Who chose an option of a poll that is not anonymous
+      tags:
+        - chat
   /v2/chat/reactions:
     get:
       operationId: listChatReactions
+      parameters:
+        - description: "the whole set, over 600, instead of the usual 33. A message can carry any of them either way: show an unknown key as it is, it is the emoji itself"
+          explode: false
+          in: query
+          name: all
+          schema:
+            description: "the whole set, over 600, instead of the usual 33. A message can carry any of them either way: show an unknown key as it is, it is the emoji itself"
+            type: boolean
       responses:
         "200":
           content:
@@ -6255,6 +7647,132 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
       summary: A short-lived token for the realtime connection
+      tags:
+        - chat
+  /v2/chat/scheduled/{id}:
+    delete:
+      operationId: deleteScheduledChatMessage
+      parameters:
+        - description: Scheduled message id.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Scheduled message id.
+            maxLength: 20
+            pattern: ^[0-9]+$
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Drop a message waiting to be sent
+      tags:
+        - chat
+  /v2/chat/scheduled/{id}/send:
+    post:
+      operationId: sendScheduledChatMessage
+      parameters:
+        - description: Scheduled message id.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Scheduled message id.
+            maxLength: 20
+            pattern: ^[0-9]+$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageBody"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Send a waiting message now
       tags:
         - chat
   /v2/chat/settings:

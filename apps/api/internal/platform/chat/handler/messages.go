@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"time"
 
 	"api/internal/platform/chat/dto"
 	"api/internal/platform/chat/service"
@@ -34,6 +35,14 @@ type SendBody struct {
 	ReplyQuote      *QuoteInput   `json:"reply_quote,omitempty" doc:"quote only part of the replied message"`
 	Context         *ContextInput `json:"context,omitempty" doc:"a card pointing at the page the conversation is about"`
 	Silent          bool          `json:"silent,omitempty" doc:"deliver without a notification sound"`
+	Poll            *PollBody     `json:"poll,omitempty" doc:"makes text the question of a poll; no media, no card, and it cannot be edited or forwarded"`
+}
+
+type PollBody struct {
+	Options   []string   `json:"options" minItems:"2" maxItems:"12" doc:"each at most 100 characters, all different"`
+	Multiple  bool       `json:"multiple,omitempty"`
+	Anonymous bool       `json:"anonymous,omitempty"`
+	ClosesAt  *time.Time `json:"closes_at,omitempty"`
 }
 
 type sendInput struct {
@@ -57,7 +66,18 @@ func (h *Handler) send(ctx context.Context, in *sendInput) (*messageOutput, erro
 	if err != nil {
 		return nil, err
 	}
-	b := in.Body
+	sin, err := in.Body.input(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.opt.Chat.Send(ctx, a, id, sin)
+	if err != nil {
+		return nil, fail(ctx, "send", err)
+	}
+	return &messageOutput{Body: MessageBody{Message: res.Message, Users: res.Users}}, nil
+}
+
+func (b SendBody) input(ctx context.Context) (service.SendInput, error) {
 	sin := service.SendInput{
 		ClientMessageID: b.ClientMessageID, Text: b.Text, Entities: dto.EntitiesIn(b.Entities),
 		ReplyToSeq: b.ReplyToSeq, Silent: b.Silent,
@@ -68,7 +88,7 @@ func (h *Handler) send(ctx context.Context, in *sendInput) (*messageOutput, erro
 	if b.MediaGroupID != nil {
 		g, ok := dto.ParseID(*b.MediaGroupID)
 		if !ok {
-			return nil, fail(ctx, "send", &service.InvalidError{Field: "media_group_id", Reason: "must be a positive decimal id"})
+			return sin, fail(ctx, "send", &service.InvalidError{Field: "media_group_id", Reason: "must be a positive decimal id"})
 		}
 		sin.MediaGroupID = &g
 	}
@@ -78,11 +98,10 @@ func (h *Handler) send(ctx context.Context, in *sendInput) (*messageOutput, erro
 	if b.Context != nil {
 		sin.Context = &service.ContextInput{Kind: b.Context.Kind, ID: b.Context.ID, Title: b.Context.Title, URL: b.Context.URL}
 	}
-	res, err := h.opt.Chat.Send(ctx, a, id, sin)
-	if err != nil {
-		return nil, fail(ctx, "send", err)
+	if b.Poll != nil {
+		sin.Poll = &service.PollInput{Options: b.Poll.Options, Multiple: b.Poll.Multiple, Anonymous: b.Poll.Anonymous, ClosesAt: timePtr(b.Poll.ClosesAt)}
 	}
-	return &messageOutput{Body: MessageBody{Message: res.Message, Users: res.Users}}, nil
+	return sin, nil
 }
 
 type editInput struct {
@@ -248,4 +267,110 @@ func (h *Handler) report(ctx context.Context, in *reportInput) (*reportOutput, e
 		return nil, fail(ctx, "report", err)
 	}
 	return &reportOutput{Body: ReportBody{Object: "report", ID: dto.ID(res.ReportID), Created: res.Created}}, nil
+}
+
+type searchInput struct {
+	IDPath
+	Q          string `query:"q" maxLength:"400" doc:"words in the text, in any case"`
+	SenderID   string `query:"sender_id" pattern:"^[0-9]*$" maxLength:"20"`
+	ReplyToSeq int64  `query:"reply_to_seq" minimum:"0" doc:"the messages that answer this one"`
+	Media      string `query:"media" enum:"photo,link"`
+	Cursor     string `query:"cursor" pattern:"^[0-9]*$" maxLength:"20" doc:"next_cursor from the previous page"`
+	Limit      int    `query:"limit" minimum:"0" maximum:"100" doc:"page size, default 50"`
+}
+
+type FoundBody struct {
+	Object     string        `json:"object" enum:"list"`
+	Items      []dto.Message `json:"items"`
+	Users      []dto.User    `json:"users"`
+	NextCursor *string       `json:"next_cursor,omitempty"`
+}
+
+type foundOutput struct{ Body FoundBody }
+
+func (h *Handler) search(ctx context.Context, in *searchInput) (*foundOutput, error) {
+	a, id, err := h.target(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	q := service.SearchInput{Query: in.Q, Media: in.Media, Limit: in.Limit}
+	q.Before, _ = dto.ParseID(in.Cursor)
+	if uid, ok := dto.ParseID(in.SenderID); ok {
+		q.SenderID = &uid
+	}
+	if in.ReplyToSeq > 0 {
+		q.ReplyToSeq = &in.ReplyToSeq
+	}
+	p, err := h.opt.Chat.SearchMessages(ctx, a, id, q)
+	if err != nil {
+		return nil, fail(ctx, "search", err)
+	}
+	out := &foundOutput{Body: FoundBody{Object: "list", Items: p.Messages, Users: p.Users}}
+	if p.NextBefore > 0 {
+		next := dto.ID(p.NextBefore)
+		out.Body.NextCursor = &next
+	}
+	return out, nil
+}
+
+type reactorsInput struct {
+	MessagePath
+	Reaction string `query:"reaction" maxLength:"64" doc:"only this one"`
+	Cursor   string `query:"cursor" maxLength:"64" doc:"next_cursor from the previous page"`
+	Limit    int    `query:"limit" minimum:"0" maximum:"100" doc:"page size, default 50"`
+}
+
+type ReactorListBody struct {
+	Object     string        `json:"object" enum:"list"`
+	Items      []dto.Reactor `json:"items"`
+	Users      []dto.User    `json:"users"`
+	NextCursor *string       `json:"next_cursor,omitempty"`
+}
+
+type reactorsOutput struct{ Body ReactorListBody }
+
+func (h *Handler) reactors(ctx context.Context, in *reactorsInput) (*reactorsOutput, error) {
+	a, id, err := h.target(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	p, err := h.opt.Chat.Reactors(ctx, a, id, in.Reaction, in.Cursor, in.Limit)
+	if err != nil {
+		return nil, fail(ctx, "reactors", err)
+	}
+	return &reactorsOutput{Body: ReactorListBody{Object: "list", Items: p.Items, Users: p.Users, NextCursor: nextCursor(p.NextCursor)}}, nil
+}
+
+type forwardInput struct {
+	IDPath
+	Body struct {
+		FromConversationID string   `json:"from_conversation_id" pattern:"^[0-9]+$" maxLength:"20"`
+		Seqs               []int64  `json:"seqs" minItems:"1" maxItems:"50"`
+		ClientMessageIDs   []string `json:"client_message_ids,omitempty" maxItems:"50" doc:"one UUID for each message by ascending seq; resending them returns the first attempt"`
+		Silent             bool     `json:"silent,omitempty"`
+	}
+}
+
+type ForwardedBody struct {
+	Object string        `json:"object" enum:"list"`
+	Items  []dto.Message `json:"items"`
+	Users  []dto.User    `json:"users"`
+}
+
+type forwardedOutput struct{ Body ForwardedBody }
+
+func (h *Handler) forward(ctx context.Context, in *forwardInput) (*forwardedOutput, error) {
+	a, id, err := h.target(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	from, err := parseID(ctx, "from_conversation_id", in.Body.FromConversationID)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.opt.Chat.Forward(ctx, a, id, service.ForwardInput{From: from, Seqs: in.Body.Seqs, ClientMessageIDs: in.Body.ClientMessageIDs, Silent: in.Body.Silent})
+	if err != nil {
+		return nil, fail(ctx, "forward", err)
+	}
+	return &forwardedOutput{Body: ForwardedBody{Object: "list", Items: res.Messages, Users: res.Users}}, nil
 }

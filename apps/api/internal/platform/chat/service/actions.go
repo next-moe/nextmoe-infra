@@ -85,12 +85,14 @@ func eraseRows(tx *gorm.DB, conversationID int64, targets []model.ChatMessage, n
 	}
 	if err := tx.Exec(`
 		UPDATE chat_message SET deleted_at = ?, text = '', entities = NULL, media = NULL,
-		       reply_quote = NULL, context = NULL, pinned_at = NULL
+		       reply_quote = NULL, context = NULL, forward_origin = NULL, pinned_at = NULL
 		 WHERE id IN ?`, now, ids).Error; err != nil {
 		return nil, nil, err
 	}
-	if err := tx.Where("message_id IN ?", ids).Delete(&model.ChatReaction{}).Error; err != nil {
-		return nil, nil, err
+	for _, of := range []any{&model.ChatReaction{}, &model.ChatPollVote{}, &model.ChatPoll{}} {
+		if err := tx.Where("message_id IN ?", ids).Delete(of).Error; err != nil {
+			return nil, nil, err
+		}
 	}
 	stripped, err = stripQuotesTx(tx, conversationID, seqs)
 	return seqs, stripped, err

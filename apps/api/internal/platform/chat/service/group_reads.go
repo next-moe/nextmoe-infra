@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -47,8 +48,66 @@ func groupCounts(db *gorm.DB, uid int64, conversationIDs []int64) (map[int64]gro
 	return out, nil
 }
 
+// peerReadEvery keeps a large busy group from pushing every step of the
+// furthest reader to everyone; the next step tells what this one left out.
+const peerReadEvery = 2 * time.Second
+
+// advanceGroupRead notes how far uid has read. True = for somebody in the
+// group, what the others have read moved on.
+func (s *Service) advanceGroupRead(ctx context.Context, conversationID, uid, seq int64) (bool, error) {
+	moved := false
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("SET LOCAL synchronous_commit = off").Error; err != nil {
+			return err
+		}
+		res := tx.Exec(`
+			INSERT INTO chat_group_read AS r (conversation_id, top_user_id, top_seq, second_seq) VALUES (@conv, @uid, @seq, 0)
+			ON CONFLICT (conversation_id) DO UPDATE SET
+			       second_seq  = CASE WHEN r.top_user_id = @uid THEN r.second_seq ELSE LEAST(r.top_seq, GREATEST(r.second_seq, @seq)) END,
+			       top_user_id = CASE WHEN @seq > r.top_seq THEN @uid ELSE r.top_user_id END,
+			       top_seq     = GREATEST(r.top_seq, @seq)
+			 WHERE CASE WHEN r.top_user_id = @uid THEN @seq > r.top_seq ELSE @seq > r.second_seq END`,
+			map[string]any{"conv": conversationID, "uid": uid, "seq": seq})
+		moved = res.RowsAffected > 0
+		return res.Error
+	})
+	return moved, err
+}
+
+func (s *Service) tellPeerRead(ctx context.Context, conversationID, uid, seq int64, memberCount int32) error {
+	moved, err := s.advanceGroupRead(ctx, conversationID, uid, seq)
+	if err != nil || !moved || s.pub == nil {
+		return err
+	}
+	if memberCount > receiptGroupSize && s.allow(ctx, "group-peer-read:"+itoa(conversationID), 1, peerReadEvery) != nil {
+		return nil
+	}
+	s.pub.PublishGroup(context.WithoutCancel(ctx), conversationID, map[string]any{
+		"type": "group_peer_read", "conversation_id": dto.ID(conversationID), "user_id": dto.ID(uid), "max_seq": seq,
+	})
+	return nil
+}
+
+func groupPeerReads(db *gorm.DB, viewer int64, ids []int64, into map[int64]int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	var rows []model.ChatGroupRead
+	if err := db.Where("conversation_id IN ?", ids).Find(&rows).Error; err != nil {
+		return err
+	}
+	for _, r := range rows {
+		into[r.ConversationID] = r.TopSeq
+		if r.TopUserID == viewer {
+			into[r.ConversationID] = r.SecondSeq
+		}
+	}
+	return nil
+}
+
 func (s *Service) readGroup(ctx context.Context, a Actor, conversationID, maxSeq int64) (*ReadResult, error) {
 	var res ReadResult
+	var count int32
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Losing the last few read positions in a crash is harmless. That is only
 		// true because they carry no update number: a number handed out twice
@@ -56,18 +115,21 @@ func (s *Service) readGroup(ctx context.Context, a Actor, conversationID, maxSeq
 		if err := tx.Exec("SET LOCAL synchronous_commit = off").Error; err != nil {
 			return err
 		}
-		var at []int64
+		var at []struct {
+			LastReadSeq int64 `gorm:"column:last_read_seq"`
+			MemberCount int32 `gorm:"column:member_count"`
+		}
 		if err := tx.Raw(`
 			UPDATE chat_member m SET last_read_seq = GREATEST(m.last_read_seq, LEAST(?, c.last_seq)), marked_unread = false, updated_at = ?
 			  FROM chat_conversation c
 			 WHERE c.id = m.conversation_id AND m.conversation_id = ? AND m.user_id = ? AND m.left_at IS NULL AND m.accepted_at IS NOT NULL
-			RETURNING m.last_read_seq`, maxSeq, s.now(), conversationID, a.UserID).Scan(&at).Error; err != nil {
+			RETURNING m.last_read_seq, c.member_count`, maxSeq, s.now(), conversationID, a.UserID).Scan(&at).Error; err != nil {
 			return err
 		}
 		if len(at) == 0 {
 			return ErrNotFound
 		}
-		res.LastReadSeq = at[0]
+		res.LastReadSeq, count = at[0].LastReadSeq, at[0].MemberCount
 		if err := tx.Where("user_id = ? AND conversation_id = ? AND seq <= ?", a.UserID, conversationID, res.LastReadSeq).
 			Delete(&model.ChatUnreadMention{}).Error; err != nil {
 			return err
@@ -78,6 +140,9 @@ func (s *Service) readGroup(ctx context.Context, a Actor, conversationID, maxSeq
 		return nil, err
 	}
 	s.publishGroupRead(ctx, a.UserID, conversationID, res)
+	if err := s.tellPeerRead(ctx, conversationID, a.UserID, res.LastReadSeq, count); err != nil {
+		slog.Warn("chat group read position", "conversation_id", conversationID, "err", err)
+	}
 	return &res, nil
 }
 
@@ -227,7 +292,7 @@ func groupDialogView(m model.ChatMember, c model.ChatConversation, g model.ChatG
 	v := dialogView(m)
 	v.UnreadCount, v.UnreadMentionCount = n.Unread, n.Mentions
 	v.Archived = dialogRow{Member: m, Conv: c, Group: &g}.folder(now) == FolderArchive
-	v.NotificationLevel = *m.NotificationLevel
+	v.NotificationLevel, v.Tag, v.AdminRights = *m.NotificationLevel, m.Tag, rightsView(m)
 	if m.RestrictedUntil != nil && m.RestrictedUntil.After(now) {
 		v.RestrictedUntil = m.RestrictedUntil
 	}
@@ -279,6 +344,7 @@ func (s *Service) addGroupState(db *gorm.DB, a Actor, st *dto.State) error {
 			continue
 		}
 		me := groupDialogView(r.Member, r.Conv, *r.Group, counts[r.Conv.ID], now)
+		me.Staff = a.MayModerate
 		muted := me.MutedUntil != nil && me.MutedUntil.After(now)
 		if !muted && (me.UnreadMentionCount > 0 || me.MarkedUnread || me.NotificationLevel == model.NotifyAll && me.UnreadCount > 0) {
 			st.UnreadConversationCount++

@@ -28,6 +28,7 @@ type ChatGroup struct {
 	MembersCanInvite           bool       `gorm:"not null;column:members_can_invite" json:"members_can_invite"`
 	MembersCanPin              bool       `gorm:"not null;column:members_can_pin" json:"members_can_pin"`
 	MembersCanEditInfo         bool       `gorm:"not null;column:members_can_edit_info" json:"members_can_edit_info"`
+	MembersCanEditTag          *bool      `gorm:"not null;default:true;column:members_can_edit_tag" json:"members_can_edit_tag"`
 	SuspendedAt                *time.Time `gorm:"column:suspended_at" json:"suspended_at"`
 	UpdatedAt                  time.Time  `gorm:"not null;column:updated_at" json:"updated_at"`
 
@@ -35,6 +36,19 @@ type ChatGroup struct {
 }
 
 func (ChatGroup) TableName() string { return "chat_group" }
+
+// ChatGroupRead is how far the two people who read furthest have read. Two,
+// because what others have read of someone's messages leaves out their own.
+type ChatGroupRead struct {
+	ConversationID int64 `gorm:"primaryKey;autoIncrement:false;column:conversation_id" json:"conversation_id"`
+	TopUserID      int64 `gorm:"not null;column:top_user_id" json:"top_user_id"`
+	TopSeq         int64 `gorm:"not null;column:top_seq" json:"top_seq"`
+	SecondSeq      int64 `gorm:"not null;column:second_seq" json:"second_seq"`
+
+	Conversation *ChatConversation `gorm:"foreignKey:ConversationID;constraint:OnDelete:CASCADE" json:"-"`
+}
+
+func (ChatGroupRead) TableName() string { return "chat_group_read" }
 
 type ChatConversationUpdate struct {
 	ConversationID int64          `gorm:"primaryKey;autoIncrement:false;column:conversation_id" json:"conversation_id"`
@@ -106,7 +120,11 @@ const (
 	AdminMemberUnbanned   = "member_unbanned"
 	AdminMemberRestricted = "member_restricted"
 	AdminRoleChanged      = "role_changed"
+	AdminRightsChanged    = "rights_changed"
+	AdminTagChanged       = "tag_changed"
 	AdminOwnerChanged     = "owner_changed"
+	AdminGroupSuspended   = "group_suspended"
+	AdminGroupReinstated  = "group_reinstated"
 	AdminMessagesDeleted  = "messages_deleted"
 	AdminMessagePinned    = "message_pinned"
 	AdminMessageUnpinned  = "message_unpinned"

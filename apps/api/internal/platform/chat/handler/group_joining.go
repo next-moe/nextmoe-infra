@@ -12,6 +12,7 @@ type directoryInput struct {
 	Q      string `query:"q" maxLength:"64" doc:"in the title or the description"`
 	Cursor string `query:"cursor" maxLength:"64" doc:"next_cursor from the previous page"`
 	Limit  int    `query:"limit" minimum:"0" maximum:"100" doc:"page size, default 50"`
+	All    bool   `query:"all" doc:"also private and suspended groups; only for site administrators"`
 }
 
 type GroupListBody struct {
@@ -27,7 +28,7 @@ func (h *Handler) directory(ctx context.Context, in *directoryInput) (*directory
 	if err != nil {
 		return nil, err
 	}
-	p, err := h.opt.Chat.Directory(ctx, a, in.Q, in.Cursor, in.Limit)
+	p, err := h.opt.Chat.Directory(ctx, a, in.Q, in.Cursor, in.Limit, in.All)
 	if err != nil {
 		return nil, fail(ctx, "group directory", err)
 	}

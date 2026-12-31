@@ -79,13 +79,13 @@ func (s *Service) EnsureDirect(ctx context.Context, a Actor, peerID int64) (*Con
 	if peerID <= 0 {
 		return nil, &InvalidError{Field: "user_id", Reason: "must be positive"}
 	}
-	if peerID == a.UserID {
-		return nil, &InvalidError{Field: "user_id", Reason: "cannot message yourself"}
-	}
 	if id, err := s.findDirect(s.db.WithContext(ctx), a.UserID, peerID); err != nil {
 		return nil, err
 	} else if id > 0 {
 		return s.Conversation(ctx, a, id)
+	}
+	if peerID == a.UserID {
+		return s.openSaved(ctx, a)
 	}
 	if s.users != nil {
 		profiles, err := s.users.Profiles(ctx, []int64{peerID})
@@ -173,4 +173,34 @@ func (s *Service) findDirect(db *gorm.DB, a, b int64) (int64, error) {
 		return 0, err
 	}
 	return ids[0], nil
+}
+
+// openSaved opens the conversation someone has with themselves.
+func (s *Service) openSaved(ctx context.Context, a Actor) (*ConversationResult, error) {
+	var id int64
+	err := s.withRetry(ctx, func(tx *gorm.DB) error {
+		now := s.now()
+		if err := tx.Raw(`
+			INSERT INTO chat_conversation
+			       (kind, direct_user_low_id, direct_user_high_id, creator_id, origin_site, last_seq, member_count, created_at, updated_at)
+			VALUES ('direct', @uid, @uid, @uid, @site, 0, 1, @now, @now)
+			ON CONFLICT (direct_user_low_id, direct_user_high_id) WHERE kind = 'direct' DO NOTHING
+			RETURNING id`, map[string]any{"uid": a.UserID, "site": a.Site, "now": now}).Scan(&id).Error; err != nil {
+			return err
+		}
+		if id == 0 {
+			var err error
+			id, err = s.findDirect(tx, a.UserID, a.UserID)
+			return err
+		}
+		me := newMember(id, a.UserID, model.RoleMember, now, &now)
+		if err := tx.Create(&me).Error; err != nil {
+			return err
+		}
+		return ensureChatUsers(tx, []int64{a.UserID}, now)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.Conversation(ctx, a, id)
 }

@@ -152,7 +152,7 @@ func (s *Service) disposeOfGroup(ctx context.Context, subjectID, resolution stri
 		return DispositionUnsupported, nil
 	}
 	if resolution == model.ResolutionRemoved {
-		if err := s.SuspendGroup(ctx, id, true); err != nil && !errors.Is(err, ErrNotFound) {
+		if err := s.SuspendGroup(ctx, nil, id, true); err != nil && !errors.Is(err, ErrNotFound) {
 			return 0, err
 		}
 	}
@@ -185,7 +185,7 @@ func (s *Service) purgeFromGroup(ctx context.Context, conversationID, uid int64)
 		var erased []int64
 		if err := g.tx.Raw(`
 			UPDATE chat_message SET deleted_at = ?, text = '', entities = NULL, media = NULL,
-			       reply_quote = NULL, context = NULL, pinned_at = NULL
+			       reply_quote = NULL, context = NULL, forward_origin = NULL, pinned_at = NULL
 			 WHERE conversation_id = ? AND sender_id = ? AND deleted_at IS NULL
 			RETURNING seq`, g.now, g.conv.ID, uid).Scan(&erased).Error; err != nil {
 			return err
@@ -193,6 +193,9 @@ func (s *Service) purgeFromGroup(ctx context.Context, conversationID, uid int64)
 		slices.Sort(erased)
 		if err := g.tx.Exec(`DELETE FROM chat_reaction r USING chat_message x
 			WHERE r.message_id = x.id AND x.conversation_id = ? AND (r.user_id = ? OR x.deleted_at IS NOT NULL)`, g.conv.ID, uid).Error; err != nil {
+			return err
+		}
+		if err := dropPollsOfDeleted(g.tx, g.conv.ID); err != nil {
 			return err
 		}
 		stripped, err := stripQuotesTx(g.tx, g.conv.ID, erased)
@@ -227,12 +230,8 @@ func (s *Service) purgeFromGroup(ctx context.Context, conversationID, uid int64)
 		if m.Role != model.RoleOwner {
 			return nil
 		}
-		var heirs []int64
-		if err := g.tx.Model(&model.ChatMember{}).Where("conversation_id = ? AND left_at IS NULL AND accepted_at IS NOT NULL", g.conv.ID).
-			Order(roleRank+", joined_at, user_id").Limit(1).Pluck("user_id", &heirs).Error; err != nil {
-			return err
-		}
-		return g.setOwner(heirs[0], nil)
+		_, err = g.passOn(uid)
+		return err
 	})
 	if errors.Is(err, ErrNotFound) {
 		return nil

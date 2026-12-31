@@ -198,6 +198,8 @@ type ChatServiceConfig struct {
 	RealtimeTokenSecret string
 	StickerAPIURL       string
 	StickerAPIKey       string
+	// Where the animated reaction emoji are served; empty = clients show the plain emoji.
+	EmojiBaseURL string
 }
 
 type CatalogServiceConfig struct {
@@ -686,6 +688,7 @@ func LoadService(service string) (*Config, error) {
 		RealtimeTokenSecret: getEnv("KUN_CHAT_REALTIME_TOKEN_SECRET", ""),
 		StickerAPIURL:       getEnv("KUN_CHAT_STICKER_API_URL", "https://api.nextmoe.dev"),
 		StickerAPIKey:       getEnv("KUN_CHAT_STICKER_API_KEY", ""),
+		EmojiBaseURL:        getEnv("KUN_CHAT_EMOJI_BASE", ""),
 	}
 
 	trustPort, _ := strconv.Atoi(getEnv("KUN_TRUST_PORT", "9283"))

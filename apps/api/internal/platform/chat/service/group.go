@@ -83,8 +83,12 @@ type groupTx struct {
 	group *model.ChatGroup
 	me    *model.ChatMember
 
-	changed     bool
-	events      []model.ChatConversationUpdate
+	changed bool
+	events  []model.ChatConversationUpdate
+	// staff: acting as a site administrator; outside: and not in the group.
+	staff   bool
+	outside bool
+
 	personal    []pendingUpdate
 	subscribe   []int64
 	unsubscribe []int64
@@ -177,18 +181,8 @@ func (g *groupTx) member(uid int64) (*model.ChatMember, error) {
 }
 
 func (g *groupTx) writable() error {
-	if g.group.SuspendedAt != nil {
+	if g.group.SuspendedAt != nil && !g.staff {
 		return ErrGroupSuspended
-	}
-	return nil
-}
-
-func (g *groupTx) requireAdmin() error {
-	if err := g.writable(); err != nil {
-		return err
-	}
-	if !isAdmin(g.me) {
-		return notPermitted("only the group's owner and administrators can do this")
 	}
 	return nil
 }
@@ -197,7 +191,7 @@ func (g *groupTx) requireOwner() error {
 	if err := g.writable(); err != nil {
 		return err
 	}
-	if g.me.Role != model.RoleOwner {
+	if !g.commands() {
 		return notPermitted("only the group's owner can do this")
 	}
 	return nil
@@ -219,6 +213,9 @@ func (g *groupTx) post(row *model.ChatMessage) error {
 	g.conv.LastSeq++
 	g.conv.LastMessageAt = &g.now
 	row.ConversationID, row.Seq, row.CreatedAt = g.conv.ID, g.conv.LastSeq, g.now
+	if row.Kind == model.MessageKindMessage {
+		row.ExpiresAt = expiresAt(g.conv, g.now)
+	}
 	if err := g.tx.Create(row).Error; err != nil {
 		return err
 	}
@@ -233,6 +230,9 @@ func (g *groupTx) postAction(actorID int64, site string, action storedAction) er
 func (g *groupTx) log(action string, target *int64, data map[string]any) error {
 	if data == nil {
 		data = map[string]any{}
+	}
+	if g.staff && !isAdmin(g.me) {
+		data["staff"] = true
 	}
 	return g.tx.Create(&model.ChatAdminAction{
 		ConversationID: g.conv.ID, ActorID: g.me.UserID, Action: action, TargetUserID: target, Data: jsonOf(data), CreatedAt: g.now,
@@ -347,6 +347,7 @@ func groupView(c model.ChatConversation, g model.ChatGroup) *dto.GroupInfo {
 		Permissions: dto.GroupPermissions{
 			Send: g.MembersCanSend, SendMedia: g.MembersCanSendMedia, SendLinks: g.MembersCanSendLinks, React: g.MembersCanReact,
 			Invite: g.MembersCanInvite, Pin: g.MembersCanPin, EditInfo: g.MembersCanEditInfo,
+			EditTag: g.MembersCanEditTag == nil || *g.MembersCanEditTag,
 		},
 		Features: groupFeatures(c.MemberCount),
 	}

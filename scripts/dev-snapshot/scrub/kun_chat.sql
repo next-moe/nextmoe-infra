@@ -19,7 +19,11 @@ UPDATE chat_message
       reply_quote = NULL, context = NULL
   WHERE deleted_at IS NULL AND kind = 'message';
 
-UPDATE chat_member SET draft = NULL WHERE draft IS NOT NULL;
+DELETE FROM chat_scheduled_message;
+UPDATE chat_poll SET options = (SELECT jsonb_agg(jsonb_build_object('id', o->'id', 'text', :'marker' || ' ' || (o->>'id')))
+                                  FROM jsonb_array_elements(options) o);
+
+UPDATE chat_member SET draft = NULL, tag = NULL WHERE draft IS NOT NULL OR tag IS NOT NULL;
 
 UPDATE chat_report
   SET snapshot = jsonb_build_object('messages', '[]'::jsonb, 'scrubbed', true),
@@ -37,6 +41,8 @@ UPDATE chat_conversation
 UPDATE chat_conversation_update
   SET data = data - 'title' - 'about' - 'photo_image_hash' - 'photo_url'
   WHERE kind = 'conversation';
+
+UPDATE chat_conversation_update SET data = data - 'tag' WHERE kind = 'member' AND data ? 'tag';
 
 UPDATE chat_invite_link
   SET code = 'dev-' || md5(code), title = NULL;

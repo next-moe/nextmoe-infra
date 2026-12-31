@@ -1,8 +1,10 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -19,10 +21,10 @@ func (g *groupTx) mayWrite(media *dto.Media, card *dto.ContextCard, entities []c
 	if err := g.writable(); err != nil {
 		return err
 	}
-	if g.me.RestrictedUntil != nil && g.me.RestrictedUntil.After(g.now) {
+	if !g.staff && g.me.RestrictedUntil != nil && g.me.RestrictedUntil.After(g.now) {
 		return ErrRestricted
 	}
-	if isAdmin(g.me) {
+	if g.exempt() {
 		return nil
 	}
 	photo := media != nil && media.Type != MediaSticker
@@ -41,6 +43,9 @@ func (g *groupTx) mayWrite(media *dto.Media, card *dto.ContextCard, entities []c
 }
 
 func (g *groupTx) checkSlowMode() error {
+	if g.staff {
+		return nil
+	}
 	if at := nextSendAt(*g.me, *g.group); at != nil && at.After(g.now) {
 		return &SlowModeError{RetryAfter: at.Sub(g.now)}
 	}
@@ -68,7 +73,7 @@ func (s *Service) sendGroup(ctx context.Context, a Actor, conversationID int64, 
 		return nil, err
 	}
 	var msg *model.ChatMessage
-	_, err = s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
+	_, err = s.inGroupIn(ctx, a, conversationID, func(g *groupTx) error {
 		// The first attempt may have committed while this one waited for the
 		// group: slow mode must not answer for a message that was delivered.
 		if first, err := s.existingByClientID(g.tx, a.UserID, o.in.ClientMessageID); err != nil {
@@ -96,11 +101,10 @@ func (s *Service) sendGroup(ctx context.Context, a Actor, conversationID int64, 
 			}
 			return err
 		}
-		if err := g.tx.Model(&model.ChatMember{}).Where("conversation_id = ? AND user_id = ?", g.conv.ID, a.UserID).
-			Updates(map[string]any{"last_read_seq": msg.Seq, "marked_unread": false, "last_sent_at": g.now, "updated_at": g.now}).Error; err != nil {
+		if err := attachPoll(g.tx, msg, o.poll); err != nil {
 			return err
 		}
-		if err := g.tx.Where("user_id = ? AND conversation_id = ?", a.UserID, g.conv.ID).Delete(&model.ChatUnreadMention{}).Error; err != nil {
+		if err := g.caughtUp(); err != nil {
 			return err
 		}
 		to := slices.Clone(mentioned)
@@ -117,7 +121,23 @@ func (s *Service) sendGroup(ctx context.Context, a Actor, conversationID int64, 
 	if err != nil {
 		return nil, err
 	}
+	s.noteOwnRead(ctx, conversationID, a.UserID, msg.Seq)
 	return s.messageResult(ctx, a.UserID, *msg)
+}
+
+// caughtUp: whoever sends has read everything before it.
+func (g *groupTx) caughtUp() error {
+	if err := g.tx.Model(&model.ChatMember{}).Where("conversation_id = ? AND user_id = ?", g.conv.ID, g.me.UserID).
+		Updates(map[string]any{"last_read_seq": g.conv.LastSeq, "marked_unread": false, "last_sent_at": g.now, "updated_at": g.now}).Error; err != nil {
+		return err
+	}
+	return g.tx.Where("user_id = ? AND conversation_id = ?", g.me.UserID, g.conv.ID).Delete(&model.ChatUnreadMention{}).Error
+}
+
+func (s *Service) noteOwnRead(ctx context.Context, conversationID, uid, seq int64) {
+	if _, err := s.advanceGroupRead(ctx, conversationID, uid, seq); err != nil {
+		slog.Warn("chat group read position", "conversation_id", conversationID, "err", err)
+	}
 }
 
 func (s *Service) blockersAmong(ctx context.Context, conversationID, uid int64, mentioned []int64, replyTo *int64) (map[int64]bool, error) {
@@ -205,7 +225,7 @@ func (s *Service) editGroup(ctx context.Context, a Actor, conversationID, messag
 		return nil, &InvalidError{Field: "entities", Reason: "a group message can mention at most 20 people"}
 	}
 	var msg model.ChatMessage
-	_, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
+	_, err := s.inGroupIn(ctx, a, conversationID, func(g *groupTx) error {
 		var err error
 		if msg, err = editable(g.tx, messageID, a.UserID, text, g.now); err != nil {
 			return err
@@ -267,8 +287,8 @@ func (g *groupTx) afterErase(seqs, stripped []int64) error {
 
 func (s *Service) deleteGroupMessages(ctx context.Context, a Actor, conversationID int64, seqs []int64) ([]int64, error) {
 	var done []int64
-	_, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
-		if err := g.writable(); err != nil {
+	_, err := s.inGroupAs(ctx, a, conversationID, func(g *groupTx) error {
+		if err := cmp.Or(g.writable(), g.readable()); err != nil {
 			return err
 		}
 		var targets []model.ChatMessage
@@ -279,11 +299,11 @@ func (s *Service) deleteGroupMessages(ctx context.Context, a Actor, conversation
 		}
 		others := map[int64][]int64{}
 		for _, t := range targets {
-			if t.Kind != model.MessageKindMessage && !isAdmin(g.me) {
+			if t.Kind != model.MessageKindMessage && !g.may(RightDeleteMessages) {
 				return notPermitted("only administrators can delete a service message")
 			}
 			if t.SenderID != a.UserID {
-				if !isAdmin(g.me) {
+				if !g.may(RightDeleteMessages) {
 					return notPermitted("only administrators can delete someone else's message")
 				}
 				others[t.SenderID] = append(others[t.SenderID], t.Seq)
@@ -305,11 +325,11 @@ func (s *Service) reactInGroup(ctx context.Context, a Actor, conversationID, mes
 	if err := s.allow(ctx, "group-react:"+itoa(a.UserID), groupReactsPerMinute, time.Minute); err != nil {
 		return nil, err
 	}
-	_, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
+	_, err := s.inGroupIn(ctx, a, conversationID, func(g *groupTx) error {
 		if err := g.writable(); err != nil {
 			return err
 		}
-		if reaction != nil && !isAdmin(g.me) {
+		if reaction != nil && !g.exempt() {
 			if g.me.RestrictedUntil != nil && g.me.RestrictedUntil.After(g.now) {
 				return ErrRestricted
 			}
@@ -341,11 +361,11 @@ func (s *Service) reactInGroup(ctx context.Context, a Actor, conversationID, mes
 }
 
 func (s *Service) pinInGroup(ctx context.Context, a Actor, conversationID, seq int64, pinned bool) error {
-	_, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
-		if err := g.writable(); err != nil {
+	_, err := s.inGroupAs(ctx, a, conversationID, func(g *groupTx) error {
+		if err := cmp.Or(g.writable(), g.readable()); err != nil {
 			return err
 		}
-		if !isAdmin(g.me) && !g.group.MembersCanPin {
+		if !g.may(RightPin) && !g.group.MembersCanPin {
 			return notPermitted("members cannot pin in this group")
 		}
 		var target model.ChatMessage

@@ -33,7 +33,7 @@ type GroupInput struct {
 	NewMemberLimits      *bool
 	SlowModeSeconds      *int32
 
-	CanSend, CanSendMedia, CanSendLinks, CanReact, CanInvite, CanPin, CanEditInfo *bool
+	CanSend, CanSendMedia, CanSendLinks, CanReact, CanInvite, CanPin, CanEditInfo, CanEditTag *bool
 }
 
 func (in GroupInput) infoOnly() bool {
@@ -94,6 +94,9 @@ func (g *groupTx) apply(s *Service, in GroupInput) (map[string]any, error) {
 		told["photo_url"] = s.photoURL(*g.conv)
 	}
 	before := *g.group
+	if in.CanEditTag != nil {
+		g.group.MembersCanEditTag = in.CanEditTag
+	}
 	if in.Visibility != nil {
 		if *in.Visibility != model.VisibilityPrivate && *in.Visibility != model.VisibilityPublic {
 			return nil, &InvalidError{Field: "visibility", Reason: "must be private or public"}
@@ -229,22 +232,22 @@ func (s *Service) UpdateGroup(ctx context.Context, a Actor, conversationID int64
 	if err := s.checkGroupPhoto(ctx, in.PhotoImageHash); err != nil {
 		return nil, err
 	}
-	_, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
+	_, err := s.inGroupAs(ctx, a, conversationID, func(g *groupTx) error {
 		if err := g.writable(); err != nil {
 			return err
 		}
-		if !isAdmin(g.me) && !(g.group.MembersCanEditInfo && in.infoOnly()) {
+		if !g.may(RightChangeInfo) && !(g.group.MembersCanEditInfo && in.infoOnly()) {
 			return notPermitted("only the group's owner and administrators can do this")
 		}
-		if g.me.RestrictedUntil != nil && g.me.RestrictedUntil.After(g.now) {
+		if !g.staff && g.me.RestrictedUntil != nil && g.me.RestrictedUntil.After(g.now) {
 			return ErrRestricted
 		}
-		if !isAdmin(g.me) {
+		if !g.exempt() {
 			if err := s.allow(ctx, "group-member-edit:"+itoa(a.UserID), memberEditsPerWindow, groupEditWindow); err != nil {
 				return err
 			}
 		}
-		if in.Visibility != nil && *in.Visibility != g.group.Visibility && g.me.Role != model.RoleOwner {
+		if in.Visibility != nil && *in.Visibility != g.group.Visibility && !g.commands() {
 			return notPermitted("only the owner can make a group public or private")
 		}
 		told, err := g.apply(s, in)
@@ -280,9 +283,12 @@ func (s *Service) UpdateGroup(ctx context.Context, a Actor, conversationID int64
 }
 
 func (s *Service) DissolveGroup(ctx context.Context, a Actor, conversationID int64) error {
-	_, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
-		if g.me.Role != model.RoleOwner {
+	_, err := s.inGroupAs(ctx, a, conversationID, func(g *groupTx) error {
+		if !g.commands() {
 			return notPermitted("only the group's owner can do this")
+		}
+		if g.me.Role != model.RoleOwner {
+			slog.Info("chat group dissolved by a site administrator", "conversation_id", g.conv.ID, "title", *g.conv.Title, "by", a.UserID)
 		}
 		g.emit(model.UpdateConversation, map[string]any{"deleted": true})
 		return g.tx.Model(&model.ChatConversation{}).Where("id = ?", g.conv.ID).Update("deleted_at", g.now).Error
@@ -376,8 +382,16 @@ func (s *Service) eraseDissolved(ctx context.Context, conversationID int64) erro
 	}
 }
 
-func (s *Service) SuspendGroup(ctx context.Context, conversationID int64, suspended bool) error {
-	_, err := s.inGroup(ctx, conversationID, 0, func(g *groupTx) error {
+// SuspendGroup is done by a site administrator, or with by nil on a decision of
+// the review inbox.
+func (s *Service) SuspendGroup(ctx context.Context, by *Actor, conversationID int64, suspended bool) error {
+	run := func(fn func(g *groupTx) error) (*groupTx, error) {
+		if by == nil {
+			return s.inGroup(ctx, conversationID, 0, fn)
+		}
+		return s.inGroupAs(ctx, *by, conversationID, fn)
+	}
+	_, err := run(func(g *groupTx) error {
 		if (g.group.SuspendedAt != nil) == suspended {
 			return nil
 		}
@@ -388,6 +402,15 @@ func (s *Service) SuspendGroup(ctx context.Context, conversationID int64, suspen
 		g.group.UpdatedAt = g.now
 		if err := g.tx.Omit("Conversation").Save(g.group).Error; err != nil {
 			return err
+		}
+		if g.me != nil {
+			action := model.AdminGroupReinstated
+			if suspended {
+				action = model.AdminGroupSuspended
+			}
+			if err := g.log(action, nil, nil); err != nil {
+				return err
+			}
 		}
 		g.emitSettings(map[string]any{"group": true})
 		return nil

@@ -1,45 +1,39 @@
 package service
 
-import "api/internal/platform/chat/dto"
+import (
+	_ "embed"
+	"encoding/json"
+	"strings"
 
-// Mirrors kun-galgame-forum app/constants/reaction.ts (the forum's topic
-// reactions, Telegram's default set): a key added on one side must be added
-// on the other, or a reaction made on one site renders as nothing on another.
-var reactionVocabulary = []dto.ReactionOption{
-	{Key: "like", Emoji: "👍", Label: "赞"},
-	{Key: "dislike", Emoji: "👎", Label: "踩"},
-	{Key: "heart", Emoji: "❤️", Label: "爱心"},
-	{Key: "fire", Emoji: "🔥", Label: "火"},
-	{Key: "party", Emoji: "🎉", Label: "庆祝"},
-	{Key: "love", Emoji: "🥰", Label: "喜欢"},
-	{Key: "clap", Emoji: "👏", Label: "鼓掌"},
-	{Key: "thinking", Emoji: "🤔", Label: "思考"},
-	{Key: "mindblown", Emoji: "🤯", Label: "震惊"},
-	{Key: "scream", Emoji: "😱", Label: "尖叫"},
-	{Key: "cry", Emoji: "😢", Label: "哭"},
-	{Key: "pray", Emoji: "🙏", Label: "感谢"},
-	{Key: "eyes", Emoji: "👀", Label: "关注"},
-	{Key: "hundred", Emoji: "💯", Label: "满分"},
-	{Key: "partyface", Emoji: "🥳", Label: "派对"},
-	{Key: "starstruck", Emoji: "🤩", Label: "星星眼"},
-	{Key: "angry", Emoji: "😠", Label: "生气"},
-	{Key: "anxious", Emoji: "😰", Label: "紧张"},
-	{Key: "banana", Emoji: "🍌", Label: "香蕉"},
-	{Key: "eyebrow", Emoji: "🤨", Label: "挑眉"},
-	{Key: "voltage", Emoji: "⚡", Label: "闪电"},
-	{Key: "hotdog", Emoji: "🌭", Label: "热狗"},
-	{Key: "hot", Emoji: "🥵", Label: "热"},
-	{Key: "sob", Emoji: "😭", Label: "大哭"},
-	{Key: "moai", Emoji: "🗿", Label: "摩艾"},
-	{Key: "newmoon", Emoji: "🌚", Label: "黑月亮"},
-	{Key: "police", Emoji: "🚓", Label: "警车"},
-	{Key: "pouting", Emoji: "😡", Label: "怒"},
-	{Key: "salute", Emoji: "🫡", Label: "敬礼"},
-	{Key: "shrimp", Emoji: "🦐", Label: "虾"},
-	{Key: "halo", Emoji: "😇", Label: "天使"},
-	{Key: "sunglasses", Emoji: "😎", Label: "酷"},
-	{Key: "whale", Emoji: "🐳", Label: "鲸鱼"},
+	"api/internal/platform/chat/dto"
+)
+
+// reactions.json holds Telegram's animated emoji. The first 33 mirror
+// kun-galgame-forum app/constants/reaction.ts (the forum's topic reactions) and
+// keep the keys stored since the import. Every other key is the emoji itself:
+// a client that only knows the 33 prints an unknown key as it is.
+//
+//go:embed reactions.json
+var reactionsJSON []byte
+
+const classicReactions = 33
+
+type reactionEntry struct {
+	Key      string   `json:"key"`
+	File     string   `json:"file"`
+	Emoji    string   `json:"emoji"`
+	Label    string   `json:"label"`
+	Category string   `json:"category"`
+	Keywords []string `json:"keywords"`
 }
+
+var reactionVocabulary = func() []reactionEntry {
+	var all []reactionEntry
+	if err := json.Unmarshal(reactionsJSON, &all); err != nil {
+		panic("chat: reactions.json: " + err.Error())
+	}
+	return all
+}()
 
 var reactionKeys = func() map[string]bool {
 	m := make(map[string]bool, len(reactionVocabulary))
@@ -51,6 +45,27 @@ var reactionKeys = func() map[string]bool {
 
 func knownReaction(key string) bool { return reactionKeys[key] }
 
-func Reactions() []dto.ReactionOption {
-	return append([]dto.ReactionOption(nil), reactionVocabulary...)
+func (s *Service) Reactions(all bool) []dto.ReactionOption { return ReactionOptions(all, s.emojiBase) }
+
+func ReactionOptions(all bool, base string) []dto.ReactionOption {
+	from := reactionVocabulary
+	if !all {
+		from = from[:classicReactions]
+	}
+	out := make([]dto.ReactionOption, len(from))
+	for i, r := range from {
+		out[i] = dto.ReactionOption{Key: r.Key, Emoji: r.Emoji, Label: r.Label, Category: r.Category, Keywords: r.Keywords}
+		if base != "" && r.File != "" {
+			moving, still := base+r.File+".webp", base+"still/"+r.File+".webp"
+			out[i].ImageURL, out[i].StillURL = &moving, &still
+		}
+	}
+	return out
+}
+
+func emojiBase(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	return strings.TrimRight(raw, "/") + "/"
 }
