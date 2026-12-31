@@ -185,6 +185,9 @@ func authorizeQuery(req *dto.AuthorizeRequest) url.Values {
 	if req.Nonce != "" {
 		q.Set("nonce", req.Nonce)
 	}
+	if req.UILocales != "" {
+		q.Set("ui_locales", req.UILocales)
+	}
 	return q
 }
 
@@ -471,6 +474,9 @@ func (h *OAuthHandler) LogoutRedirect(c fiber.Ctx) error {
 	}
 	if hint != "" {
 		q.Set("id_token_hint", hint)
+	}
+	if locales := param("ui_locales"); locales != "" {
+		q.Set("ui_locales", locales)
 	}
 	dest := h.cfg.Server.FrontendURL + "/auth/logout"
 	if enc := q.Encode(); enc != "" {

@@ -11,6 +11,7 @@ type AuthorizeRequest struct {
 	Prompt              string `query:"prompt" json:"prompt" validate:"omitempty,oneof=login select_account none"`
 	LoginHint           string `query:"login_hint" json:"login_hint"`
 	Nonce               string `query:"nonce" json:"nonce"`
+	UILocales           string `query:"ui_locales" json:"ui_locales"`
 }
 
 type AuthorizeErrorRequest struct {
