@@ -55,14 +55,9 @@ func Orgs(ctx context.Context, pool *pgxpool.Pool) (map[string]int64, error) {
 			}
 			values["parent_id"] = raw(parent)
 		}
-		adopt := o.LegacyID
-		if adopt != 0 {
-			if why, err := identity.Adoptable(ctx, pool, "org", "", adopt); err != nil {
-				return ids, err
-			} else if why != "" {
-				slog.Warn("seed: the organization gets an id of its own", "key", o.Key, "why", why)
-				adopt = 0
-			}
+		adopt, err := adopted(ctx, pool, o)
+		if err != nil {
+			return ids, err
 		}
 		cs := commit.Changeset{Actor: commit.Actor{Kind: commit.ActorSystem, Key: "seed:orgs"}, Note: "organization seed " + o.Key, Key: "seed:org:" + o.Key,
 			Changes: []commit.Change{{Ref: "org", Entity: "org", AdoptID: adopt, Values: values}}}
@@ -79,6 +74,26 @@ func Orgs(ctx context.Context, pool *pgxpool.Pool) (map[string]int64, error) {
 		}
 	}
 	return ids, nil
+}
+
+// adopted is the legacy id the organization takes over, 0 for one of its own.
+func adopted(ctx context.Context, pool *pgxpool.Pool, o Org) (int64, error) {
+	if o.LegacyID == 0 {
+		return 0, nil
+	}
+	id, err := identity.LegacySurvivor(ctx, pool, "org", o.LegacyID)
+	if err != nil {
+		return 0, err
+	}
+	why, err := identity.Adoptable(ctx, pool, "org", "", id)
+	if err != nil {
+		return 0, err
+	}
+	if why != "" {
+		slog.Warn("seed: the organization gets an id of its own", "key", o.Key, "why", why)
+		return 0, nil
+	}
+	return id, nil
 }
 
 // addNames writes the names the file gained after the organization was

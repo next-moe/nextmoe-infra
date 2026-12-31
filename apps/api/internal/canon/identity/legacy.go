@@ -154,6 +154,26 @@ func Adoptable(ctx context.Context, q Querier, entity, medium string, id int64) 
 	return "", nil
 }
 
+// LegacySurvivor is the id a legacy entity goes by now: its own, or that of the
+// entity it was merged into. An id written down in a file (seed/orgs.json) goes
+// stale the day the legacy catalog merges it away.
+func LegacySurvivor(ctx context.Context, q Querier, entity string, id int64) (int64, error) {
+	lt, ok := legacyTables[entity]
+	if !ok {
+		return id, nil
+	}
+	if ok, err := legacyPresent(ctx, q, lt.table); err != nil || !ok {
+		return id, err
+	}
+	err := q.QueryRow(ctx, `WITH RECURSIVE chain AS (
+			SELECT $1::bigint AS id, 0 AS hop
+			UNION ALL
+			SELECT r.current_id, c.hop + 1 FROM chain c JOIN `+LegacySchema+`.catalog_redirect r
+				ON r.entity_type = $2 AND r.old_id = c.id AND r.revoked_at IS NULL WHERE c.hop < 10)
+		SELECT id FROM chain ORDER BY hop DESC LIMIT 1`, id, lt.entityType).Scan(&id)
+	return id, err
+}
+
 // LegacyPerson is the person a legacy credit name hangs under; 0 when it
 // stands alone, or the legacy catalog hides the link, and it gets a person of
 // its own (D19).

@@ -66,3 +66,26 @@ func TestSeedingTwiceWritesOnce(t *testing.T) {
 		t.Errorf("the label belongs to its publisher: %+v", sneaker)
 	}
 }
+
+func TestASeedIdTheLegacyCatalogMergedAwayGoesToTheSurvivor(t *testing.T) {
+	client, db := canontest.Client(t)
+	canontest.Legacy(t, db)
+	if _, err := db.Exec(fmt.Sprintf(`INSERT INTO %[1]s.catalog_label (id, display_name, deleted_at) VALUES
+			(9941, '小学館', now()), (9942, '小学館', now()), (9943, 'Shogakukan', NULL), (9944, 'Production I.G', NULL), (9945, 'IG', NULL), (9946, 'gone', now());
+		INSERT INTO %[1]s.catalog_redirect VALUES (3, 9941, 9942, NULL), (3, 9942, 9943, NULL), (3, 9944, 9945, now()), (1, 9943, 9945, NULL)`, identity.LegacySchema)); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		why      string
+		id, want int64
+	}{
+		{"merged twice", 9941, 9943},
+		{"a merger taken back, and a person's redirect of the same number", 9944, 9944},
+		{"deleted, not merged", 9946, 0},
+		{"no legacy id", 0, 0},
+	} {
+		if got, err := adopted(context.Background(), client, Org{Key: c.why, LegacyID: c.id}); err != nil || got != c.want {
+			t.Errorf("%s: %d takes over %d, %v; want %d", c.why, c.id, got, err, c.want)
+		}
+	}
+}
