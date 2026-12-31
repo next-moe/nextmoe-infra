@@ -59,6 +59,11 @@ func (e *Engine) CreateProposal(ctx context.Context, in CreateProposalInput) (*P
 		if err := f.validate(ctx, e.db.WithContext(ctx), key, in.Patch[key]); err != nil {
 			return nil, nil, err
 		}
+		if f.Precheck != nil {
+			if err := f.Precheck(ctx, e.db.WithContext(ctx), in.EntityID, in.Patch[key]); err != nil {
+				return nil, nil, err
+			}
+		}
 		pols[key] = pol
 		if pol.Automerge == AutomergeOwner {
 			needOwner = true

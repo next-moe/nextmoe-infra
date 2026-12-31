@@ -54,6 +54,17 @@ describe('plain-language validation messages', () => {
     ).toBe('第 1 条：链接需要以 http:// 或 https:// 开头')
   })
 
+  it('names the work that already holds a DLsite product', () => {
+    expect(
+      explainFieldError(
+        'catalog.work.links',
+        'editing: field "catalog.work.links": DLsite RJ01236357 already belongs to work 221896 (作品名 (後編))'
+      )
+    ).toBe(
+      'DLsite 商品 RJ01236357 已属于作品「作品名 (後編)」（ID 221896），一个商品只能属于一部作品'
+    )
+  })
+
   it('explains an intro that is only links or a copied page prompt', () => {
     expect(
       explainFieldError(

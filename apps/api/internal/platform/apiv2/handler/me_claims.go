@@ -646,6 +646,12 @@ func claimWriteErr(err error) error {
 		p.Suspects = []problem.Suspect{{ID: repr.ID(exists.WorkID), DisplayName: exists.DisplayName}}
 		return p
 	}
+	var held *editspec.ProductHeldError
+	if errors.As(err, &held) {
+		p := problem.New(problem.CodeAlreadyExists, "", "", held.Error())
+		p.Suspects = []problem.Suspect{{ID: repr.ID(held.WorkID), DisplayName: held.WorkName}}
+		return p
+	}
 	var dupes *catsvc.WorkDupeSuspectsError
 	if errors.As(err, &dupes) {
 		p := problem.New(problem.CodeDuplicateSuspects, "", "", dupes.Error())
