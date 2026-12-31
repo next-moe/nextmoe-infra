@@ -19,6 +19,10 @@ UPDATE chat_message
       reply_quote = NULL, context = NULL
   WHERE deleted_at IS NULL AND kind = 'message';
 
+DELETE FROM chat_scheduled_message;
+UPDATE chat_poll SET options = (SELECT jsonb_agg(jsonb_build_object('id', o->'id', 'text', :'marker' || ' ' || (o->>'id')))
+                                  FROM jsonb_array_elements(options) o);
+
 UPDATE chat_member SET draft = NULL, tag = NULL WHERE draft IS NOT NULL OR tag IS NOT NULL;
 
 UPDATE chat_report

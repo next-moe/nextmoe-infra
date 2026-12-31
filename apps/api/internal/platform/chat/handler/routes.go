@@ -85,6 +85,7 @@ func (h *Handler) register(api huma.API) {
 		Description: "Connect a Centrifugo client to url with this token; it subscribes to the caller's own channel, and with groups to the channels of their groups. Fetch a new one from here whenever the client asks for one, reconnecting included."}, h.realtimeToken)
 
 	h.registerGroups(api)
+	h.registerExtras(api)
 }
 
 func parseID(ctx context.Context, name, raw string) (int64, error) {

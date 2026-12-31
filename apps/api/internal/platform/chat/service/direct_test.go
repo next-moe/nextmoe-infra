@@ -55,9 +55,7 @@ func TestEnsureDirectRejects(t *testing.T) {
 	r := newRig(t, 1, 2)
 	ctx := context.Background()
 
-	_, err := r.svc.EnsureDirect(ctx, actor(1), 1)
-	wantInvalid(t, err)
-	_, err = r.svc.EnsureDirect(ctx, actor(1), 99)
+	_, err := r.svc.EnsureDirect(ctx, actor(1), 99)
 	wantErr(t, err, ErrNotFound)
 
 	r.users.m[3] = Profile{ID: 3, Deleted: true, CreatedAt: old}

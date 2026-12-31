@@ -51,6 +51,7 @@ type ChatConversation struct {
 	// reach the shared group channel with their text.
 	MaxVisibleFromSeq *int64     `gorm:"column:max_visible_from_seq" json:"max_visible_from_seq"`
 	MemberCount       int32      `gorm:"not null;column:member_count" json:"member_count"`
+	MessageTTLSeconds *int32     `gorm:"column:message_ttl_seconds" json:"message_ttl_seconds"`
 	CreatedAt         time.Time  `gorm:"not null;column:created_at" json:"created_at"`
 	UpdatedAt         time.Time  `gorm:"not null;column:updated_at" json:"updated_at"`
 	DeletedAt         *time.Time `gorm:"column:deleted_at" json:"deleted_at"`
@@ -109,6 +110,7 @@ type ChatMessage struct {
 	Silent          bool           `gorm:"not null;column:silent" json:"silent"`
 	PinnedAt        *time.Time     `gorm:"column:pinned_at" json:"pinned_at"`
 	EditedAt        *time.Time     `gorm:"column:edited_at" json:"edited_at"`
+	ExpiresAt       *time.Time     `gorm:"column:expires_at" json:"expires_at"`
 	DeletedAt       *time.Time     `gorm:"check:chk_chat_message_deleted_empty,deleted_at IS NULL OR (text = '' AND entities IS NULL AND media IS NULL AND reply_quote IS NULL AND context IS NULL);column:deleted_at" json:"deleted_at"`
 	CreatedAt       time.Time      `gorm:"not null;column:created_at" json:"created_at"`
 

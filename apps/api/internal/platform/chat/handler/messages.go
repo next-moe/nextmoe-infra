@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"time"
 
 	"api/internal/platform/chat/dto"
 	"api/internal/platform/chat/service"
@@ -34,6 +35,14 @@ type SendBody struct {
 	ReplyQuote      *QuoteInput   `json:"reply_quote,omitempty" doc:"quote only part of the replied message"`
 	Context         *ContextInput `json:"context,omitempty" doc:"a card pointing at the page the conversation is about"`
 	Silent          bool          `json:"silent,omitempty" doc:"deliver without a notification sound"`
+	Poll            *PollBody     `json:"poll,omitempty" doc:"makes text the question of a poll; no media, no card, and it cannot be edited or forwarded"`
+}
+
+type PollBody struct {
+	Options   []string   `json:"options" minItems:"2" maxItems:"12" doc:"each at most 100 characters, all different"`
+	Multiple  bool       `json:"multiple,omitempty"`
+	Anonymous bool       `json:"anonymous,omitempty"`
+	ClosesAt  *time.Time `json:"closes_at,omitempty"`
 }
 
 type sendInput struct {
@@ -57,7 +66,18 @@ func (h *Handler) send(ctx context.Context, in *sendInput) (*messageOutput, erro
 	if err != nil {
 		return nil, err
 	}
-	b := in.Body
+	sin, err := in.Body.input(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.opt.Chat.Send(ctx, a, id, sin)
+	if err != nil {
+		return nil, fail(ctx, "send", err)
+	}
+	return &messageOutput{Body: MessageBody{Message: res.Message, Users: res.Users}}, nil
+}
+
+func (b SendBody) input(ctx context.Context) (service.SendInput, error) {
 	sin := service.SendInput{
 		ClientMessageID: b.ClientMessageID, Text: b.Text, Entities: dto.EntitiesIn(b.Entities),
 		ReplyToSeq: b.ReplyToSeq, Silent: b.Silent,
@@ -68,7 +88,7 @@ func (h *Handler) send(ctx context.Context, in *sendInput) (*messageOutput, erro
 	if b.MediaGroupID != nil {
 		g, ok := dto.ParseID(*b.MediaGroupID)
 		if !ok {
-			return nil, fail(ctx, "send", &service.InvalidError{Field: "media_group_id", Reason: "must be a positive decimal id"})
+			return sin, fail(ctx, "send", &service.InvalidError{Field: "media_group_id", Reason: "must be a positive decimal id"})
 		}
 		sin.MediaGroupID = &g
 	}
@@ -78,11 +98,10 @@ func (h *Handler) send(ctx context.Context, in *sendInput) (*messageOutput, erro
 	if b.Context != nil {
 		sin.Context = &service.ContextInput{Kind: b.Context.Kind, ID: b.Context.ID, Title: b.Context.Title, URL: b.Context.URL}
 	}
-	res, err := h.opt.Chat.Send(ctx, a, id, sin)
-	if err != nil {
-		return nil, fail(ctx, "send", err)
+	if b.Poll != nil {
+		sin.Poll = &service.PollInput{Options: b.Poll.Options, Multiple: b.Poll.Multiple, Anonymous: b.Poll.Anonymous, ClosesAt: timePtr(b.Poll.ClosesAt)}
 	}
-	return &messageOutput{Body: MessageBody{Message: res.Message, Users: res.Users}}, nil
+	return sin, nil
 }
 
 type editInput struct {

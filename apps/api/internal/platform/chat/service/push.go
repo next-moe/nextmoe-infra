@@ -187,7 +187,11 @@ func viewsFor(s *Service, ctx context.Context, msg model.ChatMessage, viewers []
 				reply = unavailablePreview(*target)
 			}
 		}
-		out[v] = s.messageView(msg, v, reactions[v], reply)
+		one := []dto.Message{s.messageView(msg, v, reactions[v], reply)}
+		if err := fillRest(db, v, s.now(), one); err != nil {
+			return nil, err
+		}
+		out[v] = one[0]
 	}
 	return out, nil
 }

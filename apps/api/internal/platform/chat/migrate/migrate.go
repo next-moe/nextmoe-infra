@@ -58,6 +58,11 @@ func Run(db *gorm.DB) error {
 		// gained tag (null) and admin_rights, chat_group members_can_edit_tag;
 		// both have defaults, so the service still running can go on inserting.
 		&model.ChatGroupRead{},
+		// 2026-12-31: polls and scheduled messages; new and empty. The columns
+		// message_ttl_seconds and expires_at are null for everything so far.
+		&model.ChatPoll{},
+		&model.ChatPollVote{},
+		&model.ChatScheduledMessage{},
 	); err != nil {
 		return fmt.Errorf("chat automigrate: %w", err)
 	}
@@ -91,6 +96,12 @@ var rawIndexes = []struct{ name, sql string }{
 	{"idx_chat_message_reply", `
 		CREATE INDEX IF NOT EXISTS idx_chat_message_reply
 		    ON chat_message(conversation_id, reply_to_seq) WHERE reply_to_seq IS NOT NULL`},
+	{"idx_chat_message_expires", `
+		CREATE INDEX IF NOT EXISTS idx_chat_message_expires
+		    ON chat_message(expires_at) WHERE expires_at IS NOT NULL AND deleted_at IS NULL`},
+	{"idx_chat_scheduled_due", `
+		CREATE INDEX IF NOT EXISTS idx_chat_scheduled_due
+		    ON chat_scheduled_message(send_at) WHERE failed_reason IS NULL`},
 	{"idx_chat_member_owner", `
 		CREATE INDEX IF NOT EXISTS idx_chat_member_owner
 		    ON chat_member(user_id) WHERE role = 'owner' AND left_at IS NULL`},

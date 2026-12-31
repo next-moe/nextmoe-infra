@@ -213,6 +213,9 @@ func (g *groupTx) post(row *model.ChatMessage) error {
 	g.conv.LastSeq++
 	g.conv.LastMessageAt = &g.now
 	row.ConversationID, row.Seq, row.CreatedAt = g.conv.ID, g.conv.LastSeq, g.now
+	if row.Kind == model.MessageKindMessage {
+		row.ExpiresAt = expiresAt(g.conv, g.now)
+	}
 	if err := g.tx.Create(row).Error; err != nil {
 		return err
 	}

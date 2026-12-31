@@ -101,6 +101,9 @@ func (s *Service) sendGroup(ctx context.Context, a Actor, conversationID int64, 
 			}
 			return err
 		}
+		if err := attachPoll(g.tx, msg, o.poll); err != nil {
+			return err
+		}
 		if err := g.caughtUp(); err != nil {
 			return err
 		}

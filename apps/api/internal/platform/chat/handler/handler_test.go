@@ -294,8 +294,8 @@ func TestProblemsMapCleanly(t *testing.T) {
 		t.Fatalf("empty message: %d %v", status, out)
 	}
 	status, out, _ = call(t, app, http.MethodPut, "/v2/chat/direct/1", "write:1", "")
-	if status != 422 {
-		t.Fatalf("messaging yourself: %d %v", status, out)
+	if status != 200 || out["peer_id"] != "1" {
+		t.Fatalf("saved messages: %d %v", status, out)
 	}
 	status, out, _ = call(t, app, http.MethodPost, "/v2/chat/conversations/"+id+"/messages", "write:1", `{"text":"x","reply_to_seq":0}`)
 	if status != 422 {

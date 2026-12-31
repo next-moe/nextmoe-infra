@@ -139,6 +139,13 @@ func (s *Service) forwardable(db *gorm.DB, a Actor, from int64, seqs []int64) ([
 	if len(rows) != len(seqs) {
 		return nil, &InvalidError{Field: "seqs", Reason: "names a message that is gone or cannot be forwarded"}
 	}
+	var polls int64
+	if err := db.Model(&model.ChatPoll{}).Where("message_id IN ?", idsOf(rows)).Count(&polls).Error; err != nil {
+		return nil, err
+	}
+	if polls > 0 {
+		return nil, notPermitted("a poll cannot be forwarded")
+	}
 	var public int64
 	if err := db.Model(&model.ChatGroup{}).Where("conversation_id = ? AND visibility = ?", from, model.VisibilityPublic).Count(&public).Error; err != nil {
 		return nil, err
@@ -162,6 +169,14 @@ func (s *Service) forwardable(db *gorm.DB, a Actor, from int64, seqs []int64) ([
 		out[i] = o
 	}
 	return out, nil
+}
+
+func idsOf(rows []model.ChatMessage) []int64 {
+	ids := make([]int64, len(rows))
+	for i, m := range rows {
+		ids[i] = m.ID
+	}
+	return ids
 }
 
 func ptrTo[T any](v T) *T { return &v }

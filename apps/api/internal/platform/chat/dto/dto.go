@@ -89,6 +89,42 @@ type ForwardOrigin struct {
 	SentAt         time.Time `json:"sent_at"`
 }
 
+type PollOption struct {
+	ID    int16  `json:"id"`
+	Text  string `json:"text"`
+	Votes int    `json:"votes"`
+}
+
+type Poll struct {
+	Options     []PollOption `json:"options"`
+	TotalVoters int          `json:"total_voters"`
+	Multiple    bool         `json:"multiple" doc:"more than one option can be chosen"`
+	Anonymous   bool         `json:"anonymous" doc:"nobody can see who chose what"`
+	ClosesAt    *time.Time   `json:"closes_at"`
+	Closed      bool         `json:"closed"`
+	Chosen      []int16      `json:"chosen" doc:"the options the caller chose. Always empty in a group push, which goes to everybody: keep the ones known"`
+}
+
+type Voter struct {
+	UserID    string    `json:"user_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type ScheduledMessage struct {
+	Object         string    `json:"object" enum:"scheduled_message"`
+	ID             string    `json:"id"`
+	ConversationID string    `json:"conversation_id"`
+	Text           string    `json:"text"`
+	Entities       []Entity  `json:"entities"`
+	Media          *Media    `json:"media"`
+	IsPoll         bool      `json:"is_poll"`
+	ReplyToSeq     *int64    `json:"reply_to_seq"`
+	Silent         bool      `json:"silent"`
+	SendAt         time.Time `json:"send_at"`
+	FailedReason   *string   `json:"failed_reason" enum:"not_in_conversation,blocked,restricted,group_suspended,not_permitted,invalid,failed" doc:"why it could not be sent; it then stays until deleted or sent by hand"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
 type Reactor struct {
 	UserID    string    `json:"user_id"`
 	Reaction  string    `json:"reaction"`
@@ -136,6 +172,8 @@ type Message struct {
 	ReplyQuote      *Quote          `json:"reply_quote"`
 	ReplyCount      int             `json:"reply_count" doc:"how many messages answer this one; add one yourself when an answer arrives"`
 	ForwardFrom     *ForwardOrigin  `json:"forward_from"`
+	Poll            *Poll           `json:"poll" doc:"text is the question"`
+	ExpiresAt       *time.Time      `json:"expires_at" doc:"when the message deletes itself"`
 	ServiceAction   *ServiceAction  `json:"service_action"`
 	Context         *ContextCard    `json:"context"`
 	Reactions       []ReactionCount `json:"reactions" doc:"count descending, then first reacted first"`
@@ -185,14 +223,16 @@ type Conversation struct {
 	About          *string     `json:"about"`
 	PhotoImageHash *string     `json:"photo_image_hash"`
 	PhotoURL       *string     `json:"photo_url" doc:"where photo_image_hash is served"`
-	PeerID         *string     `json:"peer_id" doc:"direct only: the other person"`
+	PeerID         *string     `json:"peer_id" doc:"direct only: the other person; the caller's own id for their saved messages"`
 	MemberCount    int32       `json:"member_count"`
 	LastSeq        int64       `json:"last_seq"`
 	PeerReadSeq    int64       `json:"peer_read_seq" doc:"how far the others have read: direct = the peer's position (0 while the caller's request is pending), group = the furthest anyone else has read, so a message at or below it has been read by at least one person"`
 	CreatedAt      time.Time   `json:"created_at"`
 	Me             DialogState `json:"me"`
 	LastMessage    *Message    `json:"last_message" doc:"the newest message the caller can see"`
-	Group          *GroupInfo  `json:"group" doc:"null for a direct conversation"`
+
+	MessageTTLSeconds int32      `json:"message_ttl_seconds" doc:"messages sent from now on delete themselves after so long; 0 = never"`
+	Group             *GroupInfo `json:"group" doc:"null for a direct conversation"`
 }
 
 type Member struct {

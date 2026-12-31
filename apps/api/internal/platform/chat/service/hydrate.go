@@ -202,7 +202,7 @@ func (s *Service) messageView(m model.ChatMessage, viewer int64, reactions []dto
 		ServiceAction: actionView(decodeJSON[storedAction](m.ServiceAction)),
 		Context:       decodeJSON[dto.ContextCard](m.Context), Reactions: reactions,
 		ForwardFrom: originView(decodeJSON[storedOrigin](m.ForwardOrigin)),
-		Silent:      m.Silent, PinnedAt: m.PinnedAt, EditedAt: m.EditedAt, CreatedAt: m.CreatedAt,
+		Silent:      m.Silent, PinnedAt: m.PinnedAt, EditedAt: m.EditedAt, ExpiresAt: m.ExpiresAt, CreatedAt: m.CreatedAt,
 	}
 	if v.Reactions == nil {
 		v.Reactions = []dto.ReactionCount{}
@@ -264,14 +264,17 @@ func (s *Service) hydrate(db *gorm.DB, viewer int64, msgs []model.ChatMessage) (
 		}
 		out = append(out, s.messageView(m, viewer, reactions[m.ID], reply))
 	}
-	return out, fillRest(db, out)
+	return out, fillRest(db, viewer, s.now(), out)
 }
 
-func fillRest(db *gorm.DB, views []dto.Message) error {
+func fillRest(db *gorm.DB, viewer int64, now time.Time, views []dto.Message) error {
 	if len(views) == 0 {
 		return nil
 	}
 	if err := fillSenders(db, views); err != nil {
+		return err
+	}
+	if err := fillPolls(db, viewer, now, views); err != nil {
 		return err
 	}
 	keys := make([][]any, len(views))
@@ -359,6 +362,11 @@ func peerOf(c model.ChatConversation, viewer int64) *int64 {
 	return &peer
 }
 
+// isSaved: the conversation someone has with themselves, for keeping things.
+func isSaved(c model.ChatConversation) bool {
+	return c.DirectUserLowID != nil && c.DirectUserHighID != nil && *c.DirectUserLowID == *c.DirectUserHighID
+}
+
 type peerRead struct {
 	ConversationID int64 `gorm:"column:conversation_id"`
 	MaxRead        int64 `gorm:"column:max_read"`
@@ -373,6 +381,11 @@ func peerReadSeqs(db *gorm.DB, viewer int64, convs []model.ChatConversation) (ma
 			ids = append(ids, c.ID)
 		} else {
 			groups = append(groups, c.ID)
+		}
+	}
+	for _, c := range convs {
+		if isSaved(c) {
+			out[c.ID] = c.LastSeq
 		}
 	}
 	if err := groupPeerReads(db, viewer, groups, out); err != nil {
@@ -485,6 +498,9 @@ func (s *Service) conversationViews(db *gorm.DB, viewer int64, rows []dialogRow)
 			LastMessage: byConv[c.ID],
 		}
 		out[i].PhotoURL = s.photoURL(c)
+		if c.MessageTTLSeconds != nil {
+			out[i].MessageTTLSeconds = *c.MessageTTLSeconds
+		}
 		if r.Group != nil {
 			out[i].Group = groupView(c, *r.Group)
 			out[i].Me = groupDialogView(r.Member, c, *r.Group, counts[c.ID], s.now())

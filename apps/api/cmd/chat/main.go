@@ -175,6 +175,8 @@ func main() {
 		Name: "chat", Feed: authRepo.NewUserRepository(mainDB), DB: chatDB.DB(), Purge: svc.PurgeAccount,
 	})
 	go runHourly(ctx, svc)
+	go runEvery(ctx, 5*time.Second, "scheduled messages", svc.SendDue)
+	go runEvery(ctx, time.Minute, "expired messages", svc.EraseExpired)
 	if trust := trustclient.New(trustclient.Config{
 		BaseURL: cfg.TrustClient.BaseURL, ClientID: cfg.TrustClient.ClientID, ClientSecret: cfg.TrustClient.ClientSecret,
 	}); trust != nil {
@@ -246,6 +248,23 @@ func runHourly(ctx context.Context, svc *service.Service) {
 				}
 				lastPing = time.Now()
 				slog.Info("chat image refping", "updated", updated, "not_found", missing)
+			}
+		}
+	}
+}
+
+func runEvery(ctx context.Context, every time.Duration, what string, do func(context.Context) (int, error)) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if n, err := do(ctx); err != nil {
+				slog.Error("chat "+what, "err", err)
+			} else if n > 0 {
+				slog.Info("chat "+what, "done", n)
 			}
 		}
 	}

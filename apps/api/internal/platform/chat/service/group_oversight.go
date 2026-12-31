@@ -195,6 +195,9 @@ func (s *Service) purgeFromGroup(ctx context.Context, conversationID, uid int64)
 			WHERE r.message_id = x.id AND x.conversation_id = ? AND (r.user_id = ? OR x.deleted_at IS NOT NULL)`, g.conv.ID, uid).Error; err != nil {
 			return err
 		}
+		if err := dropPollsOfDeleted(g.tx, g.conv.ID); err != nil {
+			return err
+		}
 		stripped, err := stripQuotesTx(g.tx, g.conv.ID, erased)
 		if err != nil {
 			return err

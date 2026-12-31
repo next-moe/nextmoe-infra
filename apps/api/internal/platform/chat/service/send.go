@@ -52,6 +52,7 @@ type SendInput struct {
 	ReplyToSeq      *int64
 	ReplyQuote      *QuoteInput
 	Context         *ContextInput
+	Poll            *PollInput
 	Silent          bool
 }
 
@@ -213,6 +214,10 @@ func (s *Service) Send(ctx context.Context, a Actor, conversationID int64, in Se
 	if err != nil {
 		return nil, err
 	}
+	poll, err := s.buildPoll(text, in)
+	if err != nil {
+		return nil, err
+	}
 	if in.MediaGroupID != nil && (media == nil || *in.MediaGroupID == 0) {
 		return nil, &InvalidError{Field: "media_group_id", Reason: "only a media message may join a group, and the id must not be 0"}
 	}
@@ -227,7 +232,7 @@ func (s *Service) Send(ctx context.Context, a Actor, conversationID int64, in Se
 		return nil, err
 	}
 	if kind == model.KindGroup {
-		return s.sendGroup(ctx, a, conversationID, outgoing{in: in, text: text, entities: entities, media: media, card: card})
+		return s.sendGroup(ctx, a, conversationID, outgoing{in: in, text: text, entities: entities, media: media, card: card, poll: poll})
 	}
 
 	var (
@@ -259,7 +264,7 @@ func (s *Service) Send(ctx context.Context, a Actor, conversationID int64, in Se
 			return err
 		}
 		recipients = memberIDs(members)
-		return nil
+		return attachPoll(tx, msg, poll)
 	})
 	if errors.Is(err, errDuplicateClientID) {
 		return s.firstAttempt(ctx, a, conversationID, *in.ClientMessageID)
@@ -293,6 +298,16 @@ type outgoing struct {
 	media    *dto.Media
 	card     *dto.ContextCard
 	origin   *storedOrigin
+	poll     *model.ChatPoll
+}
+
+func attachPoll(tx *gorm.DB, msg *model.ChatMessage, poll *model.ChatPoll) error {
+	if poll == nil {
+		return nil
+	}
+	row := *poll
+	row.MessageID = msg.ID
+	return tx.Omit("Message").Create(&row).Error
 }
 
 func (o outgoing) row(a Actor) *model.ChatMessage {
@@ -358,7 +373,7 @@ func (s *Service) directPeer(ctx context.Context, conv *model.ChatConversation, 
 	if peer == nil {
 		return nil, &NotAcceptingError{Reason: "the other account no longer exists"}
 	}
-	if s.rel != nil {
+	if s.rel != nil && peer.UserID != me.UserID {
 		blocked, err := s.rel.BlockedEitherWay(ctx, me.UserID, peer.UserID)
 		if err != nil {
 			return nil, err
@@ -417,7 +432,7 @@ func (s *Service) appendMessage(tx *gorm.DB, conv *model.ChatConversation, membe
 	conv.LastSeq = seq
 	row.ConversationID = conv.ID
 	row.Seq = seq
-	row.CreatedAt = now
+	row.CreatedAt, row.ExpiresAt = now, expiresAt(conv, now)
 	if err := tx.Create(row).Error; err != nil {
 		return nil, nil, err
 	}
@@ -533,6 +548,13 @@ func editable(tx *gorm.DB, messageID, uid int64, text string, now time.Time) (mo
 	}
 	if m := decodeJSON[dto.Media](msg.Media); m != nil && m.Type == MediaSticker {
 		return msg, &InvalidError{Field: "text", Reason: "a sticker message cannot be edited"}
+	}
+	var polls int64
+	if err := tx.Model(&model.ChatPoll{}).Where("message_id = ?", msg.ID).Count(&polls).Error; err != nil {
+		return msg, err
+	}
+	if polls > 0 {
+		return msg, &InvalidError{Field: "text", Reason: "a poll cannot be edited"}
 	}
 	if text == "" && len(msg.Media) == 0 {
 		return msg, &InvalidError{Field: "text", Reason: "a message needs text or media"}

@@ -105,11 +105,15 @@ type Service struct {
 	stickers  Stickers
 	imageBase string
 	emojiBase string
-	pub       Publisher
-	counter   Counter
-	now       func() time.Time
-	rosters   *rosters
-	bg        sync.WaitGroup
+
+	pollMu     sync.Mutex
+	pollTimers map[int64]bool
+
+	pub     Publisher
+	counter Counter
+	now     func() time.Time
+	rosters *rosters
+	bg      sync.WaitGroup
 
 	announcing [64]sync.Mutex
 	writers    gates
@@ -131,7 +135,7 @@ type Options struct {
 
 func New(db *gorm.DB, o Options) *Service {
 	s := &Service{db: db, users: o.Users, rel: o.Relationships, images: o.Images, stickers: o.Stickers, pub: o.Publisher, counter: o.Counter, now: o.Now,
-		imageBase: o.ImageBaseURL, emojiBase: emojiBase(o.EmojiBaseURL), rosters: newRosters()}
+		imageBase: o.ImageBaseURL, emojiBase: emojiBase(o.EmojiBaseURL), rosters: newRosters(), pollTimers: map[int64]bool{}}
 	if s.now == nil {
 		s.now = time.Now
 	}
