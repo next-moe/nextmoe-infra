@@ -40,3 +40,13 @@ func DLsiteNonVN(workType, ageCategory string) bool {
 	}
 	return true
 }
+
+var dlsiteSmartphoneCopy = regexp.MustCompile(`(?i)^\s*[\[【][^\]】]*(?:スマホ|Android|Smartphone|手机|手機|스마트폰)`)
+
+// DLsiteStoreOwned reports a product the store filed for itself: a test
+// product (VG02522: 商業クラウドゲーム07, シリアルテスト), or a smartphone copy of
+// another circle's game. RG01001 also publishes games of its own, so only the
+// marked copies count.
+func DLsiteStoreOwned(makerID, name string) bool {
+	return makerID == "VG02522" || (makerID == "RG01001" && dlsiteSmartphoneCopy.MatchString(name))
+}

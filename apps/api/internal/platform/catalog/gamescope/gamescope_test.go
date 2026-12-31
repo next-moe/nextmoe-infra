@@ -37,3 +37,13 @@ func TestDLsiteNonVN(t *testing.T) {
 	assert.False(t, DLsiteNonVN("RPG", "3"))
 	assert.False(t, DLsiteNonVN("ACN", "2"))
 }
+
+func TestDLsiteStoreOwned(t *testing.T) {
+	assert.True(t, DLsiteStoreOwned("VG02522", "シリアルテスト3"))
+	for _, name := range []string{"【スマホ版】GREATER HEAL", "【Android版】作品", "[Smartphone Ver.] Work", "[Android 버전] 작품", "【手機版】作品", "[스마트폰 버전] 작품"} {
+		assert.True(t, DLsiteStoreOwned("RG01001", name), name)
+		assert.False(t, DLsiteStoreOwned("RG24114", name), name)
+	}
+	assert.False(t, DLsiteStoreOwned("RG01001", "移植ゲーム"))
+	assert.False(t, DLsiteStoreOwned("RG01001", "スマホを拾ったら"))
+}

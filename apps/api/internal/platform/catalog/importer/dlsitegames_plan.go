@@ -2,6 +2,7 @@ package importer
 
 import (
 	"sort"
+	"strings"
 
 	"api/internal/platform/catalog/gamescope"
 )
@@ -96,7 +97,7 @@ func (s *dlGamesSnap) decideGroup(g dlGameGroup, st *DLsiteGamesStats) dlGamePla
 			return s.attachPlan(g, hits[0], rule, st)
 		}
 	}
-	if g.allAgesNonVN() {
+	if g.allAgesNonVN() || g.storeOwnedOnly() || (len(hits) == 0 && g.commercialOnly()) {
 		st.OutOfScopeGroups++
 		return dlGamePlan{}
 	}
@@ -117,6 +118,28 @@ func (s *dlGamesSnap) decideGroup(g dlGameGroup, st *DLsiteGamesStats) dlGamePla
 func (g dlGameGroup) allAgesNonVN() bool {
 	for _, p := range g.pop {
 		if !gamescope.DLsiteNonVN(p.workType, p.age) {
+			return false
+		}
+	}
+	return true
+}
+
+func (g dlGameGroup) storeOwnedOnly() bool {
+	for _, p := range g.pop {
+		if !gamescope.DLsiteStoreOwned(p.makerExt, p.name) {
+			return false
+		}
+	}
+	return true
+}
+
+// commercialOnly reports a group of VJ products only. On 2026-12-31 a dry run
+// planned 322 public works from VJ products no title matched: 105 were store
+// tests and nearly all the rest were bonuses, patches, language editions and
+// packs. A new commercial game arrives through ErogameScape.
+func (g dlGameGroup) commercialOnly() bool {
+	for _, p := range g.pop {
+		if !strings.HasPrefix(p.workno, "VJ") {
 			return false
 		}
 	}
