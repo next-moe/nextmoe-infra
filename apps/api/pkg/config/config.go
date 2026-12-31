@@ -52,6 +52,8 @@ type Config struct {
 	NewsImageClient ImageClientConfig
 	ChatImageClient ImageClientConfig
 
+	SaveArtifactClient ArtifactClientConfig
+
 	NewsModeration NewsModerationConfig
 
 	Ymgal YmgalConfig
@@ -216,6 +218,12 @@ type ArtifactServiceConfig struct {
 }
 
 type ImageClientConfig struct {
+	BaseURL      string
+	ClientID     string
+	ClientSecret string
+}
+
+type ArtifactClientConfig struct {
 	BaseURL      string
 	ClientID     string
 	ClientSecret string
@@ -621,6 +629,12 @@ func LoadService(service string) (*Config, error) {
 		BaseURL:      getEnv("KUN_NEWS_IMAGE_CLIENT_BASE_URL", cfg.ImageClient.BaseURL),
 		ClientID:     getEnv("KUN_NEWS_IMAGE_CLIENT_ID", ""),
 		ClientSecret: getEnv("KUN_NEWS_IMAGE_CLIENT_SECRET", ""),
+	}
+
+	cfg.SaveArtifactClient = ArtifactClientConfig{
+		BaseURL:      getEnv("KUN_SAVE_ARTIFACT_CLIENT_BASE_URL", "http://127.0.0.1:9279"),
+		ClientID:     getEnv("KUN_SAVE_ARTIFACT_CLIENT_ID", ""),
+		ClientSecret: getEnv("KUN_SAVE_ARTIFACT_CLIENT_SECRET", ""),
 	}
 
 	cfg.Ymgal = YmgalConfig{

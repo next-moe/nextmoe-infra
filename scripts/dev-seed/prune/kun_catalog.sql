@@ -195,7 +195,7 @@ BEGIN
     SELECT string_agg(format('public.%I', t), ', ') INTO present
     FROM unnest(ARRAY['catalog_merge_movement', 'edit_discussion_post', 'edit_discussion_watcher', 'catalog_deletion_request', 'catalog_split_request',
         'catalog_user_folder_follow', 'catalog_user_folder_tag', 'catalog_user_work_view', 'catalog_user_history_control', 'catalog_activity_item',
-        'catalog_intro_mt_rejection', 'catalog_walkthrough_draft_log']) AS t
+        'catalog_intro_mt_rejection', 'catalog_walkthrough_draft_log', 'catalog_user_save', 'catalog_user_save_garbage']) AS t
     WHERE to_regclass('public.' || t) IS NOT NULL;
     IF present IS NOT NULL THEN
         EXECUTE 'TRUNCATE TABLE ' || present;

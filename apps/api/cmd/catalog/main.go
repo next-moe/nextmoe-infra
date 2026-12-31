@@ -40,6 +40,7 @@ import (
 	"api/internal/platform/store/price"
 	storeService "api/internal/platform/store/service"
 	"api/internal/platform/store/shortener"
+	"api/pkg/artifactclient"
 	"api/pkg/communityclient"
 	"api/pkg/config"
 	"api/pkg/health"
@@ -156,6 +157,16 @@ func main() {
 	browsingHistorySvc.StartSweeper(permCtx, time.Hour)
 	companyFollowSvc := service.NewUserEntityFollowService(catalogDB.DB())
 	folderSvc := service.NewUserFolderService(catalogDB.DB())
+	var saveStore service.SaveStore
+	if ac := artifactclient.New(artifactclient.Config{
+		BaseURL: cfg.SaveArtifactClient.BaseURL, ClientID: cfg.SaveArtifactClient.ClientID, ClientSecret: cfg.SaveArtifactClient.ClientSecret,
+	}); ac != nil {
+		saveStore = ac
+	} else {
+		slog.Warn("cloud saves: artifact client not configured — uploads and downloads answer 503 and deleted saves keep their bytes (set KUN_SAVE_ARTIFACT_CLIENT_ID/SECRET)")
+	}
+	saveSvc := service.NewUserSaveService(catalogDB.DB(), resolveSvc, saveStore)
+	saveSvc.StartSweeper(permCtx, 10*time.Minute)
 	accountpurge.Start(permCtx, &accountpurge.Consumer{
 		Name: "catalog", Feed: authRepo.NewUserRepository(application.DB.DB()), DB: catalogDB.DB(),
 		Purge: func(ctx context.Context, uid int64) error {
@@ -206,7 +217,7 @@ func main() {
 	adminNews.Post("/items/:id/decision", newsAdminH.Decide)
 
 	setupPublicCatalog(application, cfg, catalogDB, readSvc, resolveSvc, searcher, statsSvc,
-		clientRepo, tokenVerifier, devStore, devCache, newsSvc, newsWriteSvc, editRegistry, playtimeSvc, workStateSvc, browsingHistorySvc, companyFollowSvc, folderSvc, coverVoteSvc, claimSvc, editEngine)
+		clientRepo, tokenVerifier, devStore, devCache, newsSvc, newsWriteSvc, editRegistry, playtimeSvc, workStateSvc, browsingHistorySvc, companyFollowSvc, folderSvc, saveSvc, coverVoteSvc, claimSvc, editEngine)
 
 	galgameapp.MountRetiredPublic(application)
 	// Wave R3 (2026-08-27): every v1 face this binary served is gone, so the
@@ -262,6 +273,7 @@ func setupPublicCatalog(
 	browsingHistorySvc *service.BrowsingHistoryService,
 	companyFollowSvc *service.UserEntityFollowService,
 	folderSvc *service.UserFolderService,
+	saveSvc *service.UserSaveService,
 	coverVoteSvc *service.CoverVoteService,
 	claimSvc *service.ClaimLifecycleService,
 	editEngine *editing.Engine,
@@ -449,6 +461,7 @@ func setupPublicCatalog(
 			CompanyFollows:    companyFollowSvc,
 			TagBlocks:         service.NewUserTagBlockService(catalogDB.DB()),
 			Folders:           folderSvc,
+			Saves:             saveSvc,
 			CoverVotes:        coverVoteSvc,
 			Claims:            claimSvc,
 			Engine:            editEngine,

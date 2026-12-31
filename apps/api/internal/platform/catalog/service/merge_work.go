@@ -56,6 +56,7 @@ var absorbKept = map[string]string{
 	"catalog_cover_vote":                    "user data moves; votes on an archived cover are archived with it",
 	"catalog_user_folder_item":              "user data moves",
 	"catalog_user_playtime":                 "user data moves",
+	"catalog_user_save":                     "user data moves",
 	"catalog_user_work_rating":              "user data moves",
 	"catalog_user_work_state":               "user data moves",
 	"edit_suppressed_row":                   "editorial state moves",
@@ -191,6 +192,7 @@ func workFacetStmts(p mergePlan) []mergeStmt {
 		{`DELETE FROM catalog_user_work_state WHERE work_id = ?`, []any{src}, false},
 	}
 	stmts = append(stmts, ratingMergeStmts(src, dst)...)
+	stmts = append(stmts, saveMergeStmts(p)...)
 	stmts = append(stmts, introStmts(p, "catalog_work_intro", "work_id")...)
 	stmts = append(stmts, mergedMediaStmts(p, "catalog_work_cover", ", portrait_pinned = false")...)
 	stmts = append(stmts, mergedMediaStmts(p, "catalog_work_screenshot", "")...)

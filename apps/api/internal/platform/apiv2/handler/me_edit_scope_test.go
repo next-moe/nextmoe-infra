@@ -102,6 +102,7 @@ var personGatedMePrefixes = []string{
 	"/v2/me/playtimes",
 	"/v2/me/privacy",
 	"/v2/me/ratings",
+	"/v2/me/saves",
 	"/v2/me/work-records",
 	"/v2/me/work-states",
 	"/v2/moderation/folders",

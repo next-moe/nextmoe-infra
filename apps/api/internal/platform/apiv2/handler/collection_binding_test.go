@@ -219,6 +219,7 @@ var batchRefusingFaces = map[string]string{
 	"/v2/me/followed-companies": "collect.CompanyFollowSpec is NoBatch; company_ids= is this lane's batch",
 	"/v2/me/followed-folders":   "collect.FolderFollowSpec is NoBatch; folder_ids= is this lane's batch",
 	"/v2/me/blocked-tags":       "collect.TagBlockSpec is NoBatch; tag_ids= is this lane's batch",
+	"/v2/me/saves":              "collect.SaveSpec is NoBatch; work_ids= is this lane's batch",
 	"/v2/me/ratings":            "collect.MyRatingSpec is NoBatch; work_ids= is this lane's batch",
 	"/v2/ratings":               "collect.RatingSpec is NoBatch; work_id= and user_id= address this face",
 	"/v2/ratings/changes":       "collect.RatingChangeSpec is NoBatch: mirror feed, cursor only",
@@ -233,6 +234,7 @@ var batchRefusingFaces = map[string]string{
 	"/v2/moderation/proposals":  "collect.ProposalListSpec is NoBatch; the list lane has no hydration",
 	"/v2/news":                  "collect.NewsSpec is NoBatch: the public feed has no hydration lane either",
 
+	"/v2/me/saves/{work_id}/versions":    "collect.SaveVersionSpec is NoBatch; the work addresses this face",
 	"/v2/moderation/users/{uid}/folders": "collect.FolderSpec is NoBatch, the same spec the owner lane uses",
 }
 

@@ -36,6 +36,7 @@ type Catalog struct {
 	CompanyFollows    *catsvc.UserEntityFollowService
 	TagBlocks         *catsvc.UserTagBlockService
 	Folders           *catsvc.UserFolderService
+	Saves             *catsvc.UserSaveService
 	CoverVotes        *catsvc.CoverVoteService
 	Claims            *catsvc.ClaimLifecycleService
 	Engine            *editing.Engine

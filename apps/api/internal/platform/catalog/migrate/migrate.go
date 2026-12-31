@@ -138,8 +138,12 @@ func Run(db *gorm.DB) error {
 		&model.CatalogUserFolderFollow{},
 		&model.CatalogUserFolderTag{},
 		&model.CatalogUserEntityFollow{}, // per-user follows of catalog entities; companies only, see the CHECK
-		&model.CatalogUserTagBlock{},     // per-user tag blocks that clients pass as exclude_tag_id / exclude_tag_tree (2026-10); new, no backfill
-		&model.CatalogUserPrivacy{},      // per-account privacy switches (2026-10-13); created empty on purpose: no row means public, so every existing account's play states and playtimes become readable on /v2/work-records — a product decision taken knowing the forum had told its users play records were private
+		// Cloud saves (2026-12-31): new, empty tables; userSaves below adds what
+		// AutoMigrate cannot express.
+		&model.CatalogUserSave{},
+		&model.CatalogUserSaveGarbage{},
+		&model.CatalogUserTagBlock{}, // per-user tag blocks that clients pass as exclude_tag_id / exclude_tag_tree (2026-10); new, no backfill
+		&model.CatalogUserPrivacy{},  // per-account privacy switches (2026-10-13); created empty on purpose: no row means public, so every existing account's play states and playtimes become readable on /v2/work-records — a product decision taken knowing the forum had told its users play records were private
 		// Browsing history (2026-10-27): a new empty table of the works a person
 		// opened, one row per (user, app, work), kept 90 days and 500 per app;
 		// nothing is backfilled. The same wave adds browsing_history_off and
@@ -950,6 +954,9 @@ func rawSQL(db *gorm.DB) error {
 
 	// (9) The editorial display axis's derived half — see cover_art_grade.go.
 	if err := coverArtGrade(db); err != nil {
+		return err
+	}
+	if err := userSaves(db); err != nil {
 		return err
 	}
 

@@ -2508,6 +2508,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/me/saves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my cloud saves, one item per work
+         * @description Each item carries the head, the unsettled versions and how much the work holds. Ordered by work id. work_ids= is a batch read. Only completed uploads count. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+         */
+        get: operations["listMySaves"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/saves/{work_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get my cloud saves of one work
+         * @description What a client asks before a session. 404 when no upload of this work has completed. The ETag is what PUT /v2/me/saves/{work_id}/head takes as If-Match. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+         */
+        get: operations["getMySave"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete every cloud save of one work
+         * @description Uploads in progress included. The bytes are erased within about 8 days. 204 with no body, also when there was nothing. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+         */
+        delete: operations["deleteMySave"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/saves/{work_id}/head": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose the head
+         * @description Settles the work: the named version becomes the head and every unsettled version becomes past. Naming the current head keeps it and settles the rest; naming a past version goes back to it. If-Match required, and 412 PRECONDITION_FAILED means the saves have changed since they were shown: read them and ask again. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+         */
+        put: operations["putMySaveHead"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/saves/{work_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the versions of my saves of one work
+         * @description Completed versions, newest first; an empty list when there are none. The newest 10 are kept. The head and the unsettled versions are kept beyond that. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+         */
+        get: operations["listMySaveVersions"];
+        put?: never;
+        /**
+         * Start uploading a version
+         * @description Answers where to PUT the zip. The version counts for nothing until POST .../complete succeeds. One zip holds one whole version. Refusals: 422 SAVE_TOO_LARGE over 32 MiB, 409 SAVE_STORAGE_FULL over 1 GiB for the account, 409 SAVE_TOO_MANY_UNSETTLED when 10 versions of the work already wait for a decision. An upload that is not finished counts toward the 1 GiB until expires_at. Use a new Idempotency-Key for every attempt: a replayed answer carries the first upload_url, which may have expired. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+         */
+        post: operations["startMySaveUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/saves/{work_id}/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete one version
+         * @description Also cancels an upload in progress. 409 SAVE_IS_HEAD for the head while the work has other versions. The bytes are erased within about 8 days. 204 with no body, also when it was already gone. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+         */
+        delete: operations["deleteMySaveVersion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/saves/{work_id}/versions/{version_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete an upload
+         * @description Call it after the PUT. state says what became of the version. head: it was played on from the head, or the work had no version. unsettled: two devices played, both versions are kept and the head has not changed; ask the player. A version played on from an unsettled one takes its place. Safe to repeat without an Idempotency-Key, and better sent without one: a key would replay a 409 SAVE_UPLOAD_INCOMPLETE after the bytes have arrived. 409 SAVE_UPLOAD_MISMATCH discards the version. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+         */
+        post: operations["completeMySaveUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/saves/{work_id}/versions/{version_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a download URL for one version
+         * @description The URL works for about 5 minutes. Ask for it when you are about to download. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+         */
+        get: operations["getMySaveDownload"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/me/split-preview": {
         parameters: {
             query?: never;
@@ -7303,6 +7451,76 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        ListSave: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/ListSave.json
+             */
+            readonly $schema?: string;
+            /** @description Named facet buckets. Present only when facets= is requested. */
+            facets?: {
+                [key: string]: components["schemas"]["FacetValue"][] | null;
+            };
+            /** @description Members of this page. Empty array, never null. */
+            items: components["schemas"]["Save"][];
+            /** @description ids requested but not visible. Present only on the ids=/refs= batch lane. */
+            missing?: string[];
+            /** @description Opaque keyset cursor. Omitted on the last page. */
+            next_cursor?: string;
+            /**
+             * @description Type discriminant. Always list.
+             * @enum {string}
+             */
+            object: "list";
+            /**
+             * Format: int64
+             * @description Present when include_total=true, and always in page mode (page=). Same visibility gate as items.
+             */
+            total?: number;
+            /**
+             * @description Present in page mode only. eq: total is exact. gte: total is a lower bound.
+             * @enum {string}
+             */
+            total_relation?: "eq" | "gte";
+        } & {
+            [key: string]: unknown;
+        };
+        ListSaveVersion: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/ListSaveVersion.json
+             */
+            readonly $schema?: string;
+            /** @description Named facet buckets. Present only when facets= is requested. */
+            facets?: {
+                [key: string]: components["schemas"]["FacetValue"][] | null;
+            };
+            /** @description Members of this page. Empty array, never null. */
+            items: components["schemas"]["SaveVersion"][];
+            /** @description ids requested but not visible. Present only on the ids=/refs= batch lane. */
+            missing?: string[];
+            /** @description Opaque keyset cursor. Omitted on the last page. */
+            next_cursor?: string;
+            /**
+             * @description Type discriminant. Always list.
+             * @enum {string}
+             */
+            object: "list";
+            /**
+             * Format: int64
+             * @description Present when include_total=true, and always in page mode (page=). Same visibility gate as items.
+             */
+            total?: number;
+            /**
+             * @description Present in page mode only. eq: total is exact. gte: total is a lower bound.
+             * @enum {string}
+             */
+            total_relation?: "eq" | "gte";
+        } & {
+            [key: string]: unknown;
+        };
         ListScreenshot: {
             /**
              * Format: uri
@@ -8296,7 +8514,7 @@ export interface components {
              * @description Kind of row. Closed vocabulary; several catalog tables can share a kind.
              * @enum {string}
              */
-            key: "releases" | "titles" | "intros" | "tags" | "credits" | "characters" | "character_instances" | "companies" | "release_companies" | "relations" | "entity_relations" | "company_relations" | "series" | "covers" | "screenshots" | "platforms" | "engines" | "anchors" | "site_usage" | "source_ratings" | "popularity" | "source_playtime" | "user_ratings" | "user_folders" | "user_states" | "user_playtime" | "cover_votes" | "follows" | "hidden_rows" | "aliases" | "intro_checks" | "traits" | "credit_names" | "persons" | "redirects" | "walkthroughs";
+            key: "releases" | "titles" | "intros" | "tags" | "credits" | "characters" | "character_instances" | "companies" | "release_companies" | "relations" | "entity_relations" | "company_relations" | "series" | "covers" | "screenshots" | "platforms" | "engines" | "anchors" | "site_usage" | "source_ratings" | "popularity" | "source_playtime" | "user_ratings" | "user_folders" | "user_states" | "user_playtime" | "user_saves" | "cover_votes" | "follows" | "hidden_rows" | "aliases" | "intro_checks" | "traits" | "credit_names" | "persons" | "redirects" | "walkthroughs";
         } & {
             [key: string]: unknown;
         };
@@ -9569,6 +9787,21 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        PutSaveHeadInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/PutSaveHeadInputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The version to play on from. The current head is allowed and means the player keeps it.
+             * @example 51241
+             */
+            version_id: string;
+        } & {
+            [key: string]: unknown;
+        };
         PutTagBlockInputBody: {
             /**
              * Format: uri
@@ -10308,6 +10541,185 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        Save: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/Save.json
+             */
+            readonly $schema?: string;
+            /** @description The version to play on from. null when versions exist and nothing decides between them, which a merge of two catalog works can leave behind: ask the player, as for unsettled. */
+            head: components["schemas"]["SaveVersion"] | null;
+            /**
+             * @description Type discriminant. Always save.
+             * @enum {string}
+             */
+            object: "save";
+            /**
+             * Format: int64
+             * @description Size of all of them together.
+             */
+            size_bytes: number;
+            /** @description The newest version of each branch another device played, newest first. Not empty means the player has to choose; PUT .../head settles it. */
+            unsettled: components["schemas"]["SaveVersion"][];
+            /**
+             * Format: date-time
+             * @description RFC 3339 UTC when the newest upload completed.
+             */
+            updated_at: string;
+            /**
+             * Format: int64
+             * @description Completed versions kept, the head and unsettled ones included.
+             */
+            version_count: number;
+            /** @description Catalog work id. After a merge this is the surviving work, which may differ from the id in the path. */
+            work_id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        SaveDownload: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/SaveDownload.json
+             */
+            readonly $schema?: string;
+            /** @description BLAKE3 of the zip, as the uploader declared it. Check it before unpacking. */
+            blake3: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339 UTC when url stops working, about 5 minutes from now.
+             */
+            expires_at: string;
+            /**
+             * @description Type discriminant. Always save_download.
+             * @enum {string}
+             */
+            object: "save_download";
+            /**
+             * Format: int64
+             * @description Size of the zip.
+             */
+            size_bytes: number;
+            /**
+             * Format: uri
+             * @description GET the zip here, with no Authorization header. A secret: whoever has it can read the save.
+             */
+            url: string;
+        } & {
+            [key: string]: unknown;
+        };
+        SavePack: {
+            /** @description Merged build of that pack. null when the pack ran as it was published. Must not be used as a discriminant. */
+            build_id: string | null;
+            /** @description moyu patch applied to it. null when none. Must not be used as a discriminant. */
+            patch_id: string | null;
+            /** @description LetMoe resource id of the game pack the session ran. Must not be used as a discriminant. */
+            resource_id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        SavePackBody: {
+            /** @description Merged build of that pack, when it was one. Must not be used as a discriminant. */
+            build_id?: string;
+            /** @description moyu patch applied to it, when there was one. Must not be used as a discriminant. */
+            patch_id?: string;
+            /**
+             * @description LetMoe resource id of the game pack the session ran. Must not be used as a discriminant.
+             * @example 9799
+             */
+            resource_id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        SaveUpload: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/SaveUpload.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339 UTC when upload_url stops working.
+             */
+            expires_at: string;
+            /**
+             * @description Type discriminant. Always save_upload.
+             * @enum {string}
+             */
+            object: "save_upload";
+            /**
+             * Format: uri
+             * @description PUT the zip here, with no Authorization header. A secret: whoever has it can write this version's bytes.
+             */
+            upload_url: string;
+            /** @description Id of the new version. It is in no list until it is completed. */
+            version_id: string;
+            /** @description Catalog work id. After a merge this is the surviving work, which may differ from the id in the path. */
+            work_id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        SaveVersion: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/SaveVersion.json
+             */
+            readonly $schema?: string;
+            /** @description BLAKE3 of the zip, as the uploader declared it. The server does not check it; check it before unpacking. */
+            blake3: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339 UTC when the upload completed.
+             */
+            completed_at: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339 UTC when the upload started.
+             */
+            created_at: string;
+            /** @description The device that uploaded it, in its own words. Must not be used as a discriminant. */
+            device_name: string;
+            /**
+             * Format: int64
+             * @description Files in the zip.
+             */
+            file_count: number;
+            /** @description The uploader's own fingerprint of the files inside, stored and returned as sent. Empty when it sent none. Must not be used as a discriminant. */
+            fingerprint: string;
+            /** @description Version id. A later upload has a greater id. */
+            id: string;
+            /**
+             * @description Type discriminant. Always save_version.
+             * @enum {string}
+             */
+            object: "save_version";
+            /** @description What the session ran. */
+            pack: components["schemas"]["SavePack"];
+            /** @description The version this one was played on from. null for a first save. It may name a version that has since been deleted. */
+            parent_id: string | null;
+            /**
+             * Format: int64
+             * @description Seconds played in the session that wrote this version.
+             */
+            played_seconds: number;
+            /**
+             * Format: int64
+             * @description Size of the zip.
+             */
+            size_bytes: number;
+            /**
+             * @description head: the version to play on from. unsettled: another device's branch, which the player has not decided about. past: history.
+             * @enum {string}
+             */
+            state: "head" | "unsettled" | "past";
+            /** @description Catalog work id. After a merge this is the surviving work, which may differ from the id in the path. */
+            work_id: string;
+        } & {
+            [key: string]: unknown;
+        };
         SchemaElement: {
             /** @description Member fields of an object element, in validation order. Empty array for scalar elements, never null. */
             members: components["schemas"]["SchemaElementMember"][];
@@ -10860,6 +11272,56 @@ export interface components {
              * @enum {string}
              */
             title_kind: "official" | "alias" | "abbreviation";
+        } & {
+            [key: string]: unknown;
+        };
+        StartSaveInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/StartSaveInputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description BLAKE3 of the zip, lowercase hex.
+             * @example 4f1c2a9be07d35f8a6c41e92b7d0583fc1ae64d9723b58e0f94ac7d1625e3b80
+             */
+            blake3: string;
+            /**
+             * @description Shown to the player when two devices disagree. Must not be used as a discriminant.
+             * @example Desktop
+             */
+            device_name: string;
+            /**
+             * Format: int64
+             * @description Files in the zip.
+             * @example 14
+             */
+            file_count: number;
+            /**
+             * @description Your own fingerprint of the files inside. The server stores it and does not interpret it. Must not be used as a discriminant.
+             * @example 9b2e07c4
+             */
+            fingerprint?: string;
+            /** @description What the session ran. */
+            pack: components["schemas"]["SavePackBody"];
+            /**
+             * @description The version this device played on from: the last one it downloaded or completed. Omit it for a first save. Never send the current head when the saves were not made from it.
+             * @example 51240
+             */
+            parent_id?: string;
+            /**
+             * Format: int64
+             * @description Seconds played in the session that wrote these saves.
+             * @example 5400
+             */
+            played_seconds: number;
+            /**
+             * Format: int64
+             * @description Exact size of the zip, at most 32 MiB; more is 422 SAVE_TOO_LARGE.
+             * @example 482133
+             */
+            size_bytes: number;
         } & {
             [key: string]: unknown;
         };
@@ -29107,6 +29569,1000 @@ export interface operations {
         responses: {
             /** @description No Content */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listMySaves: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from a prior next_cursor. Must start with cur_. */
+                cursor?: string;
+                /** @description Page size 1-100, default 20. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped. */
+                limit?: string;
+                /** @description basic (default) or full. Closed vocabulary. */
+                view?: string;
+                /** @description Comma-separated blocks. Unknown token is 400 UNKNOWN_INCLUDE. */
+                include?: string;
+                /** @description Comma-separated top-level keys after view/include. Unknown token is 400 UNKNOWN_FIELD. object and id are always kept. */
+                fields?: string;
+                /** @description Comma-separated ids, max 100. Batch lane: no pagination. */
+                ids?: string;
+                /** @description Comma-separated source:external_id, max 100. Batch lane: no pagination. */
+                refs?: string;
+                /** @description true to include total. Only true or false. */
+                include_total?: string;
+                /** @description Comma-separated facet names. Unknown token is 400 UNKNOWN_FACET. */
+                facets?: string;
+                /** @description Closed per-collection sort key. */
+                sort?: string;
+                /** @description true includes r18. false or absent hides r18. Only true or false. */
+                nsfw?: string;
+                /** @description Comma-separated work ids, max 100. Batch read, no pagination. Works without saves come back in missing, and so does the id of a work that was merged into another. */
+                work_ids?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSave"];
+                };
+            };
+            /** @description Not Modified. The representation is unchanged. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getMySave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Catalog work id. The id of a merged work reaches the saves of the surviving one. */
+                work_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Save"];
+                };
+            };
+            /** @description Not Modified. The representation is unchanged. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteMySave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Catalog work id. The id of a merged work reaches the saves of the surviving one. */
+                work_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    putMySaveHead: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Current ETag of GET /v2/me/saves/{work_id}. Required; its absence is 428 PRECONDITION_REQUIRED. */
+                "If-Match": string;
+            };
+            path: {
+                /** @description Catalog work id. The id of a merged work reaches the saves of the surviving one. */
+                work_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutSaveHeadInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Save"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listMySaveVersions: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from a prior next_cursor. Must start with cur_. */
+                cursor?: string;
+                /** @description Page size 1-100, default 20. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped. */
+                limit?: string;
+                /** @description basic (default) or full. Closed vocabulary. */
+                view?: string;
+                /** @description Comma-separated blocks. Unknown token is 400 UNKNOWN_INCLUDE. */
+                include?: string;
+                /** @description Comma-separated top-level keys after view/include. Unknown token is 400 UNKNOWN_FIELD. object and id are always kept. */
+                fields?: string;
+                /** @description Comma-separated ids, max 100. Batch lane: no pagination. */
+                ids?: string;
+                /** @description Comma-separated source:external_id, max 100. Batch lane: no pagination. */
+                refs?: string;
+                /** @description true to include total. Only true or false. */
+                include_total?: string;
+                /** @description Comma-separated facet names. Unknown token is 400 UNKNOWN_FACET. */
+                facets?: string;
+                /** @description Closed per-collection sort key. */
+                sort?: string;
+                /** @description true includes r18. false or absent hides r18. Only true or false. */
+                nsfw?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Catalog work id. The id of a merged work reaches the saves of the surviving one. */
+                work_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSaveVersion"];
+                };
+            };
+            /** @description Not Modified. The representation is unchanged. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    startMySaveUpload: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes the request safe to retry. The same key with the same body within 24 hours replays the first response with Idempotency-Replayed: true; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED; a retry while the first request is still running is 409 IDEMPOTENCY_REQUEST_IN_PROGRESS. Scoped to the caller and the path. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description Catalog work id. The id of a merged work reaches the saves of the surviving one. */
+                work_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartSaveInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveUpload"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteMySaveVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Catalog work id. The id of a merged work reaches the saves of the surviving one. */
+                work_id: string;
+                /** @description Version id. */
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    completeMySaveUpload: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes the request safe to retry. The same key with the same body within 24 hours replays the first response with Idempotency-Replayed: true; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED; a retry while the first request is still running is 409 IDEMPOTENCY_REQUEST_IN_PROGRESS. Scoped to the caller and the path. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description Catalog work id. The id of a merged work reaches the saves of the surviving one. */
+                work_id: string;
+                /** @description Version id. */
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveVersion"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getMySaveDownload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Catalog work id. The id of a merged work reaches the saves of the surviving one. */
+                work_id: string;
+                /** @description Version id. */
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveDownload"];
+                };
+            };
+            /** @description Not Modified. The representation is unchanged. */
+            304: {
                 headers: {
                     [name: string]: unknown;
                 };

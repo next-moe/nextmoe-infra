@@ -279,6 +279,7 @@ func liveCatalog(t *testing.T) *liveEnv {
 		cat.Deletions = catsvc.NewDeletionService(db, resolve)
 		cat.Splits = catsvc.NewSplitService(db, resolve, catsvc.NewMergeService(db, resolve))
 		cat.UsersOf = liveUsersOf
+		cat.Saves = catsvc.NewUserSaveService(db, resolve, liveSaveStore{})
 		cat.AppNameOf = func(_ context.Context, clientID string) (string, error) { return clientID, nil }
 		app := fiber.New(fiber.Config{ErrorHandler: problem.WriteFiberError})
 		SetupWith(app, Options{
@@ -1247,6 +1248,7 @@ func liveSubstitute(path string, fx liveFix) string {
 	path = strings.ReplaceAll(path, "{folder_id}", idstr(fx.FolderPublic))
 	path = strings.ReplaceAll(path, "{tag_id}", idstr(fx.Tag))
 	path = strings.ReplaceAll(path, "{cover_id}", idstr(fx.Cover))
+	path = strings.ReplaceAll(path, "{version_id}", "999999999")
 	path = strings.ReplaceAll(path, "{product_id}", "RJ01000000")
 	path = strings.ReplaceAll(path, "{uid}", idstr(liveEmptyUID))
 	path = strings.ReplaceAll(path, "{client_id}", liveClient)

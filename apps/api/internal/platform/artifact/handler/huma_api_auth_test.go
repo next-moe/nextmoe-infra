@@ -27,7 +27,7 @@ func TestUserTokenIsRefusedOnEverySiteWideOperation(t *testing.T) {
 	ops := map[string]func() error{
 		"list":     func() error { _, err := s.list(ctx, &listInput{}); return err },
 		"get":      func() error { _, err := s.get(ctx, one); return err },
-		"download": func() error { _, err := s.download(ctx, one); return err },
+		"download": func() error { _, err := s.download(ctx, &downloadInput{UUID: one.UUID}); return err },
 		"delete":   func() error { _, err := s.delete(ctx, one); return err },
 		"rename":   func() error { _, err := s.rename(ctx, &renameInput{UUID: one.UUID}); return err },
 		"createComposite": func() error {

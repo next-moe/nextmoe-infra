@@ -74,6 +74,8 @@ func RunArtifactGC(ctx context.Context, cfg *config.Config, opts ArtifactGCOpts)
 		}
 		if err := store.Delete(ctx, a.FileKey); err != nil {
 			slog.Warn("artifact-gc: delete orphan object", "uuid", a.UUID, "err", err)
+			errCount++
+			continue
 		}
 		if err := repo.HardDelete(ctx, a.ID); err != nil {
 			slog.Error("artifact-gc: drop orphan row", "uuid", a.UUID, "err", err)
@@ -103,6 +105,8 @@ func RunArtifactGC(ctx context.Context, cfg *config.Config, opts ArtifactGCOpts)
 		}
 		if err := store.Delete(ctx, a.FileKey); err != nil {
 			slog.Warn("artifact-gc: delete soft-deleted object", "uuid", a.UUID, "err", err)
+			errCount++
+			continue
 		}
 		if err := repo.HardDelete(ctx, a.ID); err != nil {
 			slog.Error("artifact-gc: drop soft-deleted row", "uuid", a.UUID, "err", err)

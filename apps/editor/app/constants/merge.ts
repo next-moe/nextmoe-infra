@@ -191,6 +191,7 @@ export const MERGE_MOVED_LABELS = {
   user_folders: '收藏夹条目',
   user_states: '游玩状态',
   user_playtime: '游玩时长',
+  user_saves: '云存档',
   cover_votes: '封面投票',
   follows: '关注',
   hidden_rows: '隐藏记录',

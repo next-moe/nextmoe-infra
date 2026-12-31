@@ -3200,3 +3200,19 @@ A site reported that its publishers could not get DLsite tags onto the works the
 - **The other half was in the crawler.** 19 of the 37 were products the mirror had no record of: kun-dlsite-api filed them before their release and never looked again, and it never scanned the 8-digit VJ numbers at all. Both were fixed there on the same day (`0fde378`).
 
 No spec change, no migration.
+
+## Cloud saves (spec 2.95.0, 2026-12-31)
+
+The kungal App packs a player's saves into one zip after a session and wants them on the player's other devices. Measured there: 67 save folders with a median of 0.05 MB and a largest of 15.4 MB, and 28,975 user-work pairs that could hold saves, about 14 GB at one version each.
+
+- **Where things live.** `catalog_user_save` in kun_catalog holds one row per version: next to the works, so a merge moves it and the account purge reaches it. The bytes are private artifacts under a client of their own. A client talks only to `/v2/me/saves`; the bytes go straight to and from storage by presigned URL, downloads for 5 minutes (`ttl_seconds`, new on artifact's download).
+- **Heads and branches.** An upload names the version it was played on from. From the head it becomes the head. From anything else it stays beside the head as `unsettled`, and only the player settles it, with PUT `head` under `If-Match`. Time never decides. A version played on from an unsettled one takes its place, so one branch counts once. A partial unique index allows one head per player and work, and every write of a player serializes on an advisory lock.
+- **Limits.** 32 MiB a version, 1 GiB an account, the newest 10 versions of a work; the head and unsettled versions are never pruned. An unfinished upload counts toward the 1 GiB until its URL expires. Artifact's own quota is per client and day, shared by every player, so it is set far above need and these are the real limits.
+- **Merged works.** Both lines are kept. Where a player has versions of both works, the survivor's head stays and the other becomes unsettled. Undoing the merge gives the source its head back; a line whose chosen head moved away with it answers `head: null` with its tips unsettled. A path with the merged id keeps working, so an upload started before a merge completes after it.
+- **Deleted works.** Saves stay readable and deletable when their work is hidden. They are the player's, not the catalog's. Only a new upload needs a live work.
+- **Deleting bytes.** A trigger queues the artifact of every deleted row in `catalog_user_save_garbage`, whichever way the row went. A sweep every 10 minutes deletes the queued artifacts and keeps those it could not. Artifact then erases the object 7 days later in its daily GC, which from now on keeps the row of an object it failed to delete.
+- **Who may call.** First-party site apps, by the same gate as the playtime sources.
+
+**Migration:** `go run ./cmd/migrate catalog` against kun_catalog, run by the `migrate-catalog` job on deploy. Two new empty tables, one trigger. Additive, no backfill.
+
+**Before it works in production:** an `oauth_clients` row with `artifact_enabled`, `artifact_site_key = 'saves'`, `artifact_max_file_size` of at least 33554432 and daily quotas far above the default of 1,000 files; then `KUN_SAVE_ARTIFACT_CLIENT_ID` and `_SECRET` in the config store for `catalog`. Until then uploads and downloads answer 503. Check that the B2 bucket keeps only the last version of a file: without that rule a deleted object is hidden, not erased.

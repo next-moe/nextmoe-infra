@@ -232,6 +232,27 @@ func WorkStateSpec() Spec {
 	}
 }
 
+func SaveSpec() Spec {
+	return Spec{
+		Sort:    []string{"work_id"},
+		Include: []string{},
+		FullSet: []string{},
+		Fields:  []string{"object", "work_id", "head", "unsettled", "version_count", "size_bytes", "updated_at"},
+		NoBatch: true,
+	}
+}
+
+func SaveVersionSpec() Spec {
+	return Spec{
+		Sort:    []string{"id_desc"},
+		Include: []string{},
+		FullSet: []string{},
+		Fields: []string{"object", "id", "work_id", "parent_id", "state", "size_bytes", "blake3", "fingerprint", "file_count",
+			"device_name", "pack", "played_seconds", "created_at", "completed_at"},
+		NoBatch: true,
+	}
+}
+
 func BrowsingHistorySpec() Spec {
 	return Spec{
 		Sort:    []string{"viewed_desc"},

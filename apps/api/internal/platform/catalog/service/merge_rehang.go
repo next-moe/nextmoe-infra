@@ -72,6 +72,7 @@ var mergeRefs = []mergeRef{
 	{"catalog_user_entity_follow", "entity_id", "t.entity_type", []int16{model.EntityTypeLabel}, stepRehang},
 	rehangRef("catalog_user_folder_item", "work_id", model.EntityTypeWork),
 	rehangRef("catalog_user_playtime", "work_id", model.EntityTypeWork),
+	rehangRef("catalog_user_save", "work_id", model.EntityTypeWork),
 	rehangRef("catalog_user_work_rating", "work_id", model.EntityTypeWork),
 	rehangRef("catalog_user_work_state", "work_id", model.EntityTypeWork),
 	rehangRef("catalog_walkthrough", "work_id", model.EntityTypeWork),

@@ -5,6 +5,7 @@ import (
 	stderrors "errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"api/internal/platform/artifact/dto"
 	artMW "api/internal/platform/artifact/middleware"
@@ -87,6 +88,11 @@ func uploadEnabled(ctx context.Context) bool {
 
 type uuidInput struct {
 	UUID string `path:"uuid" doc:"Artifact UUID"`
+}
+
+type downloadInput struct {
+	UUID       string `path:"uuid" doc:"Artifact UUID"`
+	TTLSeconds int    `query:"ttl_seconds" minimum:"60" maximum:"604800" doc:"Shortens how long a presigned URL stays valid. It never lengthens it: the service-wide download TTL is the ceiling. Ignored for a public artifact, whose URL does not expire."`
 }
 
 type artifactOutput struct {
@@ -251,7 +257,7 @@ func (s *HumaServer) rename(ctx context.Context, in *renameInput) (*artifactOutp
 	return &artifactOutput{Body: okEnvelope(resp)}, nil
 }
 
-func (s *HumaServer) download(ctx context.Context, in *uuidInput) (*downloadOutput, error) {
+func (s *HumaServer) download(ctx context.Context, in *downloadInput) (*downloadOutput, error) {
 	site, err := siteWideSite(ctx)
 	if err != nil {
 		return nil, err
@@ -260,7 +266,7 @@ func (s *HumaServer) download(ctx context.Context, in *uuidInput) (*downloadOutp
 	if client == nil {
 		return nil, apiErr(http.StatusUnauthorized, errors.ErrArtifactUnauthorized)
 	}
-	resp, err := s.svc.Download(ctx, in.UUID, site, client.ArtifactCDNBase)
+	resp, err := s.svc.Download(ctx, in.UUID, site, client.ArtifactCDNBase, time.Duration(in.TTLSeconds)*time.Second)
 	if err != nil {
 		if stderrors.Is(err, service.ErrNotFound) {
 			return nil, apiErr(http.StatusNotFound, errors.ErrArtifactNotFound)

@@ -33,6 +33,7 @@ func TestIfMatchIsRequiredWhereTheServerDemandsIt(t *testing.T) {
 		"amendMyProposal":          true,
 		"decideModerationClaim":    true,
 		"decideModerationProposal": true,
+		"putMySaveHead":            true,
 		// The odd one out, and deliberately so: me_news.go requires If-Match only
 		// for the withdraw transition and accepts a text edit without it, so
 		// required:true here would be a false statement.

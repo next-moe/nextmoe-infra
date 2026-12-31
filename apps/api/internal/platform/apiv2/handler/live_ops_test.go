@@ -128,6 +128,8 @@ var liveReadPaths = []string{
 	"/v2/folders/tags",
 	"/v2/me/folders/progress",
 	"/v2/me/blocked-tags",
+	"/v2/me/saves",
+	"/v2/me/saves/{work_id}/versions",
 	"/v2/me/ratings",
 	"/v2/me/work-records/{work_id}",
 	"/v2/ratings",
@@ -182,6 +184,7 @@ var liveReadsNotSwept = map[string]string{
 	"/v2/me/followed-folders/{folder_id}":    "404 until a follow is written, which is TestLiveFolderDirectoryAndFollows's job",
 	"/v2/me/folders/{id}/items/{work_id}":    "404 unless the fixture folder holds the work; TestLiveFolderItemPatchAndPositionSort reads it",
 	"/v2/me/blocked-tags/{tag_id}":           "404 until a block is written, which is TestLiveTagBlockLifecycle's job",
+	"/v2/me/saves/{work_id}":                 "404 until a save is completed, which is TestLiveSaveLifecycle's job",
 	"/v2/me/ratings/{work_id}":               "404 until a rating is written, which is TestLiveRatingLifecycle's job",
 	"/v2/ratings/{id}":                       "no rating survives seedLiveFixtures; TestLiveRatingLifecycle reads the one it writes",
 	"/v2/catalog/search":                     "the live env binds no OpenSearch, so this face is 503 here",
@@ -190,6 +193,8 @@ var liveReadsNotSwept = map[string]string{
 	"/v2/store/stats":                        "the live env binds no store service",
 	"/v2/store/prices/{id}":                  "the live env binds no price service; live_wave_prices_test.go mounts one over fake fetchers",
 	"/v2/store/prices":                       "the live env binds no price service; live_wave_prices_test.go mounts one over fake fetchers",
+
+	"/v2/me/saves/{work_id}/versions/{version_id}/download": "no save survives seedLiveFixtures; TestLiveSaveLifecycle downloads the one it uploads",
 }
 
 // A face whose contract makes a filter mandatory would answer the bare sweep

@@ -78,6 +78,7 @@ func contractURL(t *testing.T, path string) string {
 	url = strings.ReplaceAll(url, "{folder_id}", "1")
 	url = strings.ReplaceAll(url, "{tag_id}", "1")
 	url = strings.ReplaceAll(url, "{cover_id}", "1")
+	url = strings.ReplaceAll(url, "{version_id}", "1")
 	url = strings.ReplaceAll(url, "{product_id}", "RJ01000000")
 	url = strings.ReplaceAll(url, "{uid}", "1")
 	url = strings.ReplaceAll(url, "{client_id}", "kungal-app")

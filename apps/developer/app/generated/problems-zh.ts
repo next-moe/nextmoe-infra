@@ -152,6 +152,30 @@ export const problemsZh: Record<string, { title: string; description: string }> 
     "title": "浏览记录未共享",
     "description": "scope=all 请求了所有应用的浏览记录，而该账号的浏览记录按应用分开保存。只有账号本人能在第一方应用里通过 PATCH /v2/me/privacy 的 browsing_history_sharing 改变这一点；本应用仍可用 scope=app 读取自己记下的记录。"
   },
+  "SAVE_TOO_LARGE": {
+    "title": "存档过大",
+    "description": "存档的一个版本最多 32 MiB。没有存下任何内容。"
+  },
+  "SAVE_STORAGE_FULL": {
+    "title": "存档空间已满",
+    "description": "账号在所有作品上的存档合计最多 1 GiB，进行中的上传也算。这次没有存下，也不会替玩家删旧的腾位置；需要玩家自己删除存档。"
+  },
+  "SAVE_TOO_MANY_UNSETTLED": {
+    "title": "待决定的存档过多",
+    "description": "这部作品已有 10 个不能清理的版本（head 与 unsettled）。玩家先选定 head，才能再存新的分支。"
+  },
+  "SAVE_IS_HEAD": {
+    "title": "该存档是当前 head",
+    "description": "作品还有其他版本时不能删除 head。先选定另一个 head，或删除这部作品的全部存档。"
+  },
+  "SAVE_UPLOAD_INCOMPLETE": {
+    "title": "存档尚未传完",
+    "description": "这个版本的字节还没有到。把它们传到 upload_url，再完成一次。"
+  },
+  "SAVE_UPLOAD_MISMATCH": {
+    "title": "存档大小不符",
+    "description": "收到的字节数与 size_bytes 不符。这个版本已丢弃；请重新开始上传。"
+  },
   "SITE_NOT_BOUND": {
     "title": "客户端未绑定站点",
     "description": "令牌背后的客户端没有绑定到任何 catalog 站点。"
