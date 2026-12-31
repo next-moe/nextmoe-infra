@@ -1,0 +1,31 @@
+# The platform host's end of the forum link: publishes the platform services on
+# the tunnel address only, and compresses JSON, which catalog does not.
+# kungal-api (profile cutover) takes over that name once the forum has left, for
+# trust's callbacks and the agent's site tool.
+name: forum-link
+
+x-common: &common
+  image: haproxy:3.2-alpine
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: 100m, max-file: "3" }
+
+services:
+  platform-link:
+    <<: *common
+    volumes: ["./platform-link.haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    ports:
+      - 10.77.0.1:9277-9279:9277-9279
+      - 10.77.0.1:9281-9285:9281-9285
+      - 10.77.0.1:9287-9288:9287-9288
+
+  kungal-api:
+    <<: *common
+    profiles: ["cutover"]
+    volumes: ["./kungal-api.haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+
+networks:
+  default:
+    name: dokploy-network
+    external: true
