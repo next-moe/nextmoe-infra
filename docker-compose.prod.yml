@@ -769,6 +769,9 @@ services:
       <<: *infra-env
       KUN_CHAT_HOST: 0.0.0.0
       KUN_CHAT_REALTIME_URL: wss://api.nextmoe.dev/connection/websocket
+      # Static files in the image bucket, not images of the image service. They
+      # are cached for a year: changed art goes under a new version.
+      KUN_CHAT_EMOJI_BASE: https://image.kungal.iloveren.link/chat-emoji/v1
       KUN_CHAT_CENTRIFUGO_API_URL: http://centrifugo:8000
       KUN_CHAT_CENTRIFUGO_API_KEY: ${KUN_CHAT_CENTRIFUGO_API_KEY:-}
       KUN_CHAT_REALTIME_TOKEN_SECRET: ${KUN_CHAT_REALTIME_TOKEN_SECRET:-}
