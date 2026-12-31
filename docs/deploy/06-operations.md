@@ -1,5 +1,7 @@
 # 6 · 运维(Day-2)
 
+> **论坛不在这台机器上(2026-12-31 起)**:生产的 kungal 在自己的主机上运行,`kungalgame` 库和它的 Redis 也在那里;部署走论坛仓库的 `deploy/own-host`。本篇里 kungal 作为 Dokploy 应用、共用 infra Postgres 的内容只适用于单机搭建。
+
 ## 健康与可见性
 
 ```bash

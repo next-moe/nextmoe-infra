@@ -1,5 +1,7 @@
 # 13 · 镜像 Registry + CI 构建(GHCR + GitHub Actions)
 
+> **论坛不在这台机器上(2026-12-31 起)**:生产的 kungal 在自己的主机上运行,`kungalgame` 库和它的 Redis 也在那里;部署走论坛仓库的 `deploy/own-host`。本篇里 kungal 作为 Dokploy 应用、共用 infra Postgres 的内容只适用于单机搭建。
+
 > 配合 [12-dokploy.md](./12-dokploy.md):**12 讲"怎么部署/路由"(Dokploy + Traefik + 域名),本篇讲"镜像从哪来"**。两者互补——Dokploy 负责拉镜像 + 反代 + 零宕机,GHCR + CI 负责在**别处**把镜像 build 好。
 
 ## 13.0 原则:不要在生产服务器上构建
@@ -153,7 +155,7 @@ jobs:
 >
 > **正确接法(两步,缺一不可):**
 > 1. **设 secret**:在 Dokploy 每个 app 的设置里复制它的"部署 Webhook URL",填进对应仓的
->    Actions secret —— infra→`DOKPLOY_WEBHOOK_INFRA`、kungal(forum)→`DOKPLOY_WEBHOOK_KUNGAL`、
+>    Actions secret —— infra→`DOKPLOY_WEBHOOK_INFRA`、kungal(forum)不用 webhook,改由 CI 经 SSH 部署(`DEPLOY_SSH_*`)、
 >    moyu(patch)→`DOKPLOY_WEBHOOK_MOYU`。
 > 2. **关掉每个 app 的 Dokploy Auto Deploy**,去掉 push 早触发,消除赛跑。
 >

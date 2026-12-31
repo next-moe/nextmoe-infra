@@ -1,5 +1,7 @@
 # 15 · 环境变量大全(三仓 / CI / 生产 / Dokploy / Cloudflare)
 
+> **论坛不在这台机器上(2026-12-31 起)**:生产的 kungal 在自己的主机上运行,`kungalgame` 库和它的 Redis 也在那里;部署走论坛仓库的 `deploy/own-host`。本篇里 kungal 作为 Dokploy 应用、共用 infra Postgres 的内容只适用于单机搭建。
+
 > 本篇是**配置层的总索引**:把三个仓库的每一个环境变量、构建参数、密钥,以及它们在
 > **本地 / GitHub Actions / 生产服务器 / Dokploy / Cloudflare** 各处的设法,集中讲清楚。
 > 偏「上线怎么填」的速查在 [05-configuration.md](./05-configuration.md);偏「Dokploy 怎么编排」在
@@ -294,7 +296,7 @@
 |---|---|---|---|
 | `GITHUB_TOKEN` | 全部 | **内置**(无需手动建) | 登录 GHCR 推镜像(workflow 已声明 `packages: write`)|
 | `DOKPLOY_WEBHOOK_INFRA` | infra | 可选 | 推完镜像后 POST 它触发 Dokploy 拉取重部署;**不设则跳过**(CI 仍成功)|
-| `DOKPLOY_WEBHOOK_KUNGAL` | kungal | 可选 | 同上 |
+| `DEPLOY_SSH_KEY` / `DEPLOY_SSH_KNOWN_HOSTS` / `DEPLOY_SSH_TARGET` | kungal | **必填** | CI 经 SSH 部署到论坛自己的主机 |
 | `DOKPLOY_WEBHOOK_MOYU` | moyu | 可选 | 同上 |
 
 > GHCR 用内置 `GITHUB_TOKEN` + `github.actor` 登录,**不需要 PAT**。镜像 tag:`:latest` 和 `:<git-sha>`。
