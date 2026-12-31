@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { MOEMOEPOINT_ICON } from '~/constants/moemoepoint'
 
+const { t } = useI18n()
+
 defineProps<{ balance: number }>()
 </script>
 
@@ -13,7 +15,7 @@ defineProps<{ balance: number }>()
         <KunIcon :name="MOEMOEPOINT_ICON" class="size-6" />
       </div>
       <div class="min-w-0 flex-1">
-        <p class="text-default-500 text-xs">我的萌萌点</p>
+        <p class="text-default-500 text-xs">{{ t('wallet.title') }}</p>
         <p
           class="text-foreground mt-1 text-3xl leading-none font-bold tracking-tight tabular-nums"
         >
@@ -27,12 +29,12 @@ defineProps<{ balance: number }>()
         color="secondary"
         class-name="self-start"
       >
-        明细
+        {{ t('wallet.history') }}
         <KunIcon name="lucide:chevron-right" class="size-4" />
       </KunButton>
     </div>
     <p class="text-default-400 text-xs leading-relaxed">
-      每日签到、投稿被采纳、内容被点赞，都能攒萌萌点
+      {{ t('wallet.hint') }}
     </p>
   </KunCard>
 </template>

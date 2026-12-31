@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const { t } = useI18n()
+const apiMessage = useApiMessage()
 const auth = useAuth()
 
 const oldPassword = ref('')
@@ -13,12 +15,12 @@ const handleSubmit = async () => {
   success.value = ''
 
   if (newPassword.value.length < 6) {
-    error.value = '新密码至少 6 个字符'
+    error.value = t('password.short')
     return
   }
 
   if (newPassword.value !== confirmPassword.value) {
-    error.value = '两次输入的密码不一致'
+    error.value = t('form.passwordMismatch')
     return
   }
 
@@ -26,15 +28,15 @@ const handleSubmit = async () => {
   try {
     const response = await auth.changePassword(oldPassword.value, newPassword.value)
     if (response.code === 0) {
-      success.value = '密码修改成功'
+      success.value = t('password.done')
       oldPassword.value = ''
       newPassword.value = ''
       confirmPassword.value = ''
     } else {
-      error.value = response.message || '修改失败'
+      error.value = apiMessage(response, t('common.changeFailed'))
     }
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : '修改失败'
+    error.value = e instanceof Error ? e.message : t('common.changeFailed')
   } finally {
     isLoading.value = false
   }
@@ -45,31 +47,31 @@ const handleSubmit = async () => {
   <KunCard class="p-6">
     <h3 class="mb-4 text-lg font-semibold text-foreground">
       <KunIcon name="lucide:lock" class="mr-2 inline size-5" />
-      修改密码
+      {{ t('password.title') }}
     </h3>
 
     <form class="space-y-4" @submit.prevent="handleSubmit">
       <KunInput
         v-model="oldPassword"
-        label="当前密码"
+        :label="t('password.current')"
         type="password"
-        placeholder="请输入当前密码"
+        :placeholder="t('password.currentHint')"
         autocomplete="current-password"
       />
 
       <KunInput
         v-model="newPassword"
-        label="新密码"
+        :label="t('field.newPassword')"
         type="password"
-        placeholder="请输入新密码（至少 6 位）"
+        :placeholder="t('password.newHint')"
         autocomplete="new-password"
       />
 
       <KunInput
         v-model="confirmPassword"
-        label="确认新密码"
+        :label="t('password.again')"
         type="password"
-        placeholder="请再次输入新密码"
+        :placeholder="t('field.newPasswordAgainHint')"
         autocomplete="new-password"
       />
 
@@ -83,12 +85,12 @@ const handleSubmit = async () => {
 
       <KunButton type="submit" color="primary" class="w-full" :disabled="isLoading">
         <KunIcon v-if="isLoading" name="lucide:loader-circle" class="mr-2 size-4 animate-spin" />
-        {{ isLoading ? '修改中...' : '修改密码' }}
+        {{ isLoading ? t('password.submitting') : t('password.title') }}
       </KunButton>
 
       <p class="text-center text-sm">
         <NuxtLink to="/auth/forgot-password" class="text-primary hover:underline">
-          忘记当前密码？
+          {{ t('password.forgot') }}
         </NuxtLink>
       </p>
     </form>

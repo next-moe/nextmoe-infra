@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { AUTH_ART } from '~/constants/auth-art'
 
+const { t } = useI18n()
 const route = useRoute()
 const auth = useAuth()
 const api = useApi()
@@ -43,10 +44,10 @@ onMounted(async () => {
         class="text-primary mb-6 size-8 animate-spin"
       />
       <h1 class="text-foreground text-xl font-semibold tracking-tight">
-        正在登出
+        {{ t('logout.heading') }}
       </h1>
       <p class="text-default-500 mt-2 text-sm">
-        正在清除登录状态并返回来源站点
+        {{ t('logout.hint') }}
       </p>
     </div>
   </AuthShell>

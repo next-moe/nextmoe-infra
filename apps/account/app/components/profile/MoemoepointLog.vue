@@ -1,9 +1,6 @@
 <script setup lang="ts">
-import {
-  moemoepointReasonLabel,
-  moemoepointSourceLabel
-} from '~/constants/moemoepoint'
-
+const { t, locale } = useI18n()
+const { reasonLabel, sourceLabel } = useMoemoepointLabel()
 const api = useApi()
 
 const PAGE_SIZE = 20
@@ -37,7 +34,7 @@ const loadPage = async () => {
 onMounted(loadPage)
 
 const formatDate = (s: string) =>
-  new Date(s).toLocaleString('zh-CN', {
+  new Date(s).toLocaleString(locale.value, {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -49,8 +46,8 @@ const formatDate = (s: string) =>
 <template>
   <KunCard class="p-6">
     <div class="mb-4 flex items-center justify-between">
-      <h2 class="text-lg font-semibold text-foreground">萌萌点记录</h2>
-      <span class="text-default-400 text-sm">仅你可见</span>
+      <h2 class="text-lg font-semibold text-foreground">{{ t('points.title') }}</h2>
+      <span class="text-default-400 text-sm">{{ t('points.private') }}</span>
     </div>
 
     <div v-if="!loaded && loading" class="flex justify-center py-8">
@@ -61,7 +58,7 @@ const formatDate = (s: string) =>
       v-else-if="items.length === 0"
       class="text-default-400 py-8 text-center text-sm"
     >
-      暂无萌萌点变动记录
+      {{ t('points.empty') }}
     </div>
 
     <ul v-else class="space-y-2">
@@ -73,10 +70,14 @@ const formatDate = (s: string) =>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <span class="text-sm text-foreground">
-              {{ moemoepointReasonLabel(row.reason, row.ref) }}
+              {{ reasonLabel(row.reason, row.ref) }}
             </span>
             <span v-if="row.source_app" class="text-default-400 text-xs">
-              来自 {{ row.source_name || moemoepointSourceLabel(row.source_app) }}
+              {{
+                t('points.from', {
+                  source: row.source_name || sourceLabel(row.source_app)
+                })
+              }}
             </span>
           </div>
           <p v-if="row.ref" class="text-default-400 truncate text-xs">
@@ -107,7 +108,7 @@ const formatDate = (s: string) =>
           name="lucide:loader-circle"
           class="mr-1 size-4 animate-spin"
         />
-        加载更多
+        {{ t('points.more') }}
       </KunButton>
     </div>
   </KunCard>

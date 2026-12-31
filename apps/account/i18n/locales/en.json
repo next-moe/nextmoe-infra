@@ -1,0 +1,576 @@
+{
+  "site": {
+    "name": "NextMoe",
+    "account": "NextMoe Account",
+    "center": "Account Center",
+    "description": "One account for every NextMoe site and service"
+  },
+  "common": {
+    "loading": "Loading…",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "networkError": "Network error",
+    "uploadFailed": "Upload failed",
+    "loadFailed": "Could not load this",
+    "deleteFailed": "Could not delete this",
+    "saveFailed": "Could not save this",
+    "changeFailed": "Could not make this change",
+    "updateFailed": "Could not update this",
+    "user": "User",
+    "listSeparator": ", "
+  },
+  "error": {
+    "notFound": "Page not found",
+    "failed": "Something went wrong",
+    "home": "Go to the home page"
+  },
+  "layout": {
+    "profile": "Profile",
+    "shop": "Shop",
+    "settings": "Settings",
+    "language": "Change language",
+    "theme": "Change theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "terms": "Terms of Service",
+    "privacy": "Privacy Policy"
+  },
+  "switcher": {
+    "menu": "Account menu",
+    "switch": "Switch account",
+    "stepUp": "Switching to an administrator account needs a new sign-in",
+    "current": "Current",
+    "empty": "No other accounts",
+    "add": "Add an account",
+    "logout": "Sign out of this account",
+    "logoutAll": "Sign out of all accounts"
+  },
+  "art": {
+    "login": {
+      "headline": "One account for every site",
+      "caption": "Forum, patches, catalog, stickers: sign in once and you're set."
+    },
+    "register": {
+      "headline": "Start here",
+      "caption": "Create a NextMoe account, and your collections and history go where you go."
+    },
+    "authorize": {
+      "headline": "You decide",
+      "caption": "All listed here. Take it back any time."
+    },
+    "forgot": {
+      "headline": "The letter will find you",
+      "caption": "The reset link only goes to the email address on the account."
+    },
+    "reset": {
+      "headline": "Time for a new key",
+      "caption": "After you set a new password, other devices have to sign in again."
+    },
+    "federation": {
+      "headline": "The same you",
+      "caption": "Your other sign-in and your NextMoe account become one here."
+    },
+    "farewell": {
+      "headline": "See you next time",
+      "caption": "Clearing the sign-in on this device."
+    }
+  },
+  "field": {
+    "account": "Account",
+    "accountHint": "Email or username",
+    "name": "Username",
+    "nameHint": "1 to 17 characters",
+    "email": "Email",
+    "emailHint": "Enter your email address",
+    "emailCodeHint": "We'll send a code to this address",
+    "password": "Password",
+    "passwordHint": "Enter your password",
+    "passwordRule": "At least 6 characters",
+    "passwordAgain": "Confirm password",
+    "passwordAgainHint": "Enter the password again",
+    "newPassword": "New password",
+    "newPasswordAgainHint": "Enter the new password again",
+    "code": "Code",
+    "codeHint": "Enter the 6-digit code"
+  },
+  "form": {
+    "nameRule": "Usernames are 1 to 17 characters long: letters of any language, digits and `!~_{'@'}#$%^&*()+=-`, with no spaces or invisible characters",
+    "emailInvalid": "Enter a valid email address",
+    "passwordShort": "The password needs at least 6 characters",
+    "passwordMismatch": "The two passwords do not match",
+    "codeRequired": "Enter the 6-digit code",
+    "codeSent": "We sent a code to your email. If you can't find it, check the spam folder",
+    "sendCode": "Send the code",
+    "resend": "Send again",
+    "sending": "Sending…",
+    "sendFailed": "Could not send this"
+  },
+  "login": {
+    "title": "Sign in",
+    "description": "Sign in to your NextMoe account",
+    "welcome": "Welcome back",
+    "subtitle": "Continue with your NextMoe account",
+    "other": "Sign in to another account",
+    "otherSubtitle": "Sign in to another account to add it or switch to it",
+    "same": "You are already signed in as {name}",
+    "sameHint": "Want a different account? Enter it below.",
+    "continue": "Continue to the app",
+    "back": "Back",
+    "forgot": "Forgot your password?",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "failed": "Could not sign you in",
+    "noAccount": "New here?",
+    "register": "Create an account",
+    "switched": "Switched to {name}",
+    "thirdParty": "Or use another account",
+    "with": "Continue with {provider}",
+    "error": {
+      "federation_denied": "You cancelled the sign-in",
+      "federation_state": "That sign-in expired. Please try again",
+      "federation_failed": "That sign-in failed. Try again later, or use your password",
+      "federation_banned": "This account is banned",
+      "federation_stepup": "This account has extra permissions. Please sign in with your password",
+      "federation_conflict": "The account with this email is linked to a different account of the same service. Please sign in with your password",
+      "federation_disabled": "This way of signing in is not available"
+    }
+  },
+  "register": {
+    "title": "Create account",
+    "description": "Create a NextMoe account",
+    "heading": "Create your account",
+    "subtitle": "All you need to join NextMoe is an email address",
+    "submit": "Create account",
+    "submitting": "Creating…",
+    "failed": "Could not create the account",
+    "haveAccount": "Already have an account?",
+    "login": "Sign in"
+  },
+  "federation": {
+    "title": "Finish signing up",
+    "other": "the other service",
+    "subtitle": "One more step to sign in with {provider}",
+    "expired": "This link has expired",
+    "expiredHint": "This step only stays open for a while. Go back to the sign-in page and start again.",
+    "back": "Back to sign-in",
+    "verified": "Verified by {provider}"
+  },
+  "forgot": {
+    "title": "Forgot password",
+    "description": "Reset the password of your NextMoe account",
+    "heading": "Reset your password",
+    "subtitle": "Enter the email on your account and we'll send you a reset link",
+    "submit": "Send the reset link",
+    "sent": "Check your email",
+    "sentHint": "If there is an account with this address, we've sent it a reset link. The link expires, so use it soon.",
+    "remembered": "Remembered it?",
+    "back": "Back to sign-in"
+  },
+  "reset": {
+    "title": "Reset password",
+    "heading": "Set a new password",
+    "subtitle": "Other devices will have to sign in again",
+    "submit": "Reset password",
+    "submitting": "Resetting…",
+    "failed": "Could not reset the password",
+    "badLink": "This reset link is not valid",
+    "badLinkHint": "This reset link is not valid. Please ask for a new one.",
+    "done": "Your password is updated",
+    "doneHint": "Taking you back to sign-in. Your other devices will need the new password.",
+    "login": "Sign in now",
+    "expired": "Link not working?",
+    "again": "Ask for a new one"
+  },
+  "logout": {
+    "title": "Sign out",
+    "heading": "Signing you out",
+    "hint": "Clearing your sign-in and taking you back to the site"
+  },
+  "authorize": {
+    "title": "Authorize access",
+    "app": "the app",
+    "appName": "{name}",
+    "badCallback": "The return address did not pass our check, so we did not send you there",
+    "missingParams": "The request is missing required OAuth parameters",
+    "switchFailed": "Could not switch accounts. Please try again",
+    "failed": "Could not authorize the app",
+    "impossible": "This request can't be completed",
+    "loginNeeded": "Sign in to continue",
+    "wants": "{app} wants to access your account",
+    "someApp": "An app wants to access your account",
+    "autoAfterLogin": "Everything else happens on its own once you sign in",
+    "loginContinue": "Sign in and continue",
+    "returning": "Taking you back to the app…",
+    "request": "Permission request",
+    "asking": "{app} is asking to access your account",
+    "thirdParty": "This is a {kind}. An outside developer registered it, and it is not part of NextMoe. The developer chose its name and icon, so only continue if you trust it.",
+    "thirdPartyKind": "third-party app",
+    "reads": "It will read this account information",
+    "unset": "Not set",
+    "actions": "It will be allowed to",
+    "notShared": "It also gets the time your profile last changed. Your password and sign-in are never shared.",
+    "approve": "Allow",
+    "approving": "Allowing…",
+    "deny": "Deny",
+    "returnTo": "You will return to {address}"
+  },
+  "chooser": {
+    "title": "Choose an account",
+    "continue": "to continue to {app}",
+    "other": "Use another account"
+  },
+  "claim": {
+    "picture": "Avatar",
+    "name": "Name",
+    "email": "Email",
+    "content": "Adult content preference",
+    "sub": "Account ID",
+    "roles": "Account roles"
+  },
+  "scope": {
+    "openid": "Your identity",
+    "profile": "Your profile (name and avatar)",
+    "email": "Your email address",
+    "playtime:read": "See your play time",
+    "playtime:write": "Record your play time",
+    "folder:read": "See your collections, private ones included",
+    "folder:write": "Manage your collections (create, change, add and remove)",
+    "history:read": "See your browsing history on every site (only if you turned on sharing)",
+    "catalog:edit": "Propose catalog edits in your name",
+    "catalog:read": "Read public catalog data in your name (counts towards your daily limit)",
+    "image:upload": "Upload images in your name",
+    "artifact:upload": "Upload files in your name",
+    "preferences": "Read and change your preferences for this app, and the ones shared by all sites",
+    "chat:read": "Read your direct messages and group chats",
+    "chat:write": "Send and receive direct and group messages as you",
+    "og:registry": "Read every site's share-image signing key (for the share-image service only)"
+  },
+  "role": {
+    "ren": "Ren",
+    "admin": "Administrator",
+    "moderator": "Moderator",
+    "creator": "Creator",
+    "user": "User"
+  },
+  "nsfw": {
+    "hide": {
+      "label": "Hide",
+      "description": "Adult content never appears in lists or pages"
+    },
+    "blur": {
+      "label": "Blur",
+      "description": "Adult content shows with a blurred cover until you open it"
+    },
+    "show": {
+      "label": "Show",
+      "description": "Adult content shows like everything else"
+    }
+  },
+  "delete": {
+    "title": "Delete account",
+    "subtitle": "This deletes your whole NextMoe account. Every connected site and app loses it too.",
+    "scheduled": "Deletion is scheduled",
+    "due": "Your account will be deleted at {time}. Until then it works as usual, and if you cancel, nothing changes.",
+    "undo": "Keep my account",
+    "undone": "Your account stays",
+    "undoFailed": "Could not cancel the deletion",
+    "after": "What happens",
+    "effect": {
+      "identity": "Your username, email, avatar and bio are erased, and you can no longer sign in",
+      "federation": "Google, GitHub and other linked sign-ins are removed",
+      "devices": "Saved preferences, roles and all signed-in devices are cleared",
+      "points": "Your Moemoe Points and everything you bought with them are gone",
+      "sites": "Connected sites clear the data you keep there under their own privacy policies"
+    },
+    "cooling": "You have {days} to change your mind. After that the account is deleted and cannot be restored. We'll send a code to {email}.",
+    "coolingDays": "7 days",
+    "submit": "Delete my account",
+    "submitFailed": "Could not submit this",
+    "confirmTitle": "Delete this account?",
+    "confirmMessage": "In 7 days the account is deleted for good and cannot be restored. Until then you can come back here and cancel.",
+    "confirm": "Delete",
+    "reconsider": "Not now"
+  },
+  "profile": {
+    "title": "Profile",
+    "heading": "Your profile",
+    "subtitle": "Manage your NextMoe profile and security",
+    "points": "Moemoe Points",
+    "joined": "Joined",
+    "changeCosmetic": "Change the look",
+    "pickCosmetic": "Pick a look",
+    "delete": {
+      "scheduled": "This account is scheduled for deletion at {time}.",
+      "hint": "Permanently delete your NextMoe account and its data. You have 7 days to change your mind.",
+      "review": "Review or cancel",
+      "go": "Go to deletion"
+    }
+  },
+  "edit": {
+    "title": "Edit profile",
+    "avatar": "Avatar",
+    "avatarHint": "It uploads and takes effect as soon as you confirm the crop.",
+    "avatarDrop": "Click or drop an image",
+    "avatarDone": "Your avatar is updated",
+    "uploading": "Uploading…",
+    "nameHint": "2 to 17 characters, unique across all sites",
+    "bio": "Bio",
+    "bioHint": "A line about you (up to 107 characters)",
+    "about": "About me",
+    "aboutHint": "Markdown works: **bold**, *italic*, [link](https://…), lists, quotes",
+    "aboutNote": "Shown on your profile page. Markdown works",
+    "aboutLapsed": "Your About me has run out, so other people can't see it for now",
+    "aboutOffer": "Want to say more about yourself on your page?",
+    "goShop": "Go to the shop",
+    "save": "Save changes",
+    "saving": "Saving…",
+    "done": "Your profile is updated",
+    "unchanged": "Nothing has changed",
+    "nameLength": "The username needs 2 to 17 characters",
+    "bioLength": "The bio can't be longer than 107 characters",
+    "aboutLength": "About me can't be longer than {max} characters"
+  },
+  "email": {
+    "title": "Change email",
+    "current": "Current email: {email}",
+    "new": "New email",
+    "newHint": "Enter the new address",
+    "newRequired": "Enter the new email address",
+    "codeSent": "We sent a code to your current email",
+    "submit": "Change it",
+    "done": "Your email is changed"
+  },
+  "password": {
+    "title": "Change password",
+    "current": "Current password",
+    "currentHint": "Enter your current password",
+    "newHint": "Enter a new password (at least 6 characters)",
+    "again": "Confirm new password",
+    "short": "The new password needs at least 6 characters",
+    "submitting": "Changing…",
+    "done": "Your password is changed",
+    "forgot": "Forgot your current password?"
+  },
+  "points": {
+    "title": "Moemoe Points history",
+    "private": "Only you can see this",
+    "empty": "No changes yet",
+    "from": "from {source}",
+    "more": "Load more",
+    "accepted": "{thing} accepted",
+    "created": "New: {thing}",
+    "liked": "{thing} liked",
+    "reason": {
+      "admin_grant": "Given by an administrator",
+      "admin_deduct": "Taken by an administrator",
+      "migration": "Moved from the old system",
+      "register_gift": "Welcome gift",
+      "daily_checkin": "Daily check-in",
+      "content_removed": "Content removed",
+      "name_change": "Username change",
+      "spend": "Spent",
+      "purchase": "Shop purchase",
+      "reversal": "Reversed",
+      "opening_balance": "Opening balance"
+    },
+    "source": {
+      "oauth": "Account Center",
+      "shop": "Moemoe Points shop"
+    },
+    "thing": {
+      "other": "Post",
+      "galgame": "Galgame",
+      "galgame_comment": "Galgame comment",
+      "galgame_quiz": "Galgame quiz",
+      "galgame_rating": "Galgame rating",
+      "galgame_resource": "Galgame resource",
+      "galgame_pr": "Galgame page edit",
+      "catalog_edit": "Catalog edit",
+      "galgame_toolset": "Galgame toolset",
+      "toolset": "Toolset",
+      "toolset_resource": "Toolset resource",
+      "topic": "Topic",
+      "topic_comment": "Topic comment",
+      "topic_reply": "Topic reply",
+      "topic_upvote": "Topic",
+      "comment": "Comment",
+      "resource": "Resource"
+    }
+  },
+  "settings": {
+    "subtitle": "Choose how adult content shows, and manage what apps have saved for you"
+  },
+  "rating": {
+    "title": "Adult content",
+    "label": "How adult content shows",
+    "note": "This follows your account to every site that uses NextMoe sign-in.",
+    "saved": "Set to {choice}"
+  },
+  "apps": {
+    "title": "App data",
+    "subtitle": "Connected apps can keep your preferences in your account, so they follow you between devices. Here is what each one has saved.",
+    "global": "Shared by all sites",
+    "empty": "No app has saved anything yet",
+    "row": "{size} · write no. {count} · {time}",
+    "remove": "Delete this app's data",
+    "confirmTitle": "Delete app data",
+    "confirmMessage": "This permanently deletes what {app} has saved ({size}). The app starts from scratch next time, and this cannot be undone.",
+    "deleted": "Deleted"
+  },
+  "shop": {
+    "title": "Moemoe Points shop",
+    "subtitle": "Trade Moemoe Points for looks, features and perks. Everything belongs to your NextMoe account and works on every site.",
+    "store": "Shop",
+    "mine": "My items",
+    "empty": "The shop is still being set up. Come back in a few days",
+    "zone": "From {site}",
+    "zoneNote": "Only from {domain}, and it works on every site",
+    "shelf": {
+      "codes": {
+        "title": "Perks",
+        "note": "You get the code right away, and it stays in My items"
+      },
+      "perks": {
+        "title": "Features",
+        "note": "Something new your account can do"
+      },
+      "cosmetics": {
+        "title": "Looks",
+        "note": "Shown on every site once you put it on"
+      }
+    },
+    "slot": {
+      "avatar_frame": {
+        "label": "Avatar frames",
+        "empty": "You don't have an avatar frame yet",
+        "remove": "Take off the frame"
+      },
+      "profile_background": {
+        "label": "Profile backgrounds",
+        "empty": "You don't have a profile background yet",
+        "remove": "Take off the background"
+      }
+    },
+    "previewAbout": "About me"
+  },
+  "offer": {
+    "limited": "{count} in total",
+    "leftCodes": "{count} left",
+    "leftItems": "{count} left",
+    "soldCodes": "{count} sold",
+    "soldItems": "{count} sold",
+    "restocked": "Restocked {date}",
+    "limitMonth": "Up to {limit} a month",
+    "limitTotal": "Up to {limit} each",
+    "limitMonthUsed": "Up to {limit} a month, {used} bought",
+    "limitTotalUsed": "Up to {limit} each, {used} bought",
+    "soldOut": "Sold out",
+    "monthFull": "Limit reached this month",
+    "limitFull": "Limit reached",
+    "short": "{count} points short",
+    "buy": "Buy",
+    "days": "{count} days",
+    "owned": "Owned"
+  },
+  "purchase": {
+    "confirmTitle": "Confirm purchase",
+    "doneTitle": "Purchased",
+    "code": "Here is your code for {item}. You can also find it in My items later.",
+    "validUntil": "Valid until {date}",
+    "ok": "OK",
+    "price": "Price",
+    "balance": "Your balance",
+    "after": "Balance after",
+    "noRefund": "A code can't be taken back once it is given out, so there are no refunds.",
+    "submit": "Buy",
+    "termCode": "You get one code right after paying",
+    "termDays": "Lasts {count} days",
+    "termForever": "Yours for good",
+    "bought": "You bought {item}. {next}",
+    "nextWear": "Put it on in My items",
+    "nextAbout": "Write your About me in your profile"
+  },
+  "wallet": {
+    "title": "My Moemoe Points",
+    "history": "History",
+    "hint": "You earn points by checking in, having work accepted, and getting likes"
+  },
+  "wardrobe": {
+    "empty": "You don't have anything yet",
+    "goStore": "Browse the shop",
+    "wearing": "In use",
+    "wear": "Put on",
+    "worn": "It's on, and every site shows it",
+    "takenOff": "Taken off",
+    "until": "Until {date}",
+    "forever": "Forever",
+    "boughtOn": "Bought {date}",
+    "givenOn": "Received {date}",
+    "features": "Features",
+    "writeAbout": "Write it",
+    "codes": "My codes",
+    "code": "Code",
+    "boughtAt": "Bought {date}",
+    "lapsed": "Expired"
+  },
+  "apiError": {
+    "1": "The request is not valid",
+    "2": "That ID is not valid",
+    "3": "Something went wrong on our side",
+    "4": "We couldn't find that",
+    "5": "You don't have access to this",
+    "6": "Too many requests. Please wait a moment",
+    "7": "Some of the values are not valid",
+    "8": "Something is missing from the request",
+    "9": "One of the values has the wrong format",
+    "10": "That didn't work",
+    "10001": "Please sign in first",
+    "10002": "Your sign-in is not valid. Please sign in again",
+    "10003": "Your sign-in has expired. Please sign in again",
+    "10004": "Wrong email or password",
+    "10005": "There is no such user",
+    "10006": "That email already has an account",
+    "10007": "That username is taken",
+    "10008": "You need to reset your password",
+    "10009": "That email address is not valid",
+    "10010": "That code is not right",
+    "10011": "That code has expired",
+    "10012": "You asked for too many codes. Please try again later",
+    "10013": "That is already your email address",
+    "10014": "This account is banned",
+    "10015": "We can't use that email provider yet. Please use a common one such as Gmail, Outlook, iCloud, QQ or NetEase",
+    "10016": "Please confirm it's you before switching to that account",
+    "10017": "This way of signing in is not available",
+    "10018": "That sign-in expired. Please start again",
+    "10019": "That account is linked elsewhere. Please sign in with your password",
+    "10020": "Administrators can't delete their own account. The role has to be removed first",
+    "10021": "You asked for too many codes. Please try again later",
+    "10022": "The username or bio contains advertising or something against the rules. Please change it and try again",
+    "15001": "This app is not registered with us",
+    "15002": "The app's return address is not registered",
+    "15006": "The app asked for a permission it may not have",
+    "15007": "Access was denied",
+    "15009": "This app has to use PKCE",
+    "15010": "The app needs your permission first",
+    "16006": "You don't have enough Moemoe Points",
+    "18006": "These preferences changed in the meantime. Load them again and retry",
+    "18007": "Choose hide, blur or show",
+    "18008": "Please confirm your age first",
+    "19001": "There is no such item",
+    "19002": "This can't be bought right now",
+    "19003": "You already have this",
+    "19004": "You've reached the limit for this item",
+    "19005": "This is sold out",
+    "19006": "You don't have this item",
+    "19012": "You can only do this in the Account Center",
+    "19016": "Get About me from the shop first",
+    "60002": "This did not pass review",
+    "80007": "The file is too large",
+    "80008": "You've reached today's upload limit",
+    "80009": "This file type is not supported",
+    "80010": "We couldn't read that image",
+    "80012": "We couldn't store the image. Please try again",
+    "80015": "Image uploads are not open yet"
+  }
+}

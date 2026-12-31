@@ -1,13 +1,17 @@
+<script setup lang="ts">
+const { t } = useI18n()
+</script>
+
 <template>
   <div class="space-y-8">
     <div>
       <h1
         class="text-foreground text-[1.75rem] leading-tight font-semibold tracking-tight"
       >
-        个人信息
+        {{ t('profile.heading') }}
       </h1>
       <p class="text-default-500 mt-2 text-sm">
-        管理 NextMoe·未萌 账号的资料与安全设置
+        {{ t('profile.subtitle') }}
       </p>
     </div>
 

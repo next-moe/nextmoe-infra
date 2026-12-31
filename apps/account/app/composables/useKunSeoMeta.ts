@@ -28,11 +28,12 @@ export const useKunSeoMeta = (
   options?: NuxtUseHeadOptions
   // eslint-disable-next-line @typescript-eslint/no-invalid-void-type
 ): ActiveHeadEntry<UseSeoMetaInput> | void => {
+  const { t } = useI18n()
   const pageTitle = input.title?.toString() ?? ''
   const fullTitle = pageTitle
-    ? `${pageTitle} - ${account.title}`
-    : account.title
-  const description = input.description?.toString() ?? account.description
+    ? `${pageTitle} - ${t('site.account')}`
+    : t('site.account')
+  const description = input.description?.toString() ?? t('site.description')
   const route = useRoute()
 
   const pageUrl = `${account.domain.main}${route.path}`

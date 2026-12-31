@@ -11,5 +11,3 @@ export const FEDERATION_PROVIDER_MARK: Record<string, string> = {
   hikarinagi: '/federation/hikarinagi.webp'
 }
 
-export const federationLabel = (provider: string) =>
-  FEDERATION_PROVIDER_LABEL[provider] ?? '第三方'

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { AUTH_ART } from '~/constants/auth-art'
 
+const { t } = useI18n()
+const apiMessage = useApiMessage()
 const auth = useAuth()
 const router = useRouter()
 const route = useRoute()
@@ -84,20 +86,19 @@ const isValidName = (name: string): boolean => {
 
 const validateStepOne = (): boolean => {
   if (!isValidName(name.value)) {
-    error.value =
-      '用户名需为 1 到 17 个字符，仅允许字母 / 数字 / 中文 / `!~_@#$%^&*()+=-`，且不可含空格、零宽字符等不可见符号'
+    error.value = t('form.nameRule')
     return false
   }
   if (!email.value || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value)) {
-    error.value = '请输入合法的邮箱地址'
+    error.value = t('form.emailInvalid')
     return false
   }
   if (password.value.length < 6) {
-    error.value = '密码长度至少为 6 位'
+    error.value = t('form.passwordShort')
     return false
   }
   if (password.value !== confirmPassword.value) {
-    error.value = '两次输入的密码不一致'
+    error.value = t('form.passwordMismatch')
     return false
   }
   return true
@@ -114,13 +115,13 @@ const handleSendCode = async () => {
     const response = await auth.sendRegisterCode(name.value, email.value)
     if (response.code === 0) {
       codeSent.value = true
-      success.value = '验证码已发送到你的邮箱，请查收（如未收到请检查垃圾箱）'
+      success.value = t('form.codeSent')
       startCountdown()
     } else {
-      error.value = response.message || '发送失败'
+      error.value = apiMessage(response, t('form.sendFailed'))
     }
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : '发送失败'
+    error.value = e instanceof Error ? e.message : t('form.sendFailed')
   } finally {
     isLoading.value = false
   }
@@ -131,7 +132,7 @@ const handleRegister = async () => {
   success.value = ''
 
   if (!code.value || code.value.length !== 6) {
-    error.value = '请输入 6 位验证码'
+    error.value = t('form.codeRequired')
     return
   }
 
@@ -146,10 +147,10 @@ const handleRegister = async () => {
     if (response.code === 0) {
       navigateAfterRegister()
     } else {
-      error.value = response.message || '注册失败'
+      error.value = apiMessage(response, t('register.failed'))
     }
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : '注册失败'
+    error.value = e instanceof Error ? e.message : t('register.failed')
   } finally {
     isLoading.value = false
   }
@@ -158,45 +159,48 @@ const handleRegister = async () => {
 
 <template>
   <AuthShell :art="AUTH_ART.register">
-    <AuthHeading title="创建账号" subtitle="加入 NextMoe·未萌，只需要一个邮箱" />
+    <AuthHeading
+      :title="t('register.heading')"
+      :subtitle="t('register.subtitle')"
+    />
 
     <form @submit.prevent>
       <div class="space-y-4">
         <KunInput
           v-model="name"
-          label="用户名"
+          :label="t('field.name')"
           type="text"
           size="lg"
-          placeholder="1 到 17 字符"
+          :placeholder="t('field.nameHint')"
           required
           autofocus
           :disabled="codeSent"
         />
         <KunInput
           v-model="email"
-          label="邮箱"
+          :label="t('field.email')"
           type="email"
           size="lg"
-          placeholder="将寄送验证码到此邮箱"
+          :placeholder="t('field.emailCodeHint')"
           required
           :disabled="codeSent"
         />
         <KunInput
           v-model="password"
-          label="密码"
+          :label="t('field.password')"
           type="password"
           size="lg"
-          placeholder="至少 6 位"
+          :placeholder="t('field.passwordRule')"
           required
           reveal-password
           :disabled="codeSent"
         />
         <KunInput
           v-model="confirmPassword"
-          label="确认密码"
+          :label="t('field.passwordAgain')"
           type="password"
           size="lg"
-          placeholder="请再次输入密码"
+          :placeholder="t('field.passwordAgainHint')"
           required
           reveal-password
           :disabled="codeSent"
@@ -205,10 +209,10 @@ const handleRegister = async () => {
         <KunInput
           v-if="codeSent"
           v-model="code"
-          label="验证码"
+          :label="t('field.code')"
           type="text"
           size="lg"
-          placeholder="请输入 6 位验证码"
+          :placeholder="t('field.codeHint')"
           maxlength="6"
           autofocus
         />
@@ -227,7 +231,7 @@ const handleRegister = async () => {
             :disabled="isLoading"
             @click="handleSendCode"
           >
-            {{ isLoading ? '发送中...' : '发送验证码' }}
+            {{ isLoading ? t('form.sending') : t('form.sendCode') }}
           </KunButton>
 
           <template v-else>
@@ -239,7 +243,7 @@ const handleRegister = async () => {
               :disabled="countdown > 0 || isLoading"
               @click="handleSendCode"
             >
-              {{ countdown > 0 ? `${countdown}s` : '重新发送' }}
+              {{ countdown > 0 ? `${countdown}s` : t('form.resend') }}
             </KunButton>
             <KunButton
               type="button"
@@ -250,7 +254,7 @@ const handleRegister = async () => {
               :disabled="isLoading || !code"
               @click="handleRegister"
             >
-              {{ isLoading ? '注册中...' : '确认注册' }}
+              {{ isLoading ? t('register.submitting') : t('register.submit') }}
             </KunButton>
           </template>
         </div>
@@ -260,7 +264,7 @@ const handleRegister = async () => {
     <AuthFederationButtons />
 
     <p class="text-default-500 mt-8 text-center text-sm">
-      已有账号？
+      {{ t('register.haveAccount') }}
       <NuxtLink
         :to="
           redirectUrl
@@ -268,7 +272,7 @@ const handleRegister = async () => {
             : '/auth/login'
         "
         class="text-primary font-medium hover:underline"
-      >立即登录</NuxtLink>
+      >{{ t('register.login') }}</NuxtLink>
     </p>
   </AuthShell>
 </template>

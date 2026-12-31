@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const { t } = useI18n()
+
 const props = defineProps<{
   item: ShopItem | undefined
   userName: string
@@ -47,7 +49,7 @@ const kind = computed(() => props.item?.kind ?? 'avatar_frame')
       />
     </div>
     <div class="space-y-1.5">
-      <p class="text-foreground text-xs font-semibold">关于我</p>
+      <p class="text-foreground text-xs font-semibold">{{ t('shop.previewAbout') }}</p>
       <div class="bg-default-200 h-1.5 w-full rounded-full" />
       <div class="bg-default-200 h-1.5 w-11/12 rounded-full" />
       <div class="bg-default-200 h-1.5 w-3/5 rounded-full" />

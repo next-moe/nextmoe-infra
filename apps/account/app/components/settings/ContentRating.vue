@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import type { NsfwDisplay } from '~~/shared/types/preferences'
-import {
-  NSFW_DISPLAY_LABELS,
-  NSFW_DISPLAY_OPTIONS
-} from '~/constants/preferences'
+import { NSFW_DISPLAYS } from '~/constants/preferences'
 
+const { t } = useI18n()
+const apiMessage = useApiMessage()
 const auth = useAuth()
 const user = auth.user
 const { setNsfwDisplay } = usePreferences()
+
+const options = computed(() =>
+  NSFW_DISPLAYS.map((value) => ({
+    value,
+    label: t(`nsfw.${value}.label`),
+    description: t(`nsfw.${value}.description`)
+  }))
+)
 
 const error = ref('')
 const isSaving = ref(false)
@@ -31,9 +38,12 @@ const handleSelect = async (value: NsfwDisplay) => {
   try {
     const response = await setNsfwDisplay(value)
     if (response.code === 0) {
-      useKunMessage(`已设为「${NSFW_DISPLAY_LABELS[value]}」`, 'success')
+      useKunMessage(
+        t('rating.saved', { choice: t(`nsfw.${value}.label`) }),
+        'success'
+      )
     } else {
-      error.value = response.message || '保存失败'
+      error.value = apiMessage(response, t('common.saveFailed'))
       selected.value = user.value?.nsfw_display ?? 'hide'
     }
   } finally {
@@ -46,20 +56,20 @@ const handleSelect = async (value: NsfwDisplay) => {
   <KunCard class="p-6">
     <h3 class="text-foreground mb-4 text-lg font-semibold">
       <KunIcon name="lucide:shield-check" class="mr-2 inline size-5" />
-      内容分级
+      {{ t('rating.title') }}
     </h3>
 
     <KunRadioGroup
       v-model="selected"
-      label="成人向内容的显示方式"
+      :label="t('rating.label')"
       variant="card"
-      :options="NSFW_DISPLAY_OPTIONS"
+      :options="options"
       :disabled="isSaving"
       @change="handleSelect"
     />
 
     <p class="text-default-400 mt-3 text-xs">
-      该选择跟着账号走，在所有接入 NextMoe 账号的站点上一致生效。
+      {{ t('rating.note') }}
     </p>
 
     <div

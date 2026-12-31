@@ -1,5 +1,6 @@
 <script setup lang="ts">
-useKunDisableSeo('注销账号')
+const { t } = useI18n()
+useKunDisableSeo(t('delete.title'))
 definePageMeta({
   middleware: ['auth'],
 })

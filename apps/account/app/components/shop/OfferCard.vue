@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const { t, locale } = useI18n()
+
 const props = defineProps<{
   offer: ShopOffer
   userName: string
@@ -15,10 +17,10 @@ const title = computed(() =>
   props.offer.rewards.map((r) => r.item.name).join(' + ')
 )
 const isCode = computed(() => lead.value?.item.kind === 'redeem_code')
-const unit = computed(() => (isCode.value ? '张' : '份'))
+const unit = computed(() => (isCode.value ? 'Codes' : 'Items'))
 
 const shortDate = (s: string) =>
-  new Date(s).toLocaleDateString('zh-CN', {
+  new Date(s).toLocaleDateString(locale.value, {
     month: 'long',
     day: 'numeric',
     timeZone: 'Asia/Shanghai'
@@ -27,17 +29,19 @@ const shortDate = (s: string) =>
 const facts = computed(() => {
   const o = props.offer
   const out: string[] = []
-  if (o.stock !== null) out.push(`限量 ${o.stock} 份`)
+  if (o.stock !== null) out.push(t('offer.limited', { count: o.stock }))
   if (o.remaining !== null && o.remaining > 0)
-    out.push(`还剩 ${o.remaining} ${unit.value}`)
-  if (o.sold > 0) out.push(`已售 ${o.sold} ${unit.value}`)
-  if (o.restocked_at) out.push(`${shortDate(o.restocked_at)}补货`)
+    out.push(t(`offer.left${unit.value}`, { count: o.remaining }))
+  if (o.sold > 0) out.push(t(`offer.sold${unit.value}`, { count: o.sold }))
+  if (o.restocked_at)
+    out.push(t('offer.restocked', { date: shortDate(o.restocked_at) }))
   if (o.per_user_limit) {
-    const period = o.limit_period === 'month' ? '每月' : '每人'
+    const limit = o.limit_period === 'month' ? 'limitMonth' : 'limitTotal'
     out.push(
-      props.used
-        ? `${period}限购 ${o.per_user_limit}，已买 ${props.used}`
-        : `${period}限购 ${o.per_user_limit}`
+      t(props.used ? `offer.${limit}Used` : `offer.${limit}`, {
+        limit: o.per_user_limit,
+        used: props.used
+      })
     )
   }
   return out
@@ -45,15 +49,15 @@ const facts = computed(() => {
 
 const action = computed(() => {
   const o = props.offer
-  if (o.remaining === 0) return { label: '已售罄', disabled: true }
+  if (o.remaining === 0) return { label: t('offer.soldOut'), disabled: true }
   if (o.per_user_limit && props.used >= o.per_user_limit)
     return {
-      label: o.limit_period === 'month' ? '本月已买满' : '已达限购',
+      label: o.limit_period === 'month' ? t('offer.monthFull') : t('offer.limitFull'),
       disabled: true
     }
   const short = o.price - props.balance
-  if (short > 0) return { label: `还差 ${short} 点`, disabled: true }
-  return { label: '购买', disabled: false }
+  if (short > 0) return { label: t('offer.short', { count: short }), disabled: true }
+  return { label: t('offer.buy'), disabled: false }
 })
 </script>
 
@@ -77,7 +81,7 @@ const action = computed(() => {
         variant="solid"
         class-name="absolute top-3 right-3"
       >
-        {{ lead.duration_days }} 天
+        {{ t('offer.days', { count: lead.duration_days }) }}
       </KunChip>
     </ShopStage>
 
@@ -98,7 +102,7 @@ const action = computed(() => {
         <KunChip v-if="owned" color="success" size="md">
           <span class="flex items-center gap-1">
             <KunIcon name="lucide:check" class="size-4" />
-            已拥有
+            {{ t('offer.owned') }}
           </span>
         </KunChip>
         <KunButton

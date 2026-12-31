@@ -56,6 +56,7 @@ func (h *OIDCHandler) metadata() fiber.Map {
 		"id_token_signing_alg_values_supported": []string{"RS256"},
 		"token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post", "none"},
 		"code_challenge_methods_supported":      []string{"S256"},
+		"ui_locales_supported":                  []string{"zh-Hans", "en", "ja"},
 		"claims_supported": []string{
 			"iss", "sub", "aud", "exp", "iat", "nonce",
 			"name", "email", "picture", "roles",

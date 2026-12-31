@@ -3,7 +3,13 @@ import type { NuxtError } from '#app'
 
 const props = defineProps<{ error: NuxtError }>()
 
-useKunDisableSeo(props.error.statusCode === 404 ? '页面不存在' : '出错了')
+const { t } = useI18n()
+
+const title = computed(() =>
+  props.error.statusCode === 404 ? t('error.notFound') : t('error.failed')
+)
+
+useKunDisableSeo(title.value)
 
 const handleClear = () => {
   clearError({ redirect: '/' })
@@ -16,13 +22,13 @@ const handleClear = () => {
   >
     <KunCard class="w-full max-w-md p-8 text-center">
       <h1 class="text-foreground text-2xl font-bold">
-        {{ error.statusCode === 404 ? '页面不存在' : '出错了' }}
+        {{ title }}
       </h1>
       <p class="text-default-500 mt-2 text-sm">
         {{ error.statusMessage || error.message }}
       </p>
       <KunButton color="primary" class="mt-6" @click="handleClear">
-        返回首页
+        {{ t('error.home') }}
       </KunButton>
     </KunCard>
   </div>

@@ -212,6 +212,22 @@ func TestAuthorizeHopsAutoConsentClientsToTheSilentRoute(t *testing.T) {
 	wantFrontend(t, r.get(t, "/api/v1/oauth/authorize", r.query(r.manual.ID, nil), ""), r)
 }
 
+func TestAuthorizeCarriesTheLanguageToThePage(t *testing.T) {
+	r := newSilentRig(t)
+	want := "ja en"
+	for name, id := range map[string]string{"auto-consent": r.auto.ID, "consent page": r.manual.ID} {
+		res := r.get(t, "/api/v1/oauth/authorize", r.query(id, map[string]string{"ui_locales": want}), "")
+		if res.location == nil || res.location.Query().Get("ui_locales") != want {
+			t.Errorf("%s: %v, want ui_locales=%q kept", name, res.location, want)
+		}
+	}
+	res := r.silent(t, r.auto.ID, map[string]string{"ui_locales": want}, "")
+	wantFrontend(t, res, r)
+	if res.location.Query().Get("ui_locales") != want {
+		t.Errorf("the silent route dropped ui_locales: %v", res.location)
+	}
+}
+
 func TestSilentAuthorizeAnswersTheClientWithNoPage(t *testing.T) {
 	r := newSilentRig(t)
 	now := time.Now()

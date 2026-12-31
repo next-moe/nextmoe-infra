@@ -1,13 +1,17 @@
+<script setup lang="ts">
+const { t } = useI18n()
+</script>
+
 <template>
   <div class="space-y-8">
     <div>
       <h1
         class="text-foreground text-[1.75rem] leading-tight font-semibold tracking-tight"
       >
-        设置
+        {{ t('layout.settings') }}
       </h1>
       <p class="text-default-500 mt-2 text-sm">
-        管理成人向内容的显示方式，以及各应用替你保存的偏好数据
+        {{ t('settings.subtitle') }}
       </p>
     </div>
 

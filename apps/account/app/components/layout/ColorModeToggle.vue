@@ -6,12 +6,13 @@ withDefaults(
   { size: 'sm' }
 )
 
+const { t } = useI18n()
 const colorMode = useColorMode()
 
 const options = [
-  { value: 'light', label: '浅色', icon: 'lucide:sun' },
-  { value: 'dark', label: '深色', icon: 'lucide:moon' },
-  { value: 'system', label: '跟随系统', icon: 'lucide:monitor' }
+  { value: 'light', label: 'layout.light', icon: 'lucide:sun' },
+  { value: 'dark', label: 'layout.dark', icon: 'lucide:moon' },
+  { value: 'system', label: 'layout.system', icon: 'lucide:monitor' }
 ] as const
 
 const setColorMode = (mode: string) => {
@@ -22,7 +23,12 @@ const setColorMode = (mode: string) => {
 <template>
   <KunPopover position="bottom-end">
     <template #trigger>
-      <KunButton variant="light" :size="size" is-icon-only aria-label="切换主题">
+      <KunButton
+        variant="light"
+        :size="size"
+        is-icon-only
+        :aria-label="t('layout.theme')"
+      >
         <KunIcon name="lucide:sun-moon" :class="size === 'sm' ? 'size-5' : 'size-6'" />
       </KunButton>
     </template>
@@ -40,7 +46,7 @@ const setColorMode = (mode: string) => {
         @click="setColorMode(option.value)"
       >
         <KunIcon :name="option.icon" class="size-4" />
-        <span>{{ option.label }}</span>
+        <span>{{ t(option.label) }}</span>
       </button>
     </div>
   </KunPopover>

@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { account } from '~/config/account'
+import { OG_LOCALES } from '~/constants/og-locale'
+
+const { t, locale } = useI18n()
 
 useHead({
-  htmlAttrs: { lang: 'zh-Hans' },
+  htmlAttrs: { lang: locale },
   titleTemplate: (title) =>
-    title ? `${title} - ${account.titleShort}` : account.title
+    title ? `${title} - ${t('site.account')}` : t('site.account')
 })
 
 useSeoMeta({
-  description: account.description,
+  description: () => t('site.description'),
   themeColor: account.themeColor,
-  ogSiteName: account.name,
-  ogLocale: 'zh_CN',
+  ogSiteName: () => t('site.account'),
+  ogLocale: () => OG_LOCALES[locale.value],
   ogType: 'website'
 })
 </script>

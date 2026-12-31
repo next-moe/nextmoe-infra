@@ -1,5 +1,5 @@
-export const formatDeletionDue = (iso: string) =>
-  new Date(iso).toLocaleString('zh-CN', {
+export const formatDeletionDue = (iso: string, locale: string) =>
+  new Date(iso).toLocaleString(locale, {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

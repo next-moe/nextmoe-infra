@@ -1,5 +1,6 @@
 <script setup lang="ts">
-useKunDisableSeo('重置密码')
+const { t } = useI18n()
+useKunDisableSeo(t('reset.title'))
 definePageMeta({
   layout: 'auth',
 })

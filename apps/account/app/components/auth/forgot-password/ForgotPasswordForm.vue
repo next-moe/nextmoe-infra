@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { AUTH_ART } from '~/constants/auth-art'
 
+const { t } = useI18n()
+const apiMessage = useApiMessage()
 const auth = useAuth()
 
 const email = ref('')
@@ -19,10 +21,10 @@ const handleSubmit = async () => {
     if (response.code === 0) {
       success.value = true
     } else {
-      error.value = response.message || '发送失败'
+      error.value = apiMessage(response, t('form.sendFailed'))
     }
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : '发送失败'
+    error.value = e instanceof Error ? e.message : t('form.sendFailed')
   } finally {
     isLoading.value = false
   }
@@ -34,25 +36,28 @@ const handleSubmit = async () => {
     <template v-if="success">
       <AuthOutcome
         icon="lucide:mail-check"
-        title="请检查你的邮箱"
-        description="如果该邮箱已注册，我们已把密码重置链接寄了过去。链接有效期有限，请尽快使用。"
+        :title="t('forgot.sent')"
+        :description="t('forgot.sentHint')"
       />
       <KunButton color="primary" size="lg" full-width @click="goLogin">
-        返回登录
+        {{ t('forgot.back') }}
       </KunButton>
     </template>
 
     <template v-else>
-      <AuthHeading title="重置密码" subtitle="输入账号绑定的邮箱，我们会寄出重置链接" />
+      <AuthHeading
+        :title="t('forgot.heading')"
+        :subtitle="t('forgot.subtitle')"
+      />
 
       <form @submit.prevent="handleSubmit">
         <div class="space-y-5">
           <KunInput
             v-model="email"
-            label="邮箱"
+            :label="t('field.email')"
             type="email"
             size="lg"
-            placeholder="请输入邮箱"
+            :placeholder="t('field.emailHint')"
             required
             autofocus
           />
@@ -67,15 +72,15 @@ const handleSubmit = async () => {
             :loading="isLoading"
             :disabled="isLoading"
           >
-            {{ isLoading ? '发送中...' : '发送重置链接' }}
+            {{ isLoading ? t('form.sending') : t('forgot.submit') }}
           </KunButton>
         </div>
       </form>
 
       <p class="text-default-500 mt-8 text-center text-sm">
-        想起来了？
+        {{ t('forgot.remembered') }}
         <NuxtLink to="/auth/login" class="text-primary font-medium hover:underline">
-          返回登录
+          {{ t('forgot.back') }}
         </NuxtLink>
       </p>
     </template>

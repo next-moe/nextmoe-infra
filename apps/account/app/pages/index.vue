@@ -1,5 +1,6 @@
 <script setup lang="ts">
-useKunDisableSeo('NextMoe·未萌 账号')
+const { t } = useI18n()
+useKunDisableSeo(t('site.account'))
 definePageMeta({
   layout: false
 })

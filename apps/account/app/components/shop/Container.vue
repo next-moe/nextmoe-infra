@@ -7,6 +7,7 @@ import {
 } from '~/constants/shop'
 import { resolveAvatarUrl } from '~~/shared/utils/resolveImage'
 
+const { t } = useI18n()
 const api = useApi()
 const auth = useAuth()
 const user = auth.user
@@ -17,10 +18,10 @@ const avatarSrc = computed(() =>
 )
 
 const tab = ref('store')
-const tabs: KunTabItem[] = [
-  { value: 'store', textValue: '商店' },
-  { value: 'wardrobe', textValue: '我的物品' }
-]
+const tabs = computed<KunTabItem[]>(() => [
+  { value: 'store', textValue: t('shop.store') },
+  { value: 'wardrobe', textValue: t('shop.mine') }
+])
 
 const offers = ref<ShopOffer[]>([])
 const inventory = ref<ShopInventory | null>(null)
@@ -58,6 +59,8 @@ const shelves = computed(() => {
   const shared = offers.value.filter((o) => !o.site)
   const byKind = SHOP_SHELVES.map((shelf) => ({
     ...shelf,
+    title: t(`shop.shelf.${shelf.key}.title`),
+    note: t(`shop.shelf.${shelf.key}.note`),
     offers: shared.filter(
       (o) =>
         SHOP_KIND_SHELF[o.rewards[0]?.item.kind ?? 'avatar_frame'] === shelf.key
@@ -72,8 +75,8 @@ const shelves = computed(() => {
   }
   const zones = [...bySite.values()].map((g) => ({
     key: `site-${g.site.id}`,
-    title: `${g.site.name} 专区`,
-    note: `${g.site.domain} 独家，买到后所有站点都能用`,
+    title: t('shop.zone', { site: g.site.name }),
+    note: t('shop.zoneNote', { domain: g.site.domain }),
     icon: 'lucide:store',
     tint: SHOP_SITE_SHELF_TINT,
     offers: g.offers
@@ -105,11 +108,10 @@ const onEquipped = async () => {
         <h1
           class="text-foreground text-[1.75rem] leading-tight font-semibold tracking-tight"
         >
-          萌萌点商店
+          {{ t('shop.title') }}
         </h1>
         <p class="text-default-500 mt-2 text-sm leading-relaxed">
-          用萌萌点换装扮、功能和福利。买到的东西属于你的 NextMoe·未萌
-          账号，在所有站点通用。
+          {{ t('shop.subtitle') }}
         </p>
       </div>
       <ShopWallet :balance="balance" class="w-full sm:w-auto" />
@@ -143,7 +145,7 @@ const onEquipped = async () => {
         class="text-default-400 flex flex-col items-center gap-3 py-16 text-sm"
       >
         <KunIcon name="lucide:gift" class="size-8" />
-        商店还在准备中，过几天再来看看吧
+        {{ t('shop.empty') }}
       </div>
       <div v-else class="space-y-12">
         <ShopShelf

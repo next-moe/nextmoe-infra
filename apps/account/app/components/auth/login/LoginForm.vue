@@ -1,28 +1,29 @@
 <script setup lang="ts">
 import { AUTH_ART } from '~/constants/auth-art'
 
+const { t } = useI18n()
+const apiMessage = useApiMessage()
 const auth = useAuth()
 const router = useRouter()
 const route = useRoute()
 
-const FEDERATION_ERROR_MESSAGES: Record<string, string> = {
-  federation_denied: '已取消第三方授权',
-  federation_state: '第三方登录已过期，请重新尝试',
-  federation_failed: '第三方登录失败，请稍后重试或使用密码登录',
-  federation_banned: '账号已被封禁',
-  // The gate that emits this is hasAdminOrRen in federation_service.go — it
-  // covers ren too, so the copy cannot name a single role.
-  federation_stepup: '该账号权限较高，请使用密码登录',
-  federation_conflict:
-    '该邮箱对应的账号已绑定其他同类第三方账号，请使用密码登录',
-  federation_disabled: '该第三方登录方式未启用'
-}
+// federation_stepup comes from hasAdminOrRen in federation_service.go — it
+// covers ren too, so its text cannot name a single role.
+const FEDERATION_ERRORS = [
+  'federation_denied',
+  'federation_state',
+  'federation_failed',
+  'federation_banned',
+  'federation_stepup',
+  'federation_conflict',
+  'federation_disabled'
+]
 
 const account = ref((route.query.account as string) || '')
 const password = ref('')
 const error = ref(
-  typeof route.query.error === 'string'
-    ? (FEDERATION_ERROR_MESSAGES[route.query.error] ?? '')
+  FEDERATION_ERRORS.includes(String(route.query.error))
+    ? t(`login.error.${route.query.error}`)
     : ''
 )
 const isLoading = ref(false)
@@ -62,7 +63,7 @@ const handleSubmit = async () => {
     const prevUuid = auth.user.value?.uuid
     const response = await auth.login(account.value, password.value)
     if (response.code !== 0) {
-      error.value = response.message || '登录失败'
+      error.value = apiMessage(response, t('login.failed'))
       return
     }
 
@@ -73,11 +74,11 @@ const handleSubmit = async () => {
       return
     }
     if (!redirectUrl.value && forceLogin.value && prevUuid) {
-      useKunMessage(`已切换到「${next.name}」`, 'success')
+      useKunMessage(t('login.switched', { name: next.name }), 'success')
     }
     navigateAfterLogin()
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : '登录失败'
+    error.value = e instanceof Error ? e.message : t('login.failed')
   } finally {
     isLoading.value = false
   }
@@ -86,10 +87,7 @@ const handleSubmit = async () => {
 const goBack = () => router.back()
 
 onMounted(async () => {
-  if (
-    typeof route.query.error === 'string' &&
-    FEDERATION_ERROR_MESSAGES[route.query.error]
-  ) {
+  if (FEDERATION_ERRORS.includes(String(route.query.error))) {
     const nextQuery = { ...route.query }
     delete nextQuery.error
     await router.replace({ query: nextQuery })
@@ -104,9 +102,9 @@ onMounted(async () => {
 <template>
   <AuthShell :art="AUTH_ART.login">
     <AuthHeading
-      :title="forceLogin ? '登录其他账号' : '欢迎回来'"
+      :title="forceLogin ? t('login.other') : t('login.welcome')"
       :subtitle="
-        forceLogin ? '登录另一个账号以添加或切换' : '使用 NextMoe·未萌 账号继续'
+        forceLogin ? t('login.otherSubtitle') : t('login.subtitle')
       "
     />
 
@@ -114,10 +112,12 @@ onMounted(async () => {
       v-if="sameAccountName"
       class="border-default-200 bg-default-50 mb-6 rounded-xl border p-4 text-sm"
     >
-      <p class="text-foreground">
-        这已是你当前登录的账号「<span class="font-medium">{{ sameAccountName }}</span>」
-      </p>
-      <p class="text-default-500 mt-1">想换一个账号？在下方重新输入即可。</p>
+      <i18n-t keypath="login.same" tag="p" class="text-foreground" scope="global">
+        <template #name>
+          <span class="font-medium">{{ sameAccountName }}</span>
+        </template>
+      </i18n-t>
+      <p class="text-default-500 mt-1">{{ t('login.sameHint') }}</p>
       <KunButton
         color="primary"
         variant="flat"
@@ -125,7 +125,7 @@ onMounted(async () => {
         class="mt-3"
         @click="redirectUrl ? navigateAfterLogin() : goBack()"
       >
-        {{ redirectUrl ? '继续访问应用' : '返回' }}
+        {{ redirectUrl ? t('login.continue') : t('login.back') }}
       </KunButton>
     </div>
 
@@ -133,10 +133,10 @@ onMounted(async () => {
       <div class="space-y-5">
         <KunInput
           v-model="account"
-          label="账号"
+          :label="t('field.account')"
           type="text"
           size="lg"
-          placeholder="邮箱或用户名"
+          :placeholder="t('field.accountHint')"
           required
           autofocus
         />
@@ -144,10 +144,10 @@ onMounted(async () => {
         <div>
           <KunInput
             v-model="password"
-            label="密码"
+            :label="t('field.password')"
             type="password"
             size="lg"
-            placeholder="请输入密码"
+            :placeholder="t('field.passwordHint')"
             required
             reveal-password
           />
@@ -156,7 +156,7 @@ onMounted(async () => {
               to="/auth/forgot-password"
               class="text-default-400 hover:text-primary text-xs transition-colors"
             >
-              忘记密码？
+              {{ t('login.forgot') }}
             </NuxtLink>
           </div>
         </div>
@@ -171,7 +171,7 @@ onMounted(async () => {
           :loading="isLoading"
           :disabled="isLoading"
         >
-          {{ isLoading ? '登录中...' : '登录' }}
+          {{ isLoading ? t('login.submitting') : t('login.submit') }}
         </KunButton>
       </div>
     </form>
@@ -179,7 +179,7 @@ onMounted(async () => {
     <AuthFederationButtons />
 
     <p class="text-default-500 mt-8 text-center text-sm">
-      还没有账号？
+      {{ t('login.noAccount') }}
       <NuxtLink
         :to="
           redirectUrl
@@ -187,7 +187,7 @@ onMounted(async () => {
             : '/auth/register'
         "
         class="text-primary font-medium hover:underline"
-      >立即注册</NuxtLink>
+      >{{ t('login.register') }}</NuxtLink>
     </p>
   </AuthShell>
 </template>

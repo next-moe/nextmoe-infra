@@ -2,6 +2,8 @@
 import { resolveAvatarUrl } from '~~/shared/utils/resolveImage'
 import { roleColor, roleLabel, primaryRole, needsStepUp } from '~/constants/roles'
 
+const { t } = useI18n()
+
 const props = defineProps<{
   sessions: BagSession[]
   clientName?: string
@@ -27,12 +29,21 @@ const isSwitching = computed(() => !!props.switchingSub)
       <div class="bg-primary-50 mx-auto mb-4 inline-flex size-14 items-center justify-center rounded-2xl">
         <KunIcon name="lucide:users" class="text-primary size-7" />
       </div>
-      <h1 class="text-foreground text-xl font-bold">选择账号</h1>
-      <p class="text-default-500 mt-2 text-sm">
-        继续访问
-        <span v-if="clientName" class="text-foreground font-medium">「{{ clientName }}」</span>
-        <span v-else class="text-foreground font-medium">应用</span>
-      </p>
+      <h1 class="text-foreground text-xl font-bold">{{ t('chooser.title') }}</h1>
+      <i18n-t
+        keypath="chooser.continue"
+        tag="p"
+        class="text-default-500 mt-2 text-sm"
+        scope="global"
+      >
+        <template #app>
+          <span class="text-foreground font-medium">{{
+            clientName
+              ? t('authorize.appName', { name: clientName })
+              : t('authorize.app')
+          }}</span>
+        </template>
+      </i18n-t>
     </div>
 
     <ul class="space-y-2">
@@ -57,7 +68,7 @@ const isSwitching = computed(() => !!props.switchingSub)
                 variant="flat"
                 size="sm"
               >
-                {{ roleLabel(primaryRole(session.roles)) }}
+                {{ t(roleLabel(primaryRole(session.roles))) }}
               </KunChip>
               <KunChip
                 v-if="session.active"
@@ -65,7 +76,7 @@ const isSwitching = computed(() => !!props.switchingSub)
                 variant="flat"
                 size="sm"
               >
-                当前
+                {{ t('switcher.current') }}
               </KunChip>
             </div>
             <p class="text-default-400 truncate text-sm">{{ session.email }}</p>
@@ -73,7 +84,7 @@ const isSwitching = computed(() => !!props.switchingSub)
               v-if="!session.active && needsStepUp(session.roles)"
               class="text-warning text-xs"
             >
-              切换管理员账号需要重新登录
+              {{ t('switcher.stepUp') }}
             </p>
           </div>
           <KunIcon
@@ -101,7 +112,7 @@ const isSwitching = computed(() => !!props.switchingSub)
       <span class="border-default-200 text-default-400 flex size-10 shrink-0 items-center justify-center rounded-full border border-dashed">
         <KunIcon name="lucide:plus" class="size-5" />
       </span>
-      <span class="text-default-500 font-medium">使用其他账号登录</span>
+      <span class="text-default-500 font-medium">{{ t('chooser.other') }}</span>
     </button>
   </div>
 </template>

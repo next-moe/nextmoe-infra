@@ -97,6 +97,7 @@
 | code_challenge | 否 | PKCE code challenge |
 | code_challenge_method | 否 | `S256`（默认）或 `plain` |
 | prompt | 否 | `login` = 强制重新登录（即使 OP 仍有会话也不静默放行）；见 [07-logout.md](./07-logout.md) |
+| ui_locales | 否 | 登录、注册、授权页用哪种语言，BCP 47 标签，按喜好排列、空格分隔，例如 `ja en`。目前支持 `zh-Hans`、`en`、`ja`（discovery 的 `ui_locales_supported`），都不认识时忽略，不报错。不带时用用户在账号中心选过的语言，再按浏览器语言。`/oauth/logout` 也接受 |
 
 **成功响应**：HTTP 302 重定向到 `redirect_uri?code=xxx&state=xxx`
 

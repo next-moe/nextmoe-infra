@@ -1,5 +1,6 @@
 <script setup lang="ts">
-useKunDisableSeo('设置')
+const { t } = useI18n()
+useKunDisableSeo(t('layout.settings'))
 definePageMeta({
   middleware: ['auth']
 })
