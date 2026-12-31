@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const { t } = useI18n()
+const apiMessage = useApiMessage()
 const auth = useAuth()
 const userStore = useUserStore()
 
@@ -28,7 +30,7 @@ const handleSendCode = async () => {
   success.value = ''
 
   if (!newEmail.value) {
-    error.value = '请输入新邮箱'
+    error.value = t('email.newRequired')
     return
   }
 
@@ -37,13 +39,13 @@ const handleSendCode = async () => {
     const response = await auth.sendEmailChangeCode(newEmail.value)
     if (response.code === 0) {
       codeSent.value = true
-      success.value = '验证码已发送到当前邮箱，请查收'
+      success.value = t('email.codeSent')
       startCountdown()
     } else {
-      error.value = response.message || '发送失败'
+      error.value = apiMessage(response, t('form.sendFailed'))
     }
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : '发送失败'
+    error.value = e instanceof Error ? e.message : t('form.sendFailed')
   } finally {
     isLoading.value = false
   }
@@ -54,7 +56,7 @@ const handleChangeEmail = async () => {
   success.value = ''
 
   if (!code.value || code.value.length !== 6) {
-    error.value = '请输入 6 位验证码'
+    error.value = t('form.codeRequired')
     return
   }
 
@@ -62,7 +64,7 @@ const handleChangeEmail = async () => {
   try {
     const response = await auth.changeEmail(code.value, newEmail.value)
     if (response.code === 0) {
-      success.value = '邮箱修改成功'
+      success.value = t('email.done')
       if (userStore.user) {
         userStore.setUser({ ...userStore.user, email: newEmail.value })
       }
@@ -70,10 +72,10 @@ const handleChangeEmail = async () => {
       newEmail.value = ''
       code.value = ''
     } else {
-      error.value = response.message || '修改失败'
+      error.value = apiMessage(response, t('common.changeFailed'))
     }
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : '修改失败'
+    error.value = e instanceof Error ? e.message : t('common.changeFailed')
   } finally {
     isLoading.value = false
   }
@@ -88,19 +90,19 @@ onUnmounted(() => {
   <KunCard class="p-6">
     <h3 class="mb-4 text-lg font-semibold text-foreground">
       <KunIcon name="lucide:mail" class="mr-2 inline size-5" />
-      修改邮箱
+      {{ t('email.title') }}
     </h3>
 
     <p class="text-default-400 mb-4 text-sm">
-      当前邮箱：{{ auth.user.value?.email }}
+      {{ t('email.current', { email: auth.user.value?.email }) }}
     </p>
 
     <div class="space-y-4">
       <KunInput
         v-model="newEmail"
-        label="新邮箱"
+        :label="t('email.new')"
         type="email"
-        placeholder="请输入新邮箱地址"
+        :placeholder="t('email.newHint')"
         :disabled="codeSent && countdown > 0"
         autocomplete="email"
       />
@@ -108,9 +110,9 @@ onUnmounted(() => {
       <div v-if="codeSent" class="space-y-4">
         <KunInput
           v-model="code"
-          label="验证码"
+          :label="t('field.code')"
           type="text"
-          placeholder="请输入 6 位验证码"
+          :placeholder="t('field.codeHint')"
           maxlength="6"
           autocomplete="one-time-code"
         />
@@ -133,7 +135,7 @@ onUnmounted(() => {
           @click="handleSendCode"
         >
           <KunIcon v-if="isLoading" name="lucide:loader-circle" class="mr-2 size-4 animate-spin" />
-          发送验证码
+          {{ t('form.sendCode') }}
         </KunButton>
 
         <template v-else>
@@ -142,7 +144,7 @@ onUnmounted(() => {
             :disabled="countdown > 0 || isLoading"
             @click="handleSendCode"
           >
-            {{ countdown > 0 ? `${countdown}s` : '重新发送' }}
+            {{ countdown > 0 ? `${countdown}s` : t('form.resend') }}
           </KunButton>
           <KunButton
             color="primary"
@@ -151,7 +153,7 @@ onUnmounted(() => {
             @click="handleChangeEmail"
           >
             <KunIcon v-if="isLoading" name="lucide:loader-circle" class="mr-2 size-4 animate-spin" />
-            确认修改
+            {{ t('email.submit') }}
           </KunButton>
         </template>
       </div>

@@ -4,8 +4,9 @@ name: typecheck
 # type error could sit on main indefinitely: apps/developer carried 155 of them
 # (its generated vocabularies-zh.ts declared `description` required while the
 # generator omits the key whenever the registry has no description) and no job
-# noticed. Types are the only check account/admin/developer have; apps/editor
-# also runs its vitest suite (the BFF's auth and proxy rules) here.
+# noticed. Types are the only check admin/developer have; apps/editor
+# also runs its vitest suite (the BFF's auth and proxy rules) here, and
+# apps/account the one that compares its three languages key by key.
 #
 # Sibling gates: openapi-types.yml covers spec -> generated TS, docs-model.yml
 # covers spec -> portal docs model. Both diff committed artifacts; neither
@@ -51,3 +52,5 @@ jobs:
         run: pnpm -r --parallel run typecheck
       - name: Editor unit tests
         run: pnpm -F ./apps/editor run test
+      - name: Account unit tests
+        run: pnpm -F ./apps/account run test

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { AUTH_ART } from '~/constants/auth-art'
 
+const { t } = useI18n()
+const apiMessage = useApiMessage()
 const auth = useAuth()
 const route = useRoute()
 const router = useRouter()
@@ -18,15 +20,15 @@ const handleSubmit = async () => {
   error.value = ''
 
   if (!token.value) {
-    error.value = '无效的重置链接'
+    error.value = t('reset.badLink')
     return
   }
   if (password.value !== confirmPassword.value) {
-    error.value = '两次输入的密码不一致'
+    error.value = t('form.passwordMismatch')
     return
   }
   if (password.value.length < 6) {
-    error.value = '密码长度至少为 6 位'
+    error.value = t('form.passwordShort')
     return
   }
 
@@ -37,10 +39,10 @@ const handleSubmit = async () => {
       success.value = true
       setTimeout(() => router.push('/auth/login'), 3000)
     } else {
-      error.value = response.message || '重置失败'
+      error.value = apiMessage(response, t('reset.failed'))
     }
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : '重置失败'
+    error.value = e instanceof Error ? e.message : t('reset.failed')
   } finally {
     isLoading.value = false
   }
@@ -48,7 +50,7 @@ const handleSubmit = async () => {
 
 onMounted(() => {
   if (!token.value) {
-    error.value = '无效的重置链接，请重新申请。'
+    error.value = t('reset.badLinkHint')
   }
 })
 </script>
@@ -58,35 +60,38 @@ onMounted(() => {
     <template v-if="success">
       <AuthOutcome
         icon="lucide:shield-check"
-        title="密码已更新"
-        description="正在带你回到登录页面。其他设备上的登录状态需要用新密码重新建立。"
+        :title="t('reset.done')"
+        :description="t('reset.doneHint')"
       />
       <KunButton color="primary" size="lg" full-width @click="goLogin">
-        立即登录
+        {{ t('reset.login') }}
       </KunButton>
     </template>
 
     <template v-else>
-      <AuthHeading title="设置新密码" subtitle="设置完成后，其他设备需要重新登录" />
+      <AuthHeading
+        :title="t('reset.heading')"
+        :subtitle="t('reset.subtitle')"
+      />
 
       <form @submit.prevent="handleSubmit">
         <div class="space-y-5">
           <KunInput
             v-model="password"
-            label="新密码"
+            :label="t('field.newPassword')"
             type="password"
             size="lg"
-            placeholder="至少 6 位"
+            :placeholder="t('field.passwordRule')"
             required
             autofocus
             reveal-password
           />
           <KunInput
             v-model="confirmPassword"
-            label="确认密码"
+            :label="t('field.passwordAgain')"
             type="password"
             size="lg"
-            placeholder="请再次输入新密码"
+            :placeholder="t('field.newPasswordAgainHint')"
             required
             reveal-password
           />
@@ -101,18 +106,18 @@ onMounted(() => {
             :loading="isLoading"
             :disabled="isLoading || !token"
           >
-            {{ isLoading ? '重置中...' : '重置密码' }}
+            {{ isLoading ? t('reset.submitting') : t('reset.submit') }}
           </KunButton>
         </div>
       </form>
 
       <p class="text-default-500 mt-8 text-center text-sm">
-        链接失效了？
+        {{ t('reset.expired') }}
         <NuxtLink
           to="/auth/forgot-password"
           class="text-primary font-medium hover:underline"
         >
-          重新申请
+          {{ t('reset.again') }}
         </NuxtLink>
       </p>
     </template>

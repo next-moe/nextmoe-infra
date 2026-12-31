@@ -1,5 +1,6 @@
 <script setup lang="ts">
-useKunDisableSeo('OAuth 授权')
+const { t } = useI18n()
+useKunDisableSeo(t('authorize.title'))
 definePageMeta({
   layout: 'auth',
 })

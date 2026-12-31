@@ -1,6 +1,10 @@
+import { OG_LOCALES } from '~/constants/og-locale'
+
 export const useKunDisableSeo = (title: string) => {
+  const { locale } = useI18n()
+
   useHead({
-    htmlAttrs: { lang: 'zh-Hans' },
+    htmlAttrs: { lang: locale },
     meta: [
       { name: 'title', content: '' },
       { name: 'robots', content: 'noindex, nofollow' },
@@ -9,7 +13,7 @@ export const useKunDisableSeo = (title: string) => {
       schemaOrg: {
         host: '',
         path: '',
-        inLanguage: 'zh-Hans',
+        inLanguage: locale.value,
       },
     },
   })
@@ -20,7 +24,7 @@ export const useKunDisableSeo = (title: string) => {
     themeColor: '',
 
     ogDescription: '',
-    ogLocale: 'zh_CN',
+    ogLocale: () => OG_LOCALES[locale.value],
     ogTitle: '',
     ogSiteName: '',
     ogType: 'website',

@@ -6,6 +6,8 @@ interface UploadResponse<T> {
 
 // Multipart, so it cannot go through useApi (that one JSON-encodes every body).
 export const useImageUpload = () => {
+  const { t, locale } = useI18n()
+  const apiMessage = useApiMessage()
   const uploading = ref(false)
   const error = ref('')
 
@@ -38,16 +40,24 @@ export const useImageUpload = () => {
       if (res.code === 0 && res.data) {
         return res.data
       }
-      error.value = res.message || '上传失败'
+      error.value = apiMessage(res, t('common.uploadFailed'))
       return null
     } catch (err) {
       const e = err as {
-        data?: { message?: string }
+        data?: { code?: number; message?: string }
         statusMessage?: string
         message?: string
       }
-      error.value =
-        e?.data?.message || e?.statusMessage || e?.message || '网络错误'
+      if (e?.data?.code) {
+        error.value = apiMessage(
+          { code: e.data.code, message: e.data.message },
+          t('common.uploadFailed')
+        )
+      } else {
+        const said = e?.data?.message || e?.statusMessage || e?.message
+        error.value =
+          (locale.value === 'zh-Hans' && said) || t('common.networkError')
+      }
       return null
     } finally {
       uploading.value = false

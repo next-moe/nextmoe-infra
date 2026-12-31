@@ -1,0 +1,517 @@
+{
+  "site": {
+    "name": "NextMoe·未萌",
+    "account": "NextMoe·未萌 账号",
+    "center": "账号中心",
+    "description": "统一 NextMoe 站点集群用户与服务的账户中心"
+  },
+  "common": {
+    "loading": "加载中...",
+    "cancel": "取消",
+    "delete": "删除",
+    "networkError": "网络错误",
+    "uploadFailed": "上传失败",
+    "loadFailed": "读取失败",
+    "deleteFailed": "删除失败",
+    "saveFailed": "保存失败",
+    "changeFailed": "修改失败",
+    "updateFailed": "更新失败",
+    "user": "用户",
+    "listSeparator": "、"
+  },
+  "error": {
+    "notFound": "页面不存在",
+    "failed": "出错了",
+    "home": "返回首页"
+  },
+  "layout": {
+    "profile": "资料",
+    "shop": "商店",
+    "settings": "设置",
+    "language": "切换语言",
+    "theme": "切换主题",
+    "light": "浅色",
+    "dark": "深色",
+    "system": "跟随系统",
+    "terms": "服务条款",
+    "privacy": "隐私政策"
+  },
+  "switcher": {
+    "menu": "账号菜单",
+    "switch": "切换账号",
+    "stepUp": "切换管理员账号需要重新登录",
+    "current": "当前",
+    "empty": "暂无其他账号",
+    "add": "添加账号",
+    "logout": "退出当前账号",
+    "logoutAll": "退出全部账号"
+  },
+  "art": {
+    "login": {
+      "headline": "一个账号，通行所有站点",
+      "caption": "论坛、补丁、图鉴、表情包，登录一次就够了。"
+    },
+    "register": {
+      "headline": "从这里开始",
+      "caption": "创建 NextMoe 账号，你的收藏与足迹会跟着你走。"
+    },
+    "authorize": {
+      "headline": "你决定交出什么",
+      "caption": "每一项权限都写在下面，随时可以收回。"
+    },
+    "forgot": {
+      "headline": "信会寄到你手上",
+      "caption": "重置链接只发往账号绑定的邮箱。"
+    },
+    "reset": {
+      "headline": "换一把新钥匙",
+      "caption": "设置新密码后，其他设备需要重新登录。"
+    },
+    "federation": {
+      "headline": "同一个你",
+      "caption": "第三方身份与 NextMoe 账号在此合为一个。"
+    },
+    "farewell": {
+      "headline": "下次见",
+      "caption": "正在清除这台设备上的登录状态。"
+    }
+  },
+  "field": {
+    "account": "账号",
+    "accountHint": "邮箱或用户名",
+    "name": "用户名",
+    "nameHint": "1 到 17 字符",
+    "email": "邮箱",
+    "emailHint": "请输入邮箱",
+    "emailCodeHint": "将寄送验证码到此邮箱",
+    "password": "密码",
+    "passwordHint": "请输入密码",
+    "passwordRule": "至少 6 位",
+    "passwordAgain": "确认密码",
+    "passwordAgainHint": "请再次输入密码",
+    "newPassword": "新密码",
+    "newPasswordAgainHint": "请再次输入新密码",
+    "code": "验证码",
+    "codeHint": "请输入 6 位验证码"
+  },
+  "form": {
+    "nameRule": "用户名需为 1 到 17 个字符，仅允许字母 / 数字 / 中文 / `!~_{'@'}#$%^&*()+=-`，且不可含空格、零宽字符等不可见符号",
+    "emailInvalid": "请输入合法的邮箱地址",
+    "passwordShort": "密码长度至少为 6 位",
+    "passwordMismatch": "两次输入的密码不一致",
+    "codeRequired": "请输入 6 位验证码",
+    "codeSent": "验证码已发送到你的邮箱，请查收（如未收到请检查垃圾箱）",
+    "sendCode": "发送验证码",
+    "resend": "重新发送",
+    "sending": "发送中...",
+    "sendFailed": "发送失败"
+  },
+  "login": {
+    "title": "登录",
+    "description": "登录 NextMoe·未萌 账号",
+    "welcome": "欢迎回来",
+    "subtitle": "使用 NextMoe·未萌 账号继续",
+    "other": "登录其他账号",
+    "otherSubtitle": "登录另一个账号以添加或切换",
+    "same": "这已是你当前登录的账号「{name}」",
+    "sameHint": "想换一个账号？在下方重新输入即可。",
+    "continue": "继续访问应用",
+    "back": "返回",
+    "forgot": "忘记密码？",
+    "submit": "登录",
+    "submitting": "登录中...",
+    "failed": "登录失败",
+    "noAccount": "还没有账号？",
+    "register": "立即注册",
+    "switched": "已切换到「{name}」",
+    "thirdParty": "或使用第三方账号",
+    "with": "使用 {provider} 继续",
+    "error": {
+      "federation_denied": "已取消第三方授权",
+      "federation_state": "第三方登录已过期，请重新尝试",
+      "federation_failed": "第三方登录失败，请稍后重试或使用密码登录",
+      "federation_banned": "账号已被封禁",
+      "federation_stepup": "该账号权限较高，请使用密码登录",
+      "federation_conflict": "该邮箱对应的账号已绑定其他同类第三方账号，请使用密码登录",
+      "federation_disabled": "该第三方登录方式未启用"
+    }
+  },
+  "register": {
+    "title": "注册",
+    "description": "创建 NextMoe·未萌 账号",
+    "heading": "创建账号",
+    "subtitle": "加入 NextMoe·未萌，只需要一个邮箱",
+    "submit": "确认注册",
+    "submitting": "注册中...",
+    "failed": "注册失败",
+    "haveAccount": "已有账号？",
+    "login": "立即登录"
+  },
+  "federation": {
+    "title": "完成注册",
+    "other": "第三方",
+    "subtitle": "通过 {provider} 登录还差一步",
+    "expired": "链接已过期",
+    "expiredHint": "第三方登录的这一步有时效，请回到登录页重新发起一次。",
+    "back": "返回登录",
+    "verified": "来自 {provider} 的已验证邮箱"
+  },
+  "forgot": {
+    "title": "忘记密码",
+    "description": "重置 NextMoe·未萌 账号密码",
+    "heading": "重置密码",
+    "subtitle": "输入账号绑定的邮箱，我们会寄出重置链接",
+    "submit": "发送重置链接",
+    "sent": "请检查你的邮箱",
+    "sentHint": "如果该邮箱已注册，我们已把密码重置链接寄了过去。链接有效期有限，请尽快使用。",
+    "remembered": "想起来了？",
+    "back": "返回登录"
+  },
+  "reset": {
+    "title": "重置密码",
+    "heading": "设置新密码",
+    "subtitle": "设置完成后，其他设备需要重新登录",
+    "submit": "重置密码",
+    "submitting": "重置中...",
+    "failed": "重置失败",
+    "badLink": "无效的重置链接",
+    "badLinkHint": "无效的重置链接，请重新申请。",
+    "done": "密码已更新",
+    "doneHint": "正在带你回到登录页面。其他设备上的登录状态需要用新密码重新建立。",
+    "login": "立即登录",
+    "expired": "链接失效了？",
+    "again": "重新申请"
+  },
+  "logout": {
+    "title": "登出",
+    "heading": "正在登出",
+    "hint": "正在清除登录状态并返回来源站点"
+  },
+  "authorize": {
+    "title": "OAuth 授权",
+    "app": "应用",
+    "appName": "「{name}」",
+    "badCallback": "回调地址未通过校验，未跳转",
+    "missingParams": "缺少必要的 OAuth 参数",
+    "switchFailed": "切换账号失败，请重试",
+    "failed": "授权失败",
+    "impossible": "无法完成授权",
+    "loginNeeded": "需要登录后授权",
+    "wants": "{app}请求访问你的账户",
+    "someApp": "一个应用请求访问你的账户",
+    "autoAfterLogin": "登录后将自动完成授权，无需额外操作",
+    "loginContinue": "登录后继续",
+    "returning": "正在跳转回应用...",
+    "request": "授权请求",
+    "asking": "{app}正在请求访问你的账户",
+    "thirdParty": "这是{kind}，由站外开发者注册，不隶属于 NextMoe。应用名称与图标由开发者自行填写，请确认你信任它再继续。",
+    "thirdPartyKind": "第三方应用",
+    "reads": "将读取以下账号信息",
+    "unset": "未设置",
+    "actions": "将获得以下操作权限",
+    "notShared": "另附带资料的最后更新时间；你的密码与登录凭证不会共享。",
+    "approve": "同意授权",
+    "approving": "授权中...",
+    "deny": "拒绝",
+    "returnTo": "授权后将跳转回 {address}"
+  },
+  "chooser": {
+    "title": "选择账号",
+    "continue": "继续访问{app}",
+    "other": "使用其他账号登录"
+  },
+  "claim": {
+    "picture": "头像",
+    "name": "昵称",
+    "email": "邮箱",
+    "content": "内容分级偏好",
+    "sub": "账号标识",
+    "roles": "账号角色"
+  },
+  "scope": {
+    "openid": "身份标识",
+    "profile": "用户资料 (昵称、头像)",
+    "email": "邮箱地址",
+    "playtime:read": "读取你的游戏时长记录",
+    "playtime:write": "记录你的游戏时长",
+    "folder:read": "读取你的收藏夹 (含私密收藏夹)",
+    "folder:write": "管理你的收藏夹 (创建、修改、增删收藏)",
+    "history:read": "读取你在各个站点的浏览记录 (需你先开启跨站共享)",
+    "catalog:edit": "以你的名义提交目录条目的编辑提案",
+    "catalog:read": "以你的名义读取公开目录数据 (计入你的每日配额)",
+    "image:upload": "以你的名义上传图片",
+    "artifact:upload": "以你的名义上传文件",
+    "preferences": "读写你在本应用里的界面偏好（以及全站通用偏好）",
+    "chat:read": "读取你的私信和群聊",
+    "chat:write": "以你的身份收发私信和群聊消息",
+    "og:registry": "读取所有站点的分享图签名密钥（只给分享图服务）"
+  },
+  "role": {
+    "ren": "莲",
+    "admin": "管理员",
+    "moderator": "版主",
+    "creator": "创作者",
+    "user": "用户"
+  },
+  "nsfw": {
+    "hide": {
+      "label": "隐藏",
+      "description": "成人向内容完全不出现在列表与详情里"
+    },
+    "blur": {
+      "label": "模糊",
+      "description": "成人向内容以模糊封面出现，点击后才展开"
+    },
+    "show": {
+      "label": "显示",
+      "description": "成人向内容与其他内容一样直接展示"
+    }
+  },
+  "delete": {
+    "title": "注销账号",
+    "subtitle": "注销针对整个 NextMoe·未萌 账号，所有接入的站点和 App 会一起失去这个账号。",
+    "scheduled": "注销已排期",
+    "due": "账号将于 {time} 注销。在此之前账号照常可用，撤销后一切保持原样。",
+    "undo": "撤销注销",
+    "undone": "已撤销注销",
+    "undoFailed": "撤销失败",
+    "after": "注销后",
+    "effect": {
+      "identity": "用户名、邮箱、头像、简介会被清除，账号无法再登录",
+      "federation": "绑定的 Google / GitHub 等第三方登录会被解除",
+      "devices": "云端偏好、角色和所有登录设备会被清除",
+      "points": "萌萌点余额随账号作废，已购买的装扮不再可用",
+      "sites": "接入的站点会按各自的隐私政策，清理你在该站保存的数据"
+    },
+    "cooling": "提交后有 {days}，到期才会执行；执行后无法恢复。验证码会发到当前邮箱 {email}。",
+    "coolingDays": "7 天冷静期",
+    "submit": "申请注销",
+    "submitFailed": "提交失败",
+    "confirmTitle": "确认注销账号",
+    "confirmMessage": "7 天后账号将被永久注销且无法恢复。冷静期内你可以随时回到这里撤销。",
+    "confirm": "确认注销",
+    "reconsider": "再想想"
+  },
+  "profile": {
+    "title": "个人资料",
+    "heading": "个人信息",
+    "subtitle": "管理 NextMoe·未萌 账号的资料与安全设置",
+    "points": "萌萌点",
+    "joined": "注册于",
+    "changeCosmetic": "换装扮",
+    "pickCosmetic": "去挑装扮",
+    "delete": {
+      "scheduled": "账号已申请注销，将于 {time} 执行。",
+      "hint": "永久删除 NextMoe·未萌 账号及其资料。提交后有 7 天冷静期，期间可以撤销。",
+      "review": "查看或撤销",
+      "go": "前往注销"
+    }
+  },
+  "edit": {
+    "title": "编辑资料",
+    "avatar": "头像",
+    "avatarHint": "裁剪确认后立即上传并生效，无需保存。",
+    "avatarDrop": "点击或拖拽选择图片，可裁剪为正方形",
+    "avatarDone": "头像已更新",
+    "uploading": "上传中…",
+    "nameHint": "2–17 个字符，全站唯一",
+    "bio": "个人简介",
+    "bioHint": "一句话介绍自己（≤107 字）",
+    "about": "主页介绍",
+    "aboutHint": "支持 Markdown：**加粗**、*斜体*、[链接](https://…)、列表、引用",
+    "aboutNote": "显示在你的个人主页上，支持 Markdown",
+    "aboutLapsed": "主页介绍的权益已失效，介绍暂时不会对其他人显示",
+    "aboutOffer": "想在主页写一段更长的介绍？",
+    "goShop": "去商店",
+    "save": "保存修改",
+    "saving": "保存中...",
+    "done": "资料已更新",
+    "unchanged": "没有任何改动",
+    "nameLength": "用户名长度需为 2–17 个字符",
+    "bioLength": "个人简介不能超过 107 个字符",
+    "aboutLength": "主页介绍不能超过 {max} 个字符"
+  },
+  "email": {
+    "title": "修改邮箱",
+    "current": "当前邮箱：{email}",
+    "new": "新邮箱",
+    "newHint": "请输入新邮箱地址",
+    "newRequired": "请输入新邮箱",
+    "codeSent": "验证码已发送到当前邮箱，请查收",
+    "submit": "确认修改",
+    "done": "邮箱修改成功"
+  },
+  "password": {
+    "title": "修改密码",
+    "current": "当前密码",
+    "currentHint": "请输入当前密码",
+    "newHint": "请输入新密码（至少 6 位）",
+    "again": "确认新密码",
+    "short": "新密码至少 6 个字符",
+    "submitting": "修改中...",
+    "done": "密码修改成功",
+    "forgot": "忘记当前密码？"
+  },
+  "points": {
+    "title": "萌萌点记录",
+    "private": "仅你可见",
+    "empty": "暂无萌萌点变动记录",
+    "from": "来自 {source}",
+    "more": "加载更多",
+    "accepted": "{thing}被采纳",
+    "created": "创建了一个新{thing}",
+    "liked": "{thing}被点赞",
+    "reason": {
+      "admin_grant": "管理员发放",
+      "admin_deduct": "管理员扣除",
+      "migration": "积分迁移",
+      "register_gift": "注册欢迎礼",
+      "daily_checkin": "每日签到",
+      "content_removed": "内容被下架",
+      "name_change": "修改用户名",
+      "spend": "消费",
+      "purchase": "商店购买",
+      "reversal": "撤销",
+      "opening_balance": "期初余额"
+    },
+    "source": {
+      "oauth": "账号中心",
+      "shop": "萌萌点商店"
+    },
+    "thing": {
+      "other": "内容",
+      "galgame": "Galgame",
+      "galgame_comment": "Galgame 评论",
+      "galgame_quiz": "Galgame 测验",
+      "galgame_rating": "Galgame 评分",
+      "galgame_resource": "Galgame 资源",
+      "galgame_pr": "Galgame 词条编辑",
+      "catalog_edit": "资料编辑",
+      "galgame_toolset": "Galgame 工具集",
+      "toolset": "工具集",
+      "toolset_resource": "工具集资源",
+      "topic": "主题",
+      "topic_comment": "主题评论",
+      "topic_reply": "主题回复",
+      "topic_upvote": "主题",
+      "comment": "评论",
+      "resource": "资源"
+    }
+  },
+  "settings": {
+    "subtitle": "管理成人向内容的显示方式，以及各应用替你保存的偏好数据"
+  },
+  "rating": {
+    "title": "内容分级",
+    "label": "成人向内容的显示方式",
+    "note": "该选择跟着账号走，在所有接入 NextMoe 账号的站点上一致生效。",
+    "saved": "已设为「{choice}」"
+  },
+  "apps": {
+    "title": "应用数据",
+    "subtitle": "已接入的应用可以把你的界面偏好存在账号里，换设备后自动跟随。这里列出它们各自存了多少。",
+    "global": "全站通用",
+    "empty": "还没有应用保存过数据",
+    "row": "{size} · 第 {count} 次写入 · {time}",
+    "remove": "删除这份应用数据",
+    "confirmTitle": "删除应用数据",
+    "confirmMessage": "将永久删除「{app}」保存的偏好数据（{size}）。该应用下次会从空白状态重新开始，此操作不可撤销。",
+    "deleted": "已删除"
+  },
+  "shop": {
+    "title": "萌萌点商店",
+    "subtitle": "用萌萌点换装扮、功能和福利。买到的东西属于你的 NextMoe·未萌 账号，在所有站点通用。",
+    "store": "商店",
+    "mine": "我的物品",
+    "empty": "商店还在准备中，过几天再来看看吧",
+    "zone": "{site} 专区",
+    "zoneNote": "{domain} 独家，买到后所有站点都能用",
+    "shelf": {
+      "codes": {
+        "title": "福利兑换",
+        "note": "兑换码买到后立即发放，在「我的物品」里随时可以找到"
+      },
+      "perks": {
+        "title": "功能解锁",
+        "note": "给你的账号多一项能力"
+      },
+      "cosmetics": {
+        "title": "装扮",
+        "note": "换上之后，所有站点都会显示"
+      }
+    },
+    "slot": {
+      "avatar_frame": {
+        "label": "头像框",
+        "empty": "你还没有头像框",
+        "remove": "摘下头像框"
+      },
+      "profile_background": {
+        "label": "主页背景",
+        "empty": "你还没有主页背景",
+        "remove": "取下主页背景"
+      }
+    },
+    "previewAbout": "关于我"
+  },
+  "offer": {
+    "limited": "限量 {count} 份",
+    "leftCodes": "还剩 {count} 张",
+    "leftItems": "还剩 {count} 份",
+    "soldCodes": "已售 {count} 张",
+    "soldItems": "已售 {count} 份",
+    "restocked": "{date}补货",
+    "limitMonth": "每月限购 {limit}",
+    "limitTotal": "每人限购 {limit}",
+    "limitMonthUsed": "每月限购 {limit}，已买 {used}",
+    "limitTotalUsed": "每人限购 {limit}，已买 {used}",
+    "soldOut": "已售罄",
+    "monthFull": "本月已买满",
+    "limitFull": "已达限购",
+    "short": "还差 {count} 点",
+    "buy": "购买",
+    "days": "{count} 天",
+    "owned": "已拥有"
+  },
+  "purchase": {
+    "confirmTitle": "确认购买",
+    "doneTitle": "购买成功",
+    "code": "这是你的「{item}」兑换码，之后也能在「我的物品」里找到它。",
+    "validUntil": "{date} 前有效",
+    "ok": "好的",
+    "price": "价格",
+    "balance": "当前余额",
+    "after": "购买后余额",
+    "noRefund": "兑换码发出后无法收回，所以购买后不能退款。",
+    "submit": "确认购买",
+    "termCode": "付款后立即发放一张兑换码",
+    "termDays": "有效期 {count} 天",
+    "termForever": "永久拥有",
+    "bought": "已购买「{item}」，{next}",
+    "nextWear": "去「我的物品」换上它吧",
+    "nextAbout": "去「个人资料」写你的主页介绍吧"
+  },
+  "wallet": {
+    "title": "我的萌萌点",
+    "history": "明细",
+    "hint": "每日签到、投稿被采纳、内容被点赞，都能攒萌萌点"
+  },
+  "wardrobe": {
+    "empty": "你还没有任何物品",
+    "goStore": "去商店看看",
+    "wearing": "使用中",
+    "wear": "换上",
+    "worn": "已换上，所有站点都会显示",
+    "takenOff": "已取下",
+    "until": "{date} 到期",
+    "forever": "永久",
+    "boughtOn": "购买于 {date}",
+    "givenOn": "赠予于 {date}",
+    "features": "功能",
+    "writeAbout": "去写介绍",
+    "codes": "我的兑换码",
+    "code": "兑换码",
+    "boughtAt": "{date} 购买",
+    "lapsed": "已过期"
+  }
+}

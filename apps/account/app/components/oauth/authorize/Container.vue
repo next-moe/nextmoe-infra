@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { AUTH_ART } from '~/constants/auth-art'
 import { CONSENT_CLAIMS, IDENTITY_SCOPES } from '~/constants/consent'
-import { NSFW_DISPLAY_LABELS } from '~/constants/preferences'
 import { needsStepUp, roleLabel } from '~/constants/roles'
-import { SCOPE_LABELS } from '~~/shared/types/oauth-client'
 import { resolveAvatarUrl } from '~~/shared/utils/resolveImage'
 
 interface ClientPublicInfo {
@@ -15,6 +13,8 @@ interface ClientPublicInfo {
   third_party: boolean
 }
 
+const { t, te } = useI18n()
+const apiMessage = useApiMessage()
 const route = useRoute()
 const router = useRouter()
 const auth = useAuth()
@@ -42,6 +42,7 @@ const promptSelectAccount = computed(() => route.query.prompt === 'select_accoun
 const promptNone = computed(() => route.query.prompt === 'none')
 const loginHint = computed(() => route.query.login_hint as string | undefined)
 const nonce = computed(() => route.query.nonce as string | undefined)
+const uiLocales = computed(() => route.query.ui_locales as string | undefined)
 
 const buildAuthorizeUrl = (extra?: Record<string, string>) => {
   const params = new URLSearchParams()
@@ -53,6 +54,7 @@ const buildAuthorizeUrl = (extra?: Record<string, string>) => {
   if (codeChallenge.value) params.set('code_challenge', codeChallenge.value)
   if (codeChallengeMethod.value) params.set('code_challenge_method', codeChallengeMethod.value)
   if (nonce.value) params.set('nonce', nonce.value)
+  if (uiLocales.value) params.set('ui_locales', uiLocales.value)
   if (extra) {
     for (const [k, v] of Object.entries(extra)) params.set(k, v)
   }
@@ -81,14 +83,16 @@ const claimRows = computed(() => {
     name: user.name,
     email: user.email,
     sub: user.uuid,
-    roles: (user.roles ?? []).map(roleLabel).join('、'),
+    roles: (user.roles ?? [])
+      .map((role) => t(roleLabel(role)))
+      .join(t('common.listSeparator')),
     // Blank rather than a guess: the two fields ride only on /auth/me, and a
     // store restored from an older session has them undefined — which the
-    // effective rule would read as 隐藏 even for an account set to 显示.
+    // effective rule would read as hide even for an account set to show.
     content: user.nsfw_display
-      ? NSFW_DISPLAY_LABELS[
-          effectiveNsfwDisplay(user.adult_confirmed_at, user.nsfw_display)
-        ]
+      ? t(
+          `nsfw.${effectiveNsfwDisplay(user.adult_confirmed_at, user.nsfw_display)}.label`
+        )
       : '',
   }
   return CONSENT_CLAIMS.filter((c) => !c.scope || grantsScope(c.scope)).map(
@@ -116,12 +120,12 @@ const respondWithError = async (errCode: string): Promise<void> => {
   }
   autoConsenting.value = false
   needsLogin.value = false
-  error.value = res.message || '回调地址未通过校验，未跳转'
+  error.value = apiMessage(res, t('authorize.badCallback'))
 }
 
 onMounted(async () => {
   if (!clientId.value || !redirectUri.value || !state.value) {
-    error.value = '缺少必要的 OAuth 参数'
+    error.value = t('authorize.missingParams')
     return
   }
 
@@ -244,7 +248,7 @@ const handleChooserPick = async (sub: string) => {
       redirectStepUp(sub)
       return
     }
-    error.value = '切换账号失败，请重试'
+    error.value = t('authorize.switchFailed')
   } finally {
     switchingSub.value = null
   }
@@ -288,11 +292,11 @@ const handleApprove = async () => {
     if (response.code === 0) {
       window.location.href = response.data.redirect_url
     } else {
-      error.value = response.message || '授权失败'
+      error.value = apiMessage(response, t('authorize.failed'))
       autoConsenting.value = false
     }
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : '授权失败'
+    error.value = e instanceof Error ? e.message : t('authorize.failed')
     autoConsenting.value = false
   } finally {
     isLoading.value = false
@@ -315,7 +319,7 @@ const handleDeny = async () => {
       <AuthOutcome
         tone="danger"
         icon="lucide:circle-alert"
-        title="无法完成授权"
+        :title="t('authorize.impossible')"
         :description="error"
       />
     </template>
@@ -330,20 +334,32 @@ const handleDeny = async () => {
         <h1
           class="text-foreground text-[1.75rem] leading-tight font-semibold tracking-tight"
         >
-          需要登录后授权
+          {{ t('authorize.loginNeeded') }}
         </h1>
-        <p class="text-default-500 mt-3 text-sm leading-relaxed">
-          <template v-if="clientInfo">「<span class="text-foreground font-medium">{{ clientInfo.name }}</span>」请求访问你的账户</template>
-          <template v-else>一个应用请求访问你的账户</template>
+        <i18n-t
+          v-if="clientInfo"
+          keypath="authorize.wants"
+          tag="p"
+          class="text-default-500 mt-3 text-sm leading-relaxed"
+          scope="global"
+        >
+          <template #app>
+            <span class="text-foreground font-medium">{{
+              t('authorize.appName', { name: clientInfo.name })
+            }}</span>
+          </template>
+        </i18n-t>
+        <p v-else class="text-default-500 mt-3 text-sm leading-relaxed">
+          {{ t('authorize.someApp') }}
         </p>
         <p class="text-default-400 mt-2 text-xs">
-          登录后将自动完成授权，无需额外操作
+          {{ t('authorize.autoAfterLogin') }}
         </p>
       </div>
 
       <div class="space-y-2.5">
         <KunButton color="primary" size="lg" full-width @click="goLogin">
-          登录后继续
+          {{ t('authorize.loginContinue') }}
         </KunButton>
         <KunButton
           color="default"
@@ -352,17 +368,17 @@ const handleDeny = async () => {
           full-width
           @click="handleDeny"
         >
-          取消
+          {{ t('common.cancel') }}
         </KunButton>
       </div>
 
       <p class="text-default-500 mt-8 text-center text-sm">
-        还没有账号？
+        {{ t('login.noAccount') }}
         <button
           type="button"
           class="text-primary font-medium hover:underline"
           @click="goRegister"
-        >立即注册</button>
+        >{{ t('login.register') }}</button>
       </p>
     </template>
 
@@ -375,7 +391,7 @@ const handleDeny = async () => {
         class="text-primary mb-5 size-8 animate-spin"
       />
       <p class="text-default-500 text-sm">
-        {{ autoConsenting ? '正在跳转回应用...' : '加载中...' }}
+        {{ autoConsenting ? t('authorize.returning') : t('common.loading') }}
       </p>
     </div>
 
@@ -400,19 +416,32 @@ const handleDeny = async () => {
         <h1
           class="text-foreground text-[1.75rem] leading-tight font-semibold tracking-tight"
         >
-          授权请求
+          {{ t('authorize.request') }}
         </h1>
-        <p class="text-default-500 mt-3 text-sm">
-          <span
-            v-if="clientInfo"
-            class="text-foreground font-medium"
-          >「{{ clientInfo.name }}」</span>正在请求访问你的账户
+        <i18n-t
+          v-if="clientInfo"
+          keypath="authorize.asking"
+          tag="p"
+          class="text-default-500 mt-3 text-sm"
+          scope="global"
+        >
+          <template #app>
+            <span class="text-foreground font-medium">{{
+              t('authorize.appName', { name: clientInfo.name })
+            }}</span>
+          </template>
+        </i18n-t>
+        <p v-else class="text-default-500 mt-3 text-sm">
+          {{ t('authorize.someApp') }}
         </p>
       </div>
 
       <AuthNotice v-if="clientInfo?.third_party" tone="warning" class="mb-5">
-        这是<span class="font-medium">第三方应用</span>，由站外开发者注册，不隶属于
-        NextMoe。应用名称与图标由开发者自行填写，请确认你信任它再继续。
+        <i18n-t keypath="authorize.thirdParty" tag="span" scope="global">
+          <template #kind>
+            <span class="font-medium">{{ t('authorize.thirdPartyKind') }}</span>
+          </template>
+        </i18n-t>
       </AuthNotice>
 
       <div
@@ -422,7 +451,7 @@ const handleDeny = async () => {
         <p
           class="border-default-200 text-default-500 border-b px-4 py-2.5 text-xs tracking-wide"
         >
-          将读取以下账号信息
+          {{ t('authorize.reads') }}
         </p>
         <ul class="divide-default-100 divide-y">
           <li
@@ -431,7 +460,7 @@ const handleDeny = async () => {
             class="flex items-center justify-between gap-4 px-4 py-2.5"
           >
             <span class="flex shrink-0 flex-col">
-              <span class="text-foreground text-sm">{{ c.label }}</span>
+              <span class="text-foreground text-sm">{{ t(`claim.${c.key}`) }}</span>
               <span class="text-default-300 font-mono text-[0.7rem]">
                 {{ c.field }}
               </span>
@@ -452,7 +481,7 @@ const handleDeny = async () => {
                 c.key === 'sub' && 'font-mono text-xs'
               ]"
             >
-              {{ c.value || '未设置' }}
+              {{ c.value || t('authorize.unset') }}
             </span>
           </li>
         </ul>
@@ -465,7 +494,7 @@ const handleDeny = async () => {
         <p
           class="border-default-200 text-default-500 border-b px-4 py-2.5 text-xs tracking-wide"
         >
-          将获得以下操作权限
+          {{ t('authorize.actions') }}
         </p>
         <ul class="divide-default-100 divide-y">
           <li
@@ -474,13 +503,13 @@ const handleDeny = async () => {
             class="text-foreground flex items-center gap-3 px-4 py-2.5 text-sm"
           >
             <KunIcon name="lucide:check" class="text-success size-4 shrink-0" />
-            {{ SCOPE_LABELS[s] || s }}
+            {{ te(`scope.${s}`) ? t(`scope.${s}`) : s }}
           </li>
         </ul>
       </div>
 
       <p class="text-default-400 mb-5 text-xs leading-relaxed">
-        另附带资料的最后更新时间；你的密码与登录凭证不会共享。
+        {{ t('authorize.notShared') }}
       </p>
 
       <AuthNotice v-if="error" class="mb-4">{{ error }}</AuthNotice>
@@ -494,7 +523,7 @@ const handleDeny = async () => {
           :disabled="isLoading"
           @click="handleApprove"
         >
-          {{ isLoading ? '授权中...' : '同意授权' }}
+          {{ isLoading ? t('authorize.approving') : t('authorize.approve') }}
         </KunButton>
         <KunButton
           color="default"
@@ -503,12 +532,12 @@ const handleDeny = async () => {
           full-width
           @click="handleDeny"
         >
-          拒绝
+          {{ t('authorize.deny') }}
         </KunButton>
       </div>
 
       <p class="text-default-400 mt-6 text-center text-xs break-all">
-        授权后将跳转回 {{ redirectUri }}
+        {{ t('authorize.returnTo', { address: redirectUri }) }}
       </p>
     </template>
   </AuthShell>

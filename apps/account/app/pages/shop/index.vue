@@ -1,5 +1,6 @@
 <script setup lang="ts">
-useKunDisableSeo('萌萌点商店')
+const { t } = useI18n()
+useKunDisableSeo(t('shop.title'))
 definePageMeta({
   middleware: ['auth'],
 })

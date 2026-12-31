@@ -1,7 +1,8 @@
 <script setup lang="ts">
+const { t } = useI18n()
 useKunSeoMeta({
-  title: '忘记密码',
-  description: '重置 NextMoe·未萌 账号密码'
+  title: t('forgot.title'),
+  description: t('forgot.description')
 })
 definePageMeta({
   layout: 'auth',

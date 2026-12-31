@@ -1,5 +1,6 @@
 <script setup lang="ts">
-useKunDisableSeo('完成注册')
+const { t } = useI18n()
+useKunDisableSeo(t('federation.title'))
 definePageMeta({
   layout: 'auth',
 })

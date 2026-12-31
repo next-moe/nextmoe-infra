@@ -2,6 +2,8 @@
 import type { PreferenceSummary } from '~~/shared/types/preferences'
 import { PREFERENCE_GLOBAL_NAMESPACE } from '~/constants/preferences'
 
+const { t, locale } = useI18n()
+const apiMessage = useApiMessage()
 const { listPreferences, deletePreference } = usePreferences()
 
 const rows = ref<PreferenceSummary[]>([])
@@ -17,7 +19,7 @@ const load = async () => {
       rows.value = response.data ?? []
       error.value = ''
     } else {
-      error.value = response.message || '读取失败'
+      error.value = apiMessage(response, t('common.loadFailed'))
     }
   } finally {
     isLoading.value = false
@@ -27,16 +29,19 @@ const load = async () => {
 onMounted(load)
 
 const namespaceLabel = (namespace: string) =>
-  namespace === PREFERENCE_GLOBAL_NAMESPACE ? '全站通用' : namespace
+  namespace === PREFERENCE_GLOBAL_NAMESPACE ? t('apps.global') : namespace
 
 const handleDelete = async (row: PreferenceSummary) => {
   if (deleting.value) return
   const confirmed = await useKunAlert({
-    title: '删除应用数据',
-    message: `将永久删除「${namespaceLabel(row.namespace)}」保存的偏好数据（${formatPreferenceSize(row.size_bytes)}）。该应用下次会从空白状态重新开始，此操作不可撤销。`,
+    title: t('apps.confirmTitle'),
+    message: t('apps.confirmMessage', {
+      app: namespaceLabel(row.namespace),
+      size: formatPreferenceSize(row.size_bytes)
+    }),
     showCancel: true,
-    confirmText: '删除',
-    cancelText: '取消',
+    confirmText: t('common.delete'),
+    cancelText: t('common.cancel'),
     type: 'danger'
   })
   if (!confirmed) return
@@ -46,9 +51,9 @@ const handleDelete = async (row: PreferenceSummary) => {
     const response = await deletePreference(row.namespace)
     if (response.code === 0) {
       rows.value = rows.value.filter((r) => r.namespace !== row.namespace)
-      useKunMessage('已删除', 'success')
+      useKunMessage(t('apps.deleted'), 'success')
     } else {
-      error.value = response.message || '删除失败'
+      error.value = apiMessage(response, t('common.deleteFailed'))
     }
   } finally {
     deleting.value = null
@@ -60,10 +65,10 @@ const handleDelete = async (row: PreferenceSummary) => {
   <KunCard class="p-6">
     <h3 class="text-foreground mb-1 text-lg font-semibold">
       <KunIcon name="lucide:hard-drive" class="mr-2 inline size-5" />
-      应用数据
+      {{ t('apps.title') }}
     </h3>
     <p class="text-default-500 mb-4 text-sm">
-      已接入的应用可以把你的界面偏好存在账号里，换设备后自动跟随。这里列出它们各自存了多少。
+      {{ t('apps.subtitle') }}
     </p>
 
     <div
@@ -71,14 +76,14 @@ const handleDelete = async (row: PreferenceSummary) => {
       class="text-default-400 flex items-center justify-center gap-2 py-8 text-sm"
     >
       <KunIcon name="lucide:loader-circle" class="size-4 animate-spin" />
-      <span>加载中...</span>
+      <span>{{ t('common.loading') }}</span>
     </div>
 
     <p
       v-else-if="!rows.length"
       class="text-default-400 border-default-200 rounded-lg border border-dashed py-8 text-center text-sm"
     >
-      还没有应用保存过数据
+      {{ t('apps.empty') }}
     </p>
 
     <ul v-else class="divide-default-200 divide-y">
@@ -92,9 +97,13 @@ const handleDelete = async (row: PreferenceSummary) => {
             {{ namespaceLabel(row.namespace) }}
           </p>
           <p class="text-default-400 mt-0.5 truncate text-xs">
-            {{ formatPreferenceSize(row.size_bytes) }} · 第
-            {{ row.version }} 次写入 ·
-            {{ formatPreferenceTime(row.updated_at) }}
+            {{
+              t('apps.row', {
+                size: formatPreferenceSize(row.size_bytes),
+                count: row.version,
+                time: formatPreferenceTime(row.updated_at, locale)
+              })
+            }}
           </p>
         </div>
         <KunButton
@@ -102,7 +111,7 @@ const handleDelete = async (row: PreferenceSummary) => {
           color="danger"
           size="sm"
           is-icon-only
-          aria-label="删除这份应用数据"
+          :aria-label="t('apps.remove')"
           :disabled="deleting === row.namespace"
           @click="handleDelete(row)"
         >

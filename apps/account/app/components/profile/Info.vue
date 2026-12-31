@@ -3,6 +3,7 @@ import { resolveAvatarUrl } from '~~/shared/utils/resolveImage'
 import { MOEMOEPOINT_ICON } from '~/constants/moemoepoint'
 import { roleColor, roleLabel } from '~/constants/roles'
 
+const { t, locale } = useI18n()
 const auth = useAuth()
 const user = auth.user
 
@@ -13,10 +14,11 @@ const avatarSrc = computed(() =>
 
 const formattedDate = computed(() => {
   if (!user.value?.created_at) return ''
-  return new Date(user.value.created_at).toLocaleDateString('zh-CN', {
+  return new Date(user.value.created_at).toLocaleDateString(locale.value, {
     year: 'numeric',
     month: 'long',
-    day: 'numeric'
+    day: 'numeric',
+    timeZone: 'Asia/Shanghai'
   })
 })
 </script>
@@ -42,8 +44,8 @@ const formattedDate = computed(() => {
         <KunButton href="/shop" size="sm" variant="light" class="mt-2">
           {{
             user.cosmetics?.avatar_frame || user.cosmetics?.profile_background
-              ? '换装扮'
-              : '去挑装扮'
+              ? t('profile.changeCosmetic')
+              : t('profile.pickCosmetic')
           }}
         </KunButton>
 
@@ -62,7 +64,7 @@ const formattedDate = computed(() => {
             :color="roleColor(role)"
             size="sm"
           >
-            {{ roleLabel(role) }}
+            {{ t(roleLabel(role)) }}
           </KunChip>
         </div>
 
@@ -85,7 +87,7 @@ const formattedDate = computed(() => {
         <div class="flex items-center justify-between gap-3">
           <span class="text-default-400 flex items-center gap-1.5">
             <KunIcon :name="MOEMOEPOINT_ICON" class="size-4" />
-            萌萌点
+            {{ t('profile.points') }}
           </span>
           <span class="text-foreground font-medium">{{
             user.moemoepoint
@@ -97,7 +99,7 @@ const formattedDate = computed(() => {
         >
           <span class="text-default-400 flex items-center gap-1.5">
             <KunIcon name="lucide:calendar" class="size-4" />
-            注册于
+            {{ t('profile.joined') }}
           </span>
           <span class="text-foreground">{{ formattedDate }}</span>
         </div>

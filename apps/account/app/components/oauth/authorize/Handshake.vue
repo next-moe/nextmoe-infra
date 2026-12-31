@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const { t } = useI18n()
+
 const props = defineProps<{
   clientName?: string
   clientLogo?: string
@@ -13,12 +15,12 @@ const initial = computed(() =>
   <div class="flex items-center gap-2">
     <span
       class="border-default-200 bg-default-100 text-default-600 flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border text-xl font-bold"
-      :aria-label="clientName || '应用'"
+      :aria-label="clientName || t('authorize.app')"
     >
       <KunImage
         v-if="clientLogo"
         :src="clientLogo"
-        :alt="clientName || '应用'"
+        :alt="clientName || t('authorize.app')"
         :width="56"
         :height="56"
         object-fit="cover"
@@ -33,7 +35,7 @@ const initial = computed(() =>
 
     <KunImage
       src="/favicon.webp"
-      alt="NextMoe·未萌"
+      :alt="t('site.name')"
       :width="56"
       :height="56"
       object-fit="cover"

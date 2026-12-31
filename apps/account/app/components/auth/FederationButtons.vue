@@ -4,6 +4,7 @@ import {
   FEDERATION_PROVIDER_MARK
 } from '~/constants/federation'
 
+const { t } = useI18n()
 const api = useApi()
 const route = useRoute()
 
@@ -55,7 +56,7 @@ onMounted(async () => {
 <template>
   <div v-if="providers.length" class="mt-8">
     <KunDivider class="mb-5">
-      <span class="text-default-400 text-xs">或使用第三方账号</span>
+      <span class="text-default-400 text-xs">{{ t('login.thirdParty') }}</span>
     </KunDivider>
 
     <div class="space-y-2.5">
@@ -120,7 +121,7 @@ onMounted(async () => {
             />
           </svg>
 
-          <span class="min-w-0 truncate">使用 {{ p.label }} 继续</span>
+          <span class="min-w-0 truncate">{{ t('login.with', { provider: p.label }) }}</span>
         </span>
 
         <KunIcon

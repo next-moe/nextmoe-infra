@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { AUTH_ART, type AuthArt } from '~/constants/auth-art'
 
+const { t } = useI18n()
+
 withDefaults(defineProps<{ art?: AuthArt }>(), { art: () => AUTH_ART.login })
 </script>
 
@@ -32,15 +34,18 @@ withDefaults(defineProps<{ art?: AuthArt }>(), { art: () => AUTH_ART.login })
               <span
                 class="text-foreground 3xl:text-base truncate text-sm font-semibold"
               >
-                NextMoe·未萌
+                {{ t('site.name') }}
               </span>
               <span class="text-default-400 3xl:text-sm truncate text-xs">
-                账号中心
+                {{ t('site.center') }}
               </span>
             </span>
           </NuxtLink>
 
-          <LayoutColorModeToggle />
+          <div class="flex shrink-0 items-center gap-1">
+            <LayoutLanguageToggle />
+            <LayoutColorModeToggle />
+          </div>
         </header>
 
         <div
@@ -56,7 +61,7 @@ withDefaults(defineProps<{ art?: AuthArt }>(), { art: () => AUTH_ART.login })
               NextMoe
             </p>
             <p class="mt-2 text-lg leading-snug font-semibold text-balance text-white">
-              {{ art.headline }}
+              {{ t(art.headline) }}
             </p>
           </div>
         </div>
@@ -72,19 +77,19 @@ withDefaults(defineProps<{ art?: AuthArt }>(), { art: () => AUTH_ART.login })
         <footer
           class="text-default-400 flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 text-xs"
         >
-          <span>© NextMoe·未萌</span>
+          <span>© {{ t('site.name') }}</span>
           <a
             href="https://www.nextmoe.com/terms"
             target="_blank"
             rel="noopener"
             class="hover:text-default-600 transition-colors"
-          >服务条款</a>
+          >{{ t('layout.terms') }}</a>
           <a
             href="https://www.nextmoe.com/privacy"
             target="_blank"
             rel="noopener"
             class="hover:text-default-600 transition-colors"
-          >隐私政策</a>
+          >{{ t('layout.privacy') }}</a>
         </footer>
       </div>
     </div>
@@ -121,13 +126,13 @@ withDefaults(defineProps<{ art?: AuthArt }>(), { art: () => AUTH_ART.login })
           <h2
             class="3xl:max-w-[36rem] 3xl:text-[3rem] mt-7 max-w-[13ch] text-3xl leading-[1.35] font-semibold tracking-tight text-balance text-white xl:text-4xl"
           >
-            {{ art.headline }}
+            {{ t(art.headline) }}
           </h2>
           <p
             v-if="art.caption"
             class="3xl:max-w-[23rem] 3xl:text-base mt-5 max-w-[19rem] text-sm leading-relaxed text-pretty text-white/55"
           >
-            {{ art.caption }}
+            {{ t(art.caption) }}
           </p>
         </div>
       </div>

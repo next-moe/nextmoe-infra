@@ -11,7 +11,6 @@ export default defineNuxtConfig({
 
   app: {
     head: {
-      htmlAttrs: { lang: 'zh-Hans' },
       meta: [
         {
           name: 'theme-color',
@@ -50,11 +49,26 @@ export default defineNuxtConfig({
 
   modules: [
     '@nuxt/eslint',
+    '@nuxtjs/i18n',
     '@nuxtjs/color-mode',
     '@pinia/nuxt',
     'pinia-plugin-persistedstate/nuxt',
     'nuxt-schema-org'
   ],
+
+  // The language comes from app/plugins/locale.ts: a site may ask for one with
+  // ui_locales, which the module's own detection does not know.
+  i18n: {
+    strategy: 'no_prefix',
+    defaultLocale: 'zh-Hans',
+    langDir: 'locales',
+    locales: [
+      { code: 'zh-Hans', language: 'zh-Hans', file: 'zh-Hans.json' },
+      { code: 'en', language: 'en', file: 'en.json' },
+      { code: 'ja', language: 'ja', file: 'ja.json' }
+    ],
+    detectBrowserLanguage: false
+  },
 
   devServer: {
     host: '127.0.0.1',

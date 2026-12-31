@@ -5,6 +5,7 @@ import type { BagSession } from '~~/shared/types/user'
 import { roleColor, roleLabel, primaryRole, needsStepUp } from '~/constants/roles'
 
 
+const { t } = useI18n()
 const auth = useAuth()
 const { listBagSessions, switchAccount, logoutAccount, logoutAllAccounts } =
   useAccountSwitch()
@@ -124,7 +125,7 @@ const handleLogoutAll = async () => {
       <button
         type="button"
         class="flex items-center gap-2 rounded-full transition-opacity hover:opacity-80 md:gap-3"
-        aria-label="账号菜单"
+        :aria-label="t('switcher.menu')"
         @click="onTriggerClick"
       >
         <span class="text-default-500 hidden text-sm sm:inline">
@@ -156,7 +157,7 @@ const handleLogoutAll = async () => {
               variant="flat"
               size="sm"
             >
-              {{ roleLabel(primaryRole(auth.user.value.roles)) }}
+              {{ t(roleLabel(primaryRole(auth.user.value.roles))) }}
             </KunChip>
           </div>
           <p class="text-default-400 truncate text-xs">
@@ -171,7 +172,7 @@ const handleLogoutAll = async () => {
         @click="handleSettings"
       >
         <KunIcon name="lucide:settings" class="size-4 shrink-0" />
-        <span class="flex-1 text-left">设置</span>
+        <span class="flex-1 text-left">{{ t('layout.settings') }}</span>
       </button>
 
       <button
@@ -180,7 +181,7 @@ const handleLogoutAll = async () => {
         @click="toggleSwitcher"
       >
         <KunIcon name="lucide:users" class="size-4 shrink-0" />
-        <span class="flex-1 text-left">切换账号</span>
+        <span class="flex-1 text-left">{{ t('switcher.switch') }}</span>
         <KunIcon
           :name="isSwitcherOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'"
           class="size-4 shrink-0"
@@ -193,7 +194,7 @@ const handleLogoutAll = async () => {
           class="text-default-400 flex items-center justify-center gap-2 px-3 py-3 text-sm"
         >
           <KunIcon name="lucide:loader-circle" class="size-4 animate-spin" />
-          <span>加载中...</span>
+          <span>{{ t('common.loading') }}</span>
         </div>
 
         <template v-else>
@@ -226,7 +227,7 @@ const handleLogoutAll = async () => {
                   variant="flat"
                   size="sm"
                 >
-                  {{ roleLabel(primaryRole(session.roles)) }}
+                  {{ t(roleLabel(primaryRole(session.roles))) }}
                 </KunChip>
               </div>
               <p class="text-default-400 truncate text-xs">{{ session.email }}</p>
@@ -234,7 +235,7 @@ const handleLogoutAll = async () => {
                 v-if="!session.active && needsStepUp(session.roles)"
                 class="text-warning text-xs"
               >
-                切换管理员账号需要重新登录
+                {{ t('switcher.stepUp') }}
               </p>
             </div>
             <KunIcon
@@ -246,7 +247,7 @@ const handleLogoutAll = async () => {
               v-else-if="session.active"
               class="text-primary shrink-0 text-xs font-medium"
             >
-              当前
+              {{ t('switcher.current') }}
             </span>
           </button>
 
@@ -254,7 +255,7 @@ const handleLogoutAll = async () => {
             v-if="!sessions.length"
             class="text-default-400 px-3 py-2 text-xs"
           >
-            暂无其他账号
+            {{ t('switcher.empty') }}
           </p>
         </template>
 
@@ -264,7 +265,7 @@ const handleLogoutAll = async () => {
           @click="handleAddAccount"
         >
           <KunIcon name="lucide:plus" class="size-4 shrink-0" />
-          <span>添加账号</span>
+          <span>{{ t('switcher.add') }}</span>
         </button>
       </div>
 
@@ -274,7 +275,7 @@ const handleLogoutAll = async () => {
         @click="handleLogoutCurrent"
       >
         <KunIcon name="lucide:log-out" class="size-4 shrink-0" />
-        <span>退出当前账号</span>
+        <span>{{ t('switcher.logout') }}</span>
       </button>
       <button
         v-if="sessions.length > 1"
@@ -283,7 +284,7 @@ const handleLogoutAll = async () => {
         @click="handleLogoutAll"
       >
         <KunIcon name="lucide:log-out" class="size-4 shrink-0" />
-        <span>退出全部账号</span>
+        <span>{{ t('switcher.logoutAll') }}</span>
       </button>
     </div>
   </KunPopover>

@@ -18,10 +18,10 @@ export const formatPreferenceSize = (bytes: number): string => {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
-export const formatPreferenceTime = (iso: string): string => {
+export const formatPreferenceTime = (iso: string, locale: string): string => {
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) return iso
-  return at.toLocaleString('zh-CN', {
+  return at.toLocaleString(locale, {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = useI18n()
 const auth = useAuth()
 const router = useRouter()
 
@@ -33,21 +34,22 @@ await callOnce('auth:user', async () => {
           >
           <span class="flex min-w-0 flex-col leading-tight">
             <span class="text-foreground truncate text-sm font-semibold">
-              NextMoe·未萌
+              {{ t('site.name') }}
             </span>
-            <span class="text-default-400 truncate text-xs">账号中心</span>
+            <span class="text-default-400 truncate text-xs">{{ t('site.center') }}</span>
           </span>
         </NuxtLink>
 
         <div class="flex shrink-0 items-center gap-2 md:gap-3">
           <nav class="flex items-center gap-1">
             <KunButton href="/profile" size="sm" variant="light" color="default">
-              资料
+              {{ t('layout.profile') }}
             </KunButton>
             <KunButton href="/shop" size="sm" variant="light" color="default">
-              商店
+              {{ t('layout.shop') }}
             </KunButton>
           </nav>
+          <LayoutLanguageToggle size="md" />
           <LayoutColorModeToggle size="md" />
           <LayoutAccountSwitcher />
         </div>

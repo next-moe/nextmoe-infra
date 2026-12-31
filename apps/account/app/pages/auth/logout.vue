@@ -1,5 +1,6 @@
 <script setup lang="ts">
-useKunDisableSeo('登出')
+const { t } = useI18n()
+useKunDisableSeo(t('logout.title'))
 definePageMeta({
   layout: 'auth',
 })

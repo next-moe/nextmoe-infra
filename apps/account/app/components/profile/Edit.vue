@@ -2,6 +2,8 @@
 import { resolveAvatarUrl } from '~~/shared/utils/resolveImage'
 import { PROFILE_ABOUT_MAX } from '~/constants/shop'
 
+const { t } = useI18n()
+const apiMessage = useApiMessage()
 const auth = useAuth()
 const user = auth.user
 const userStore = useUserStore()
@@ -36,7 +38,7 @@ const handleAvatarCropped = async (blob: Blob) => {
   )
   if (res && userStore.user) {
     userStore.setUser({ ...userStore.user, avatar_image_hash: res.hash })
-    useKunMessage('头像已更新', 'success')
+    useKunMessage(t('edit.avatarDone'), 'success')
     cropKey.value++
   }
 }
@@ -67,19 +69,19 @@ const handleSubmit = async () => {
   success.value = ''
 
   if (name.value.trim().length < 2 || name.value.trim().length > 17) {
-    error.value = '用户名长度需为 2–17 个字符'
+    error.value = t('edit.nameLength')
     return
   }
   if (bio.value.length > 107) {
-    error.value = '个人简介不能超过 107 个字符'
+    error.value = t('edit.bioLength')
     return
   }
   if (about.value.length > PROFILE_ABOUT_MAX) {
-    error.value = `主页介绍不能超过 ${PROFILE_ABOUT_MAX} 个字符`
+    error.value = t('edit.aboutLength', { max: PROFILE_ABOUT_MAX })
     return
   }
   if (!dirty.value) {
-    error.value = '没有任何改动'
+    error.value = t('edit.unchanged')
     return
   }
 
@@ -92,12 +94,12 @@ const handleSubmit = async () => {
   try {
     const response = await auth.updateProfile(payload)
     if (response.code === 0) {
-      success.value = '资料已更新'
+      success.value = t('edit.done')
     } else {
-      error.value = response.message || '更新失败'
+      error.value = apiMessage(response, t('common.updateFailed'))
     }
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : '更新失败'
+    error.value = e instanceof Error ? e.message : t('common.updateFailed')
   } finally {
     isLoading.value = false
   }
@@ -108,20 +110,20 @@ const handleSubmit = async () => {
   <KunCard class="p-6">
     <h3 class="mb-4 text-lg font-semibold text-foreground">
       <KunIcon name="lucide:user-pen" class="mr-2 inline size-5" />
-      编辑资料
+      {{ t('edit.title') }}
     </h3>
 
     <div class="mb-4 space-y-2">
       <div class="flex items-center gap-4">
         <KunAvatar
-          :user="{ id: 0, name: name || '用户', avatar: avatarSrc }"
+          :user="{ id: 0, name: name || t('common.user'), avatar: avatarSrc }"
           size="lg"
           :is-navigation="false"
         />
         <div class="flex-1">
-          <p class="text-sm font-medium text-default-500">头像</p>
+          <p class="text-sm font-medium text-default-500">{{ t('edit.avatar') }}</p>
           <p class="text-xs text-default-400">
-            裁剪确认后立即上传并生效，无需保存。
+            {{ t('edit.avatarHint') }}
           </p>
         </div>
       </div>
@@ -135,7 +137,7 @@ const handleSubmit = async () => {
         class="flex items-center justify-center gap-1 text-xs text-default-400"
       >
         <KunIcon name="lucide:loader-circle" class="size-3 animate-spin" />
-        上传中…
+        {{ t('edit.uploading') }}
       </p>
       <p v-if="avatarError" class="text-center text-sm text-danger">
         {{ avatarError }}
@@ -145,25 +147,25 @@ const handleSubmit = async () => {
     <form class="space-y-4" @submit.prevent="handleSubmit">
       <KunInput
         v-model="name"
-        label="用户名"
-        placeholder="2–17 个字符，全站唯一"
+        :label="t('field.name')"
+        :placeholder="t('edit.nameHint')"
         required
         autocomplete="username"
       />
 
       <KunTextarea
         v-model="bio"
-        label="个人简介"
-        placeholder="一句话介绍自己（≤107 字）"
+        :label="t('edit.bio')"
+        :placeholder="t('edit.bioHint')"
         :rows="3"
       />
 
       <KunTextarea
         v-if="canWriteAbout"
         v-model="about"
-        label="主页介绍"
-        placeholder="支持 Markdown：**加粗**、*斜体*、[链接](https://…)、列表、引用"
-        description="显示在你的个人主页上，支持 Markdown"
+        :label="t('edit.about')"
+        :placeholder="t('edit.aboutHint')"
+        :description="t('edit.aboutNote')"
         :rows="6"
         :maxlength="PROFILE_ABOUT_MAX"
         show-char-count
@@ -177,11 +179,13 @@ const handleSubmit = async () => {
         <span class="text-default-500">
           {{
             about
-              ? '主页介绍的权益已失效，介绍暂时不会对其他人显示'
-              : '想在主页写一段更长的介绍？'
+              ? t('edit.aboutLapsed')
+              : t('edit.aboutOffer')
           }}
         </span>
-        <KunButton href="/shop" size="sm" variant="flat">去商店</KunButton>
+        <KunButton href="/shop" size="sm" variant="flat">{{
+          t('edit.goShop')
+        }}</KunButton>
       </div>
 
       <div v-if="error" class="rounded-lg bg-danger-50 p-3 text-sm text-danger">
@@ -203,7 +207,7 @@ const handleSubmit = async () => {
           name="lucide:loader-circle"
           class="mr-2 size-4 animate-spin"
         />
-        {{ isLoading ? '保存中...' : '保存修改' }}
+        {{ isLoading ? t('edit.saving') : t('edit.save') }}
       </KunButton>
     </form>
   </KunCard>

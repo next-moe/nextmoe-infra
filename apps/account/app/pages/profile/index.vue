@@ -1,5 +1,6 @@
 <script setup lang="ts">
-useKunDisableSeo('个人资料')
+const { t } = useI18n()
+useKunDisableSeo(t('profile.title'))
 definePageMeta({
   middleware: ['auth'],
 })

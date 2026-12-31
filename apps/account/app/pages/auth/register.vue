@@ -1,7 +1,8 @@
 <script setup lang="ts">
+const { t } = useI18n()
 useKunSeoMeta({
-  title: '注册',
-  description: '创建 NextMoe·未萌 账号'
+  title: t('register.title'),
+  description: t('register.description')
 })
 definePageMeta({
   layout: 'auth',
