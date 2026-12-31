@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"api/internal/platform/catalog/model"
+
+	"gorm.io/gorm"
 )
 
 // loadUserLinkedProducts maps a DLsite product number to the works whose
@@ -33,4 +35,20 @@ func (im *Importer) loadUserLinkedProducts() (map[string][]int64, error) {
 		out[r.Workno] = append(out[r.Workno], r.WorkID)
 	}
 	return out, nil
+}
+
+// releaseHiddenProducts drops the exact refs that hidden releases still hold on
+// these products. Hiding a release keeps its ref so the import does not bring it
+// back, but on 2026-10-26 an editor hid RJ01320375 on the first part of a story,
+// created the second part and linked the product there, and the ref on the
+// hidden release kept the right work from ever getting it.
+func releaseHiddenProducts(tx *gorm.DB, members []dlGameProd) error {
+	worknos := make([]string, len(members))
+	for i, m := range members {
+		worknos[i] = m.workno
+	}
+	return tx.Exec(`DELETE FROM catalog_external_ref r USING catalog_release rel
+		WHERE r.entity_type = ? AND r.source_id = ? AND r.link_kind = ? AND r.external_id IN ?
+		  AND rel.id = r.entity_id AND rel.deleted_at IS NOT NULL`,
+		model.EntityTypeRelease, dlsiteSource, model.LinkKindExact, worknos).Error
 }

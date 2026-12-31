@@ -83,3 +83,35 @@ func TestEGLaneAttachesAUserLinkedProductInsteadOfMinting(t *testing.T) {
 	assert.Zero(t, st.Minted)
 	assert.Equal(t, w, workOfSKU(t, "RJ420500"))
 }
+
+func TestUserLinkTakesAProductFromAHiddenRelease(t *testing.T) {
+	requireDLGamesDB(t)
+	first, second := seedLiveWork(t, "漆黒の才媛 前編"), seedLiveWork(t, "漆黒の才媛 後編")
+	seedDLRef(t, first, "RJ01320375")
+	require.NoError(t, testDB.Exec(`UPDATE catalog_release SET deleted_at = now() WHERE work_id = ?`, first).Error)
+	insertDL(t, "RJ01320375", "漆黒の才媛 後編", "RG1", "3", "ADV", "", "{}")
+
+	runDLGames(t, false, 0, "")
+	assert.Equal(t, first, workOfSKU(t, "RJ01320375"), "without a link the hidden release keeps the product out")
+
+	linkProduct(t, second, "RJ01320375")
+	st := runDLGames(t, false, 0, "")
+	assert.Equal(t, 1, st.LinkedGroups)
+	assert.Equal(t, second, workOfSKU(t, "RJ01320375"))
+	assert.Equal(t, int64(1), scalarInt(t, `SELECT count(*) FROM catalog_external_ref WHERE entity_type = 6 AND external_id = 'RJ01320375'`))
+}
+
+func TestLinkedHiddenProductJoinsItsEditionsWork(t *testing.T) {
+	requireDLGamesDB(t)
+	host, wrong, linked := seedLiveWork(t, "EditionHost"), seedLiveWork(t, "HiddenHost"), seedLiveWork(t, "LinkedHost")
+	seedDLRef(t, host, "RJ420600")
+	seedDLRef(t, wrong, "RJ420601")
+	require.NoError(t, testDB.Exec(`UPDATE catalog_release SET deleted_at = now() WHERE work_id = ?`, wrong).Error)
+	linkProduct(t, linked, "RJ420601")
+	insertDL(t, "RJ420600", "EditionProduct", "RG1", "3", "ADV", "", editionsJSON("RJ420600", "RJ420601"))
+	insertDL(t, "RJ420601", "EditionProduct CN", "RG1", "3", "ADV", "", editionsJSON("RJ420600", "RJ420601"))
+
+	st := runDLGames(t, false, 0, "")
+	assert.Equal(t, 1, st.EditionGroups)
+	assert.Equal(t, host, workOfSKU(t, "RJ420601"))
+}
