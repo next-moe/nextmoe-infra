@@ -6400,6 +6400,118 @@ components:
         - object
         - items
       type: object
+    ListSave:
+      additionalProperties: true
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/ListSave.json
+          format: uri
+          readOnly: true
+          type: string
+        facets:
+          additionalProperties:
+            items:
+              $ref: "#/components/schemas/FacetValue"
+            type:
+              - array
+              - "null"
+          description: Named facet buckets. Present only when facets= is requested.
+          type: object
+        items:
+          description: Members of this page. Empty array, never null.
+          items:
+            $ref: "#/components/schemas/Save"
+          type: array
+        missing:
+          description: ids requested but not visible. Present only on the ids=/refs= batch lane.
+          items:
+            type: string
+          type: array
+        next_cursor:
+          description: Opaque keyset cursor. Omitted on the last page.
+          maxLength: 512
+          pattern: ^cur_[A-Za-z0-9._~-]+$
+          type: string
+        object:
+          description: Type discriminant. Always list.
+          enum:
+            - list
+          type: string
+          x-vocabulary-closed: true
+        total:
+          description: Present when include_total=true, and always in page mode (page=). Same visibility gate as items.
+          format: int64
+          minimum: 0
+          type: integer
+        total_relation:
+          description: "Present in page mode only. eq: total is exact. gte: total is a lower bound."
+          enum:
+            - eq
+            - gte
+          type: string
+          x-vocabulary-closed: true
+      required:
+        - object
+        - items
+      type: object
+    ListSaveVersion:
+      additionalProperties: true
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/ListSaveVersion.json
+          format: uri
+          readOnly: true
+          type: string
+        facets:
+          additionalProperties:
+            items:
+              $ref: "#/components/schemas/FacetValue"
+            type:
+              - array
+              - "null"
+          description: Named facet buckets. Present only when facets= is requested.
+          type: object
+        items:
+          description: Members of this page. Empty array, never null.
+          items:
+            $ref: "#/components/schemas/SaveVersion"
+          type: array
+        missing:
+          description: ids requested but not visible. Present only on the ids=/refs= batch lane.
+          items:
+            type: string
+          type: array
+        next_cursor:
+          description: Opaque keyset cursor. Omitted on the last page.
+          maxLength: 512
+          pattern: ^cur_[A-Za-z0-9._~-]+$
+          type: string
+        object:
+          description: Type discriminant. Always list.
+          enum:
+            - list
+          type: string
+          x-vocabulary-closed: true
+        total:
+          description: Present when include_total=true, and always in page mode (page=). Same visibility gate as items.
+          format: int64
+          minimum: 0
+          type: integer
+        total_relation:
+          description: "Present in page mode only. eq: total is exact. gte: total is a lower bound."
+          enum:
+            - eq
+            - gte
+          type: string
+          x-vocabulary-closed: true
+      required:
+        - object
+        - items
+      type: object
     ListScreenshot:
       additionalProperties: true
       properties:
@@ -8009,6 +8121,7 @@ components:
             - user_folders
             - user_states
             - user_playtime
+            - user_saves
             - cover_votes
             - follows
             - hidden_rows
@@ -10299,6 +10412,27 @@ components:
       required:
         - minutes
       type: object
+    PutSaveHeadInputBody:
+      additionalProperties: true
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/PutSaveHeadInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        version_id:
+          description: The version to play on from. The current head is allowed and means the player keeps it.
+          examples:
+            - "51241"
+          maxLength: 20
+          minLength: 1
+          pattern: ^[0-9]+$
+          type: string
+      required:
+        - version_id
+      type: object
     PutTagBlockInputBody:
       additionalProperties: true
       properties:
@@ -11549,6 +11683,299 @@ components:
         - localized
         - deprecated
       type: object
+    Save:
+      additionalProperties: true
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/Save.json
+          format: uri
+          readOnly: true
+          type: string
+        head:
+          anyOf:
+            - $ref: "#/components/schemas/SaveVersion"
+            - type: "null"
+          description: "The version to play on from. null when versions exist and nothing decides between them, which a merge of two catalog works can leave behind: ask the player, as for unsettled."
+        object:
+          description: Type discriminant. Always save.
+          enum:
+            - save
+          type: string
+          x-vocabulary-closed: true
+        size_bytes:
+          description: Size of all of them together.
+          format: int64
+          minimum: 1
+          type: integer
+        unsettled:
+          description: The newest version of each branch another device played, newest first. Not empty means the player has to choose; PUT .../head settles it.
+          items:
+            $ref: "#/components/schemas/SaveVersion"
+          type: array
+        updated_at:
+          description: RFC 3339 UTC when the newest upload completed.
+          format: date-time
+          maxLength: 32
+          type: string
+        version_count:
+          description: Completed versions kept, the head and unsettled ones included.
+          format: int64
+          minimum: 1
+          type: integer
+        work_id:
+          description: Catalog work id. After a merge this is the surviving work, which may differ from the id in the path.
+          maxLength: 20
+          minLength: 1
+          pattern: ^[0-9]+$
+          type: string
+      required:
+        - object
+        - work_id
+        - head
+        - unsettled
+        - version_count
+        - size_bytes
+        - updated_at
+      type: object
+    SaveDownload:
+      additionalProperties: true
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/SaveDownload.json
+          format: uri
+          readOnly: true
+          type: string
+        blake3:
+          description: BLAKE3 of the zip, as the uploader declared it. Check it before unpacking.
+          maxLength: 64
+          minLength: 64
+          pattern: ^[0-9a-f]{64}$
+          type: string
+        expires_at:
+          description: RFC 3339 UTC when url stops working, about 5 minutes from now.
+          format: date-time
+          maxLength: 32
+          type: string
+        object:
+          description: Type discriminant. Always save_download.
+          enum:
+            - save_download
+          type: string
+          x-vocabulary-closed: true
+        size_bytes:
+          description: Size of the zip.
+          format: int64
+          minimum: 1
+          type: integer
+        url:
+          description: "GET the zip here, with no Authorization header. A secret: whoever has it can read the save."
+          format: uri
+          maxLength: 4096
+          type: string
+      required:
+        - object
+        - url
+        - expires_at
+        - size_bytes
+        - blake3
+      type: object
+    SavePack:
+      additionalProperties: true
+      properties:
+        build_id:
+          description: Merged build of that pack. null when the pack ran as it was published. Must not be used as a discriminant.
+          maxLength: 64
+          type:
+            - string
+            - "null"
+        patch_id:
+          description: moyu patch applied to it. null when none. Must not be used as a discriminant.
+          maxLength: 64
+          type:
+            - string
+            - "null"
+        resource_id:
+          description: LetMoe resource id of the game pack the session ran. Must not be used as a discriminant.
+          maxLength: 64
+          minLength: 1
+          type: string
+      required:
+        - resource_id
+        - build_id
+        - patch_id
+      type: object
+    SavePackBody:
+      additionalProperties: true
+      properties:
+        build_id:
+          description: Merged build of that pack, when it was one. Must not be used as a discriminant.
+          maxLength: 64
+          type: string
+        patch_id:
+          description: moyu patch applied to it, when there was one. Must not be used as a discriminant.
+          maxLength: 64
+          type: string
+        resource_id:
+          description: LetMoe resource id of the game pack the session ran. Must not be used as a discriminant.
+          examples:
+            - "9799"
+          maxLength: 64
+          minLength: 1
+          type: string
+      required:
+        - resource_id
+      type: object
+    SaveUpload:
+      additionalProperties: true
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/SaveUpload.json
+          format: uri
+          readOnly: true
+          type: string
+        expires_at:
+          description: RFC 3339 UTC when upload_url stops working.
+          format: date-time
+          maxLength: 32
+          type: string
+        object:
+          description: Type discriminant. Always save_upload.
+          enum:
+            - save_upload
+          type: string
+          x-vocabulary-closed: true
+        upload_url:
+          description: "PUT the zip here, with no Authorization header. A secret: whoever has it can write this version's bytes."
+          format: uri
+          maxLength: 4096
+          type: string
+        version_id:
+          description: Id of the new version. It is in no list until it is completed.
+          maxLength: 20
+          minLength: 1
+          pattern: ^[0-9]+$
+          type: string
+        work_id:
+          description: Catalog work id. After a merge this is the surviving work, which may differ from the id in the path.
+          maxLength: 20
+          minLength: 1
+          pattern: ^[0-9]+$
+          type: string
+      required:
+        - object
+        - version_id
+        - work_id
+        - upload_url
+        - expires_at
+      type: object
+    SaveVersion:
+      additionalProperties: true
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/SaveVersion.json
+          format: uri
+          readOnly: true
+          type: string
+        blake3:
+          description: BLAKE3 of the zip, as the uploader declared it. The server does not check it; check it before unpacking.
+          maxLength: 64
+          minLength: 64
+          pattern: ^[0-9a-f]{64}$
+          type: string
+        completed_at:
+          description: RFC 3339 UTC when the upload completed.
+          format: date-time
+          maxLength: 32
+          type: string
+        created_at:
+          description: RFC 3339 UTC when the upload started.
+          format: date-time
+          maxLength: 32
+          type: string
+        device_name:
+          description: The device that uploaded it, in its own words. Must not be used as a discriminant.
+          maxLength: 64
+          type: string
+        file_count:
+          description: Files in the zip.
+          format: int64
+          minimum: 1
+          type: integer
+        fingerprint:
+          description: The uploader's own fingerprint of the files inside, stored and returned as sent. Empty when it sent none. Must not be used as a discriminant.
+          maxLength: 64
+          type: string
+        id:
+          description: Version id. A later upload has a greater id.
+          maxLength: 20
+          minLength: 1
+          pattern: ^[0-9]+$
+          type: string
+        object:
+          description: Type discriminant. Always save_version.
+          enum:
+            - save_version
+          type: string
+          x-vocabulary-closed: true
+        pack:
+          $ref: "#/components/schemas/SavePack"
+          description: What the session ran.
+        parent_id:
+          description: The version this one was played on from. null for a first save. It may name a version that has since been deleted.
+          maxLength: 20
+          minLength: 1
+          pattern: ^[0-9]+$
+          type:
+            - string
+            - "null"
+        played_seconds:
+          description: Seconds played in the session that wrote this version.
+          format: int64
+          minimum: 0
+          type: integer
+        size_bytes:
+          description: Size of the zip.
+          format: int64
+          minimum: 1
+          type: integer
+        state:
+          description: "head: the version to play on from. unsettled: another device's branch, which the player has not decided about. past: history."
+          enum:
+            - head
+            - unsettled
+            - past
+          type: string
+          x-vocabulary-closed: true
+        work_id:
+          description: Catalog work id. After a merge this is the surviving work, which may differ from the id in the path.
+          maxLength: 20
+          minLength: 1
+          pattern: ^[0-9]+$
+          type: string
+      required:
+        - object
+        - id
+        - work_id
+        - parent_id
+        - state
+        - size_bytes
+        - blake3
+        - fingerprint
+        - file_count
+        - device_name
+        - pack
+        - played_seconds
+        - created_at
+        - completed_at
+      type: object
     SchemaElement:
       additionalProperties: true
       properties:
@@ -12649,6 +13076,77 @@ components:
         - lang
         - title
         - title_kind
+      type: object
+    StartSaveInputBody:
+      additionalProperties: true
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/StartSaveInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        blake3:
+          description: BLAKE3 of the zip, lowercase hex.
+          examples:
+            - 4f1c2a9be07d35f8a6c41e92b7d0583fc1ae64d9723b58e0f94ac7d1625e3b80
+          maxLength: 64
+          minLength: 64
+          pattern: ^[0-9a-f]{64}$
+          type: string
+        device_name:
+          description: Shown to the player when two devices disagree. Must not be used as a discriminant.
+          examples:
+            - Desktop
+          maxLength: 64
+          type: string
+        file_count:
+          description: Files in the zip.
+          examples:
+            - 14
+          format: int64
+          maximum: 1000000
+          minimum: 1
+          type: integer
+        fingerprint:
+          description: Your own fingerprint of the files inside. The server stores it and does not interpret it. Must not be used as a discriminant.
+          examples:
+            - 9b2e07c4
+          maxLength: 64
+          type: string
+        pack:
+          $ref: "#/components/schemas/SavePackBody"
+          description: What the session ran.
+        parent_id:
+          description: "The version this device played on from: the last one it downloaded or completed. Omit it for a first save. Never send the current head when the saves were not made from it."
+          examples:
+            - "51240"
+          maxLength: 20
+          pattern: ^[0-9]+$
+          type: string
+        played_seconds:
+          description: Seconds played in the session that wrote these saves.
+          examples:
+            - 5400
+          format: int64
+          maximum: 31536000
+          minimum: 0
+          type: integer
+        size_bytes:
+          description: Exact size of the zip, at most 32 MiB; more is 422 SAVE_TOO_LARGE.
+          examples:
+            - 482133
+          format: int64
+          minimum: 1
+          type: integer
+      required:
+        - size_bytes
+        - blake3
+        - file_count
+        - device_name
+        - pack
+        - played_seconds
       type: object
     StoreCampaign:
       additionalProperties: true
@@ -15575,7 +16073,7 @@ components:
 info:
   description: "NextMoe public API v2. Public since 2026-08-25: any application mints its own nmk_ key in the developer portal, no approval required. The /v2/catalog read surface also answers with no credential at all; such calls share one rate limit and daily quota per IPv4 address or IPv6 /64, well below a key's. The shape evolves additively; a breaking change to this document fails CI."
   title: NextMoe Public API v2
-  version: 2.94.2
+  version: 2.95.0
   x-stability: stable
 openapi: 3.1.0
 paths:
@@ -32741,6 +33239,958 @@ paths:
       security:
         - userToken: []
       summary: Rate a work, or replace my rating of it
+      tags:
+        - me
+  /v2/me/saves:
+    get:
+      description: Each item carries the head, the unsettled versions and how much the work holds. Ordered by work id. work_ids= is a batch read. Only completed uploads count. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+      operationId: listMySaves
+      parameters:
+        - description: Opaque keyset cursor from a prior next_cursor. Must start with cur_.
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque keyset cursor from a prior next_cursor. Must start with cur_.
+            maxLength: 512
+            type: string
+        - description: Page size 1-100, default 20. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped.
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: Page size 1-100, default 20. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped.
+            maxLength: 8
+            type: string
+        - description: basic (default) or full. Closed vocabulary.
+          explode: false
+          in: query
+          name: view
+          schema:
+            description: basic (default) or full. Closed vocabulary.
+            maxLength: 16
+            type: string
+        - description: Comma-separated blocks. Unknown token is 400 UNKNOWN_INCLUDE.
+          explode: false
+          in: query
+          name: include
+          schema:
+            description: Comma-separated blocks. Unknown token is 400 UNKNOWN_INCLUDE.
+            maxLength: 1024
+            type: string
+        - description: Comma-separated top-level keys after view/include. Unknown token is 400 UNKNOWN_FIELD. object and id are always kept.
+          explode: false
+          in: query
+          name: fields
+          schema:
+            description: Comma-separated top-level keys after view/include. Unknown token is 400 UNKNOWN_FIELD. object and id are always kept.
+            maxLength: 1024
+            type: string
+        - description: "Comma-separated ids, max 100. Batch lane: no pagination."
+          explode: false
+          in: query
+          name: ids
+          schema:
+            description: "Comma-separated ids, max 100. Batch lane: no pagination."
+            maxLength: 4096
+            type: string
+        - description: "Comma-separated source:external_id, max 100. Batch lane: no pagination."
+          explode: false
+          in: query
+          name: refs
+          schema:
+            description: "Comma-separated source:external_id, max 100. Batch lane: no pagination."
+            maxLength: 4096
+            type: string
+        - description: true to include total. Only true or false.
+          explode: false
+          in: query
+          name: include_total
+          schema:
+            description: true to include total. Only true or false.
+            maxLength: 8
+            type: string
+        - description: Comma-separated facet names. Unknown token is 400 UNKNOWN_FACET.
+          explode: false
+          in: query
+          name: facets
+          schema:
+            description: Comma-separated facet names. Unknown token is 400 UNKNOWN_FACET.
+            maxLength: 512
+            type: string
+        - description: Closed per-collection sort key.
+          explode: false
+          in: query
+          name: sort
+          schema:
+            description: Closed per-collection sort key.
+            maxLength: 32
+            type: string
+        - description: true includes r18. false or absent hides r18. Only true or false.
+          explode: false
+          in: query
+          name: nsfw
+          schema:
+            description: true includes r18. false or absent hides r18. Only true or false.
+            maxLength: 8
+            type: string
+        - description: Comma-separated work ids, max 100. Batch read, no pagination. Works without saves come back in missing, and so does the id of a work that was merged into another.
+          explode: false
+          in: query
+          name: work_ids
+          schema:
+            description: Comma-separated work ids, max 100. Batch read, no pagination. Works without saves come back in missing, and so does the id of a work that was merged into another.
+            maxLength: 4096
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSave"
+          description: OK
+        "304":
+          description: Not Modified. The representation is unchanged.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      security:
+        - userToken: []
+      summary: List my cloud saves, one item per work
+      tags:
+        - me
+  /v2/me/saves/{work_id}:
+    delete:
+      description: Uploads in progress included. The bytes are erased within about 8 days. 204 with no body, also when there was nothing. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+      operationId: deleteMySave
+      parameters:
+        - description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+          in: path
+          name: work_id
+          required: true
+          schema:
+            description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+            maxLength: 20
+            minLength: 1
+            pattern: ^[0-9]+$
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      security:
+        - userToken: []
+      summary: Delete every cloud save of one work
+      tags:
+        - me
+    get:
+      description: What a client asks before a session. 404 when no upload of this work has completed. The ETag is what PUT /v2/me/saves/{work_id}/head takes as If-Match. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+      operationId: getMySave
+      parameters:
+        - description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+          in: path
+          name: work_id
+          required: true
+          schema:
+            description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+            maxLength: 20
+            minLength: 1
+            pattern: ^[0-9]+$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Save"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                description: Opaque validator. Send it back as If-Match to choose a head.
+                type: string
+        "304":
+          description: Not Modified. The representation is unchanged.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      security:
+        - userToken: []
+      summary: Get my cloud saves of one work
+      tags:
+        - me
+  /v2/me/saves/{work_id}/head:
+    put:
+      description: "Settles the work: the named version becomes the head and every unsettled version becomes past. Naming the current head keeps it and settles the rest; naming a past version goes back to it. If-Match required, and 412 PRECONDITION_FAILED means the saves have changed since they were shown: read them and ask again. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND."
+      operationId: putMySaveHead
+      parameters:
+        - description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+          in: path
+          name: work_id
+          required: true
+          schema:
+            description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+            maxLength: 20
+            minLength: 1
+            pattern: ^[0-9]+$
+            type: string
+        - description: Current ETag of GET /v2/me/saves/{work_id}. Required; its absence is 428 PRECONDITION_REQUIRED.
+          in: header
+          name: If-Match
+          required: true
+          schema:
+            description: Current ETag of GET /v2/me/saves/{work_id}. Required; its absence is 428 PRECONDITION_REQUIRED.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutSaveHeadInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Save"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                description: Opaque validator. Send it back as If-Match to choose a head.
+                type: string
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Precondition Failed
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Precondition Required
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      security:
+        - userToken: []
+      summary: Choose the head
+      tags:
+        - me
+  /v2/me/saves/{work_id}/versions:
+    get:
+      description: Completed versions, newest first; an empty list when there are none. The newest 10 are kept. The head and the unsettled versions are kept beyond that. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+      operationId: listMySaveVersions
+      parameters:
+        - description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+          in: path
+          name: work_id
+          required: true
+          schema:
+            description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+            maxLength: 20
+            minLength: 1
+            pattern: ^[0-9]+$
+            type: string
+        - description: Opaque keyset cursor from a prior next_cursor. Must start with cur_.
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque keyset cursor from a prior next_cursor. Must start with cur_.
+            maxLength: 512
+            type: string
+        - description: Page size 1-100, default 20. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped.
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: Page size 1-100, default 20. Values above 100 are 400 LIMIT_TOO_LARGE, not clamped.
+            maxLength: 8
+            type: string
+        - description: basic (default) or full. Closed vocabulary.
+          explode: false
+          in: query
+          name: view
+          schema:
+            description: basic (default) or full. Closed vocabulary.
+            maxLength: 16
+            type: string
+        - description: Comma-separated blocks. Unknown token is 400 UNKNOWN_INCLUDE.
+          explode: false
+          in: query
+          name: include
+          schema:
+            description: Comma-separated blocks. Unknown token is 400 UNKNOWN_INCLUDE.
+            maxLength: 1024
+            type: string
+        - description: Comma-separated top-level keys after view/include. Unknown token is 400 UNKNOWN_FIELD. object and id are always kept.
+          explode: false
+          in: query
+          name: fields
+          schema:
+            description: Comma-separated top-level keys after view/include. Unknown token is 400 UNKNOWN_FIELD. object and id are always kept.
+            maxLength: 1024
+            type: string
+        - description: "Comma-separated ids, max 100. Batch lane: no pagination."
+          explode: false
+          in: query
+          name: ids
+          schema:
+            description: "Comma-separated ids, max 100. Batch lane: no pagination."
+            maxLength: 4096
+            type: string
+        - description: "Comma-separated source:external_id, max 100. Batch lane: no pagination."
+          explode: false
+          in: query
+          name: refs
+          schema:
+            description: "Comma-separated source:external_id, max 100. Batch lane: no pagination."
+            maxLength: 4096
+            type: string
+        - description: true to include total. Only true or false.
+          explode: false
+          in: query
+          name: include_total
+          schema:
+            description: true to include total. Only true or false.
+            maxLength: 8
+            type: string
+        - description: Comma-separated facet names. Unknown token is 400 UNKNOWN_FACET.
+          explode: false
+          in: query
+          name: facets
+          schema:
+            description: Comma-separated facet names. Unknown token is 400 UNKNOWN_FACET.
+            maxLength: 512
+            type: string
+        - description: Closed per-collection sort key.
+          explode: false
+          in: query
+          name: sort
+          schema:
+            description: Closed per-collection sort key.
+            maxLength: 32
+            type: string
+        - description: true includes r18. false or absent hides r18. Only true or false.
+          explode: false
+          in: query
+          name: nsfw
+          schema:
+            description: true includes r18. false or absent hides r18. Only true or false.
+            maxLength: 8
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSaveVersion"
+          description: OK
+        "304":
+          description: Not Modified. The representation is unchanged.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      security:
+        - userToken: []
+      summary: List the versions of my saves of one work
+      tags:
+        - me
+    post:
+      description: "Answers where to PUT the zip. The version counts for nothing until POST .../complete succeeds. One zip holds one whole version. Refusals: 422 SAVE_TOO_LARGE over 32 MiB, 409 SAVE_STORAGE_FULL over 1 GiB for the account, 409 SAVE_TOO_MANY_UNSETTLED when 10 versions of the work already wait for a decision. An upload that is not finished counts toward the 1 GiB until expires_at. Use a new Idempotency-Key for every attempt: a replayed answer carries the first upload_url, which may have expired. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND."
+      operationId: startMySaveUpload
+      parameters:
+        - description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+          in: path
+          name: work_id
+          required: true
+          schema:
+            description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+            maxLength: 20
+            minLength: 1
+            pattern: ^[0-9]+$
+            type: string
+        - description: "Makes the request safe to retry. The same key with the same body within 24 hours replays the first response with Idempotency-Replayed: true; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED; a retry while the first request is still running is 409 IDEMPOTENCY_REQUEST_IN_PROGRESS. Scoped to the caller and the path."
+          in: header
+          name: Idempotency-Key
+          schema:
+            description: "Makes the request safe to retry. The same key with the same body within 24 hours replays the first response with Idempotency-Replayed: true; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED; a retry while the first request is still running is 409 IDEMPOTENCY_REQUEST_IN_PROGRESS. Scoped to the caller and the path."
+            maxLength: 255
+            minLength: 1
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartSaveInputBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaveUpload"
+          description: Created
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      security:
+        - userToken: []
+      summary: Start uploading a version
+      tags:
+        - me
+  /v2/me/saves/{work_id}/versions/{version_id}:
+    delete:
+      description: Also cancels an upload in progress. 409 SAVE_IS_HEAD for the head while the work has other versions. The bytes are erased within about 8 days. 204 with no body, also when it was already gone. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+      operationId: deleteMySaveVersion
+      parameters:
+        - description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+          in: path
+          name: work_id
+          required: true
+          schema:
+            description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+            maxLength: 20
+            minLength: 1
+            pattern: ^[0-9]+$
+            type: string
+        - description: Version id.
+          in: path
+          name: version_id
+          required: true
+          schema:
+            description: Version id.
+            maxLength: 20
+            minLength: 1
+            pattern: ^[0-9]+$
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      security:
+        - userToken: []
+      summary: Delete one version
+      tags:
+        - me
+  /v2/me/saves/{work_id}/versions/{version_id}/complete:
+    post:
+      description: "Call it after the PUT. state says what became of the version. head: it was played on from the head, or the work had no version. unsettled: two devices played, both versions are kept and the head has not changed; ask the player. A version played on from an unsettled one takes its place. Safe to repeat without an Idempotency-Key, and better sent without one: a key would replay a 409 SAVE_UPLOAD_INCOMPLETE after the bytes have arrived. 409 SAVE_UPLOAD_MISMATCH discards the version. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND."
+      operationId: completeMySaveUpload
+      parameters:
+        - description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+          in: path
+          name: work_id
+          required: true
+          schema:
+            description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+            maxLength: 20
+            minLength: 1
+            pattern: ^[0-9]+$
+            type: string
+        - description: Version id.
+          in: path
+          name: version_id
+          required: true
+          schema:
+            description: Version id.
+            maxLength: 20
+            minLength: 1
+            pattern: ^[0-9]+$
+            type: string
+        - description: "Makes the request safe to retry. The same key with the same body within 24 hours replays the first response with Idempotency-Replayed: true; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED; a retry while the first request is still running is 409 IDEMPOTENCY_REQUEST_IN_PROGRESS. Scoped to the caller and the path."
+          in: header
+          name: Idempotency-Key
+          schema:
+            description: "Makes the request safe to retry. The same key with the same body within 24 hours replays the first response with Idempotency-Replayed: true; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED; a retry while the first request is still running is 409 IDEMPOTENCY_REQUEST_IN_PROGRESS. Scoped to the caller and the path."
+            maxLength: 255
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaveVersion"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      security:
+        - userToken: []
+      summary: Complete an upload
+      tags:
+        - me
+  /v2/me/saves/{work_id}/versions/{version_id}/download:
+    get:
+      description: The URL works for about 5 minutes. Ask for it when you are about to download. Requires a user access token from a first-party site app; any other app gets 403 PERMISSION_REQUIRED or SITE_NOT_BOUND.
+      operationId: getMySaveDownload
+      parameters:
+        - description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+          in: path
+          name: work_id
+          required: true
+          schema:
+            description: Catalog work id. The id of a merged work reaches the saves of the surviving one.
+            maxLength: 20
+            minLength: 1
+            pattern: ^[0-9]+$
+            type: string
+        - description: Version id.
+          in: path
+          name: version_id
+          required: true
+          schema:
+            description: Version id.
+            maxLength: 20
+            minLength: 1
+            pattern: ^[0-9]+$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaveDownload"
+          description: OK
+        "304":
+          description: Not Modified. The representation is unchanged.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      security:
+        - userToken: []
+      summary: Get a download URL for one version
       tags:
         - me
   /v2/me/split-preview:

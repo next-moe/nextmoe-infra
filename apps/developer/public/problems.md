@@ -9,7 +9,7 @@
 
 **署名**：目前阶段使用 NextMoe·未萌 API，可以将 API 的名字标记为『鲲 Galgame 论坛』（如果你使用 Galgame 数据）或『LetMoe·一启萌』（如果你使用同人游戏数据）。
 
-## 错误码注册表（顶层 `code`，共 58 个）
+## 错误码注册表（顶层 `code`，共 64 个）
 
 `code` 是封闭注册表里的稳定标识；`errors[].reason` 是另一套互不重叠的字段级词表。认不得的 `code` 一律按 `status` 兜底——我们会往注册表里加新成员。
 
@@ -61,6 +61,12 @@
 | --- | --- | --- | --- |
 | `USER_IDENTITY_REQUIRED` | 403 | User identity required | An application key was used for an operation that needs a user token. |
 | `BROWSING_HISTORY_NOT_SHARED` | 403 | Browsing history not shared | scope=all asked for every app's browsing history, and the account keeps it per app. Only the account can change that, with browsing_history_sharing on PATCH /v2/me/privacy from a first-party app; this app still reads what it recorded itself with scope=app. |
+| `SAVE_TOO_LARGE` | 422 | Save too large | One version of a save may hold at most 32 MiB. Nothing was stored. |
+| `SAVE_STORAGE_FULL` | 409 | Save storage full | The account's saves of all works together may hold at most 1 GiB, uploads in progress included. Nothing was stored and nothing is deleted to make room; the player has to delete saves. |
+| `SAVE_TOO_MANY_UNSETTLED` | 409 | Too many unsettled saves | The work already keeps 10 versions that may not be pruned, the head and unsettled ones. The player has to choose a head before another branch can be stored. |
+| `SAVE_IS_HEAD` | 409 | Save is the head | The head cannot be deleted while the work has other versions. Choose another head first, or delete every save of the work. |
+| `SAVE_UPLOAD_INCOMPLETE` | 409 | Save upload incomplete | The bytes of this version have not arrived. Send them to its upload_url and complete it again. |
+| `SAVE_UPLOAD_MISMATCH` | 409 | Save upload mismatch | The bytes that arrived are not size_bytes long. The version was discarded; start a new upload. |
 | `SITE_NOT_BOUND` | 403 | Site not bound | The client behind the token is not bound to a catalog site. |
 | `RELEASE_CREATION_DISABLED` | 403 | Release creation disabled | The proposal tried to create a release. This is a product constraint, not a defect. |
 | `ALREADY_EXISTS` | 409 | Already exists | The same subject already has a live record for this target. |

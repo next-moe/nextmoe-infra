@@ -944,6 +944,16 @@ paths:
           schema:
             description: Artifact UUID
             type: string
+        - description: "Shortens how long a presigned URL stays valid. It never lengthens it: the service-wide download TTL is the ceiling. Ignored for a public artifact, whose URL does not expire."
+          explode: false
+          in: query
+          name: ttl_seconds
+          schema:
+            description: "Shortens how long a presigned URL stays valid. It never lengthens it: the service-wide download TTL is the ceiling. Ignored for a public artifact, whose URL does not expire."
+            format: int64
+            maximum: 604800
+            minimum: 60
+            type: integer
       responses:
         "200":
           content:

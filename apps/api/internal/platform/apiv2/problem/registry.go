@@ -70,6 +70,12 @@ const (
 	CodeFollowedCompaniesPrivate     = "FOLLOWED_COMPANIES_PRIVATE"
 	CodeUserIdentityRequired         = "USER_IDENTITY_REQUIRED"
 	CodeBrowsingHistoryNotShared     = "BROWSING_HISTORY_NOT_SHARED"
+	CodeSaveTooLarge                 = "SAVE_TOO_LARGE"
+	CodeSaveStorageFull              = "SAVE_STORAGE_FULL"
+	CodeSaveTooManyUnsettled         = "SAVE_TOO_MANY_UNSETTLED"
+	CodeSaveIsHead                   = "SAVE_IS_HEAD"
+	CodeSaveUploadIncomplete         = "SAVE_UPLOAD_INCOMPLETE"
+	CodeSaveUploadMismatch           = "SAVE_UPLOAD_MISMATCH"
 	CodeSiteNotBound                 = "SITE_NOT_BOUND"
 	CodeReleaseCreationDisabled      = "RELEASE_CREATION_DISABLED"
 	CodeAlreadyExists                = "ALREADY_EXISTS"
@@ -158,6 +164,12 @@ var Codes = []Def{
 	{CodeFollowedCompaniesPrivate, DomainCatalog, http.StatusForbidden, "Followed companies private", "The account keeps the companies it follows private, which is the default. Only the account itself may read them, through its own user token; it can make them public on PATCH /v2/me/privacy. A company's follower_count stays public."},
 	{CodeUserIdentityRequired, DomainMe, http.StatusForbidden, "User identity required", "An application key was used for an operation that needs a user token."},
 	{CodeBrowsingHistoryNotShared, DomainMe, http.StatusForbidden, "Browsing history not shared", "scope=all asked for every app's browsing history, and the account keeps it per app. Only the account can change that, with browsing_history_sharing on PATCH /v2/me/privacy from a first-party app; this app still reads what it recorded itself with scope=app."},
+	{CodeSaveTooLarge, DomainMe, http.StatusUnprocessableEntity, "Save too large", "One version of a save may hold at most 32 MiB. Nothing was stored."},
+	{CodeSaveStorageFull, DomainMe, http.StatusConflict, "Save storage full", "The account's saves of all works together may hold at most 1 GiB, uploads in progress included. Nothing was stored and nothing is deleted to make room; the player has to delete saves."},
+	{CodeSaveTooManyUnsettled, DomainMe, http.StatusConflict, "Too many unsettled saves", "The work already keeps 10 versions that may not be pruned, the head and unsettled ones. The player has to choose a head before another branch can be stored."},
+	{CodeSaveIsHead, DomainMe, http.StatusConflict, "Save is the head", "The head cannot be deleted while the work has other versions. Choose another head first, or delete every save of the work."},
+	{CodeSaveUploadIncomplete, DomainMe, http.StatusConflict, "Save upload incomplete", "The bytes of this version have not arrived. Send them to its upload_url and complete it again."},
+	{CodeSaveUploadMismatch, DomainMe, http.StatusConflict, "Save upload mismatch", "The bytes that arrived are not size_bytes long. The version was discarded; start a new upload."},
 	{CodeSiteNotBound, DomainMe, http.StatusForbidden, "Site not bound", "The client behind the token is not bound to a catalog site."},
 	{CodeReleaseCreationDisabled, DomainMe, http.StatusForbidden, "Release creation disabled", "The proposal tried to create a release. This is a product constraint, not a defect."},
 	{CodeAlreadyExists, DomainMe, http.StatusConflict, "Already exists", "The same subject already has a live record for this target."},

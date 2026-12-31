@@ -29,6 +29,7 @@ description: 用 OAuth 用户访问令牌接入 /v2/me。游玩记录与收藏�
 | 屏蔽的标签                     | `/v2/me/blocked-tags`                                                             | 用户令牌，无 scope                                     | [本页](#blocked-tags)                        |
 | 浏览记录                       | `/v2/me/history`                                                                  | 用户令牌，无 scope；`scope=all` 读要 `history:read`    | [本页](#history)                             |
 | 站点自己的浏览记录             | `/v2/browsing-history/changes`                                                    | 应用密钥 + 运营授予的 `history_changes:read`           | [本页](#site-history)                        |
+| 云存档                         | `/v2/me/saves`                                                                    | 用户令牌，只对第一方站点应用开放                       | [本页](#saves)                               |
 | 我的发售月历                   | `/v2/me/calendar`                                                                 | 用户令牌，无 scope                                     | [本页](#calendar)                            |
 | 编辑能力                       | `/v2/me/edit-capabilities`                                                        | `catalog:edit`                                         | [本页](#edit-capabilities)                   |
 | 编辑配额                       | `/v2/me/edit-quota`                                                               | `catalog:edit`                                         | [本页](#edit-quota)                          |
@@ -140,6 +141,36 @@ GET /v2/browsing-history/changes
 - 注销的账号不在这个流里。按登录服务的已注销账号流（`GET https://account.nextmoe.com/api/v1/users/deleted`，client Basic auth）清理。
 
 `cleared_at` 用的是中央的时钟。两边都用 NTP 校时就行，差几秒没有影响。
+
+## 云存档 {#saves}
+
+```http
+GET    /v2/me/saves
+GET    /v2/me/saves/{work_id}
+DELETE /v2/me/saves/{work_id}
+GET    /v2/me/saves/{work_id}/versions
+POST   /v2/me/saves/{work_id}/versions
+POST   /v2/me/saves/{work_id}/versions/{version_id}/complete
+GET    /v2/me/saves/{work_id}/versions/{version_id}/download
+DELETE /v2/me/saves/{work_id}/versions/{version_id}
+PUT    /v2/me/saves/{work_id}/head
+```
+
+只对第一方站点应用开放，不需要 scope；其他应用是 403。存档只有本人能取，没有公开面。
+
+一个版本是一个 zip。上传分三步：`POST …/versions` 报上大小、BLAKE3 和「从哪个版本玩下来的」（`parent_id`），拿到 `upload_url`；把 zip `PUT` 到那里，不带 `Authorization`；再 `POST …/complete`。完成之前它不算数，也不出现在任何列表里。
+
+`state` 说明一个版本的位置：
+
+- `head`：接着玩用的那一份。从 `head` 玩下来的新版本成为新的 `head`。
+- `unsettled`：上传时 `head` 已经不是它的 `parent_id`，说明另一台设备也玩过。两份都留下，`head` 不变，由玩家选。从 `unsettled` 继续玩下来的版本接替它，一条分支只算一份。
+- `past`：历史。
+
+玩家选定后 `PUT …/head`，body 是 `{"version_id": "…"}`，所有 `unsettled` 随之变成 `past`。选当前的 `head` 也可以，意思是「就用这份」。这一步要带 `If-Match`，值取自 `GET /v2/me/saves/{work_id}` 的 `ETag`；412 表示玩家看到的画面已经过时，重新读、重新问。`head` 也可能是 `null`（目录里两部作品合并、又撤销之后），同样要问玩家。
+
+上限：每个版本 32 MiB（`SAVE_TOO_LARGE`），每人合计 1 GiB（`SAVE_STORAGE_FULL`），不会替玩家删旧的腾位置。每部作品留最近 10 个版本，`head` 和 `unsettled` 不受此限；一部作品已有 10 个不能清掉的版本时，新的分支是 `SAVE_TOO_MANY_UNSETTLED`。
+
+`complete` 本身可以重复调用，不要带 `Idempotency-Key`：带了的话，字节还没到时的那次 409 会被重放 24 小时。
 
 ## 我的发售月历 {#calendar}
 

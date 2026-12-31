@@ -308,6 +308,60 @@ export const problems = [
     "type": "https://developer.nextmoe.dev/problems/me/browsing-history-not-shared"
   },
   {
+    "code": "SAVE_TOO_LARGE",
+    "domain": "me",
+    "kebab": "save-too-large",
+    "status": 422,
+    "title": "Save too large",
+    "description": "One version of a save may hold at most 32 MiB. Nothing was stored.",
+    "type": "https://developer.nextmoe.dev/problems/me/save-too-large"
+  },
+  {
+    "code": "SAVE_STORAGE_FULL",
+    "domain": "me",
+    "kebab": "save-storage-full",
+    "status": 409,
+    "title": "Save storage full",
+    "description": "The account's saves of all works together may hold at most 1 GiB, uploads in progress included. Nothing was stored and nothing is deleted to make room; the player has to delete saves.",
+    "type": "https://developer.nextmoe.dev/problems/me/save-storage-full"
+  },
+  {
+    "code": "SAVE_TOO_MANY_UNSETTLED",
+    "domain": "me",
+    "kebab": "save-too-many-unsettled",
+    "status": 409,
+    "title": "Too many unsettled saves",
+    "description": "The work already keeps 10 versions that may not be pruned, the head and unsettled ones. The player has to choose a head before another branch can be stored.",
+    "type": "https://developer.nextmoe.dev/problems/me/save-too-many-unsettled"
+  },
+  {
+    "code": "SAVE_IS_HEAD",
+    "domain": "me",
+    "kebab": "save-is-head",
+    "status": 409,
+    "title": "Save is the head",
+    "description": "The head cannot be deleted while the work has other versions. Choose another head first, or delete every save of the work.",
+    "type": "https://developer.nextmoe.dev/problems/me/save-is-head"
+  },
+  {
+    "code": "SAVE_UPLOAD_INCOMPLETE",
+    "domain": "me",
+    "kebab": "save-upload-incomplete",
+    "status": 409,
+    "title": "Save upload incomplete",
+    "description": "The bytes of this version have not arrived. Send them to its upload_url and complete it again.",
+    "type": "https://developer.nextmoe.dev/problems/me/save-upload-incomplete"
+  },
+  {
+    "code": "SAVE_UPLOAD_MISMATCH",
+    "domain": "me",
+    "kebab": "save-upload-mismatch",
+    "status": 409,
+    "title": "Save upload mismatch",
+    "description": "The bytes that arrived are not size_bytes long. The version was discarded; start a new upload.",
+    "type": "https://developer.nextmoe.dev/problems/me/save-upload-mismatch"
+  },
+  {
     "code": "SITE_NOT_BOUND",
     "domain": "me",
     "kebab": "site-not-bound",

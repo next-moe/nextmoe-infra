@@ -180,6 +180,18 @@
     "The group limits how often a member may send. Retry-After says how many seconds to wait.": "这个群限制成员的发言频率。Retry-After 给出还要等多少秒。",
 
     "Group suspended": "群已停用",
-    "The platform has suspended this group: members can read it and leave it, and nothing else.": "平台停用了这个群：成员只能查看和退出，不能做别的。"
+    "The platform has suspended this group: members can read it and leave it, and nothing else.": "平台停用了这个群：成员只能查看和退出，不能做别的。",
+    "Save too large": "存档过大",
+    "One version of a save may hold at most 32 MiB. Nothing was stored.": "存档的一个版本最多 32 MiB。没有存下任何内容。",
+    "Save storage full": "存档空间已满",
+    "The account's saves of all works together may hold at most 1 GiB, uploads in progress included. Nothing was stored and nothing is deleted to make room; the player has to delete saves.": "账号在所有作品上的存档合计最多 1 GiB，进行中的上传也算。这次没有存下，也不会替玩家删旧的腾位置；需要玩家自己删除存档。",
+    "Too many unsettled saves": "待决定的存档过多",
+    "The work already keeps 10 versions that may not be pruned, the head and unsettled ones. The player has to choose a head before another branch can be stored.": "这部作品已有 10 个不能清理的版本（head 与 unsettled）。玩家先选定 head，才能再存新的分支。",
+    "Save is the head": "该存档是当前 head",
+    "The head cannot be deleted while the work has other versions. Choose another head first, or delete every save of the work.": "作品还有其他版本时不能删除 head。先选定另一个 head，或删除这部作品的全部存档。",
+    "Save upload incomplete": "存档尚未传完",
+    "The bytes of this version have not arrived. Send them to its upload_url and complete it again.": "这个版本的字节还没有到。把它们传到 upload_url，再完成一次。",
+    "Save upload mismatch": "存档大小不符",
+    "The bytes that arrived are not size_bytes long. The version was discarded; start a new upload.": "收到的字节数与 size_bytes 不符。这个版本已丢弃；请重新开始上传。"
   }
 }

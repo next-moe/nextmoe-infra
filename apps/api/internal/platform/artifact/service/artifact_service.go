@@ -281,7 +281,7 @@ func (s *Service) CompleteUpload(ctx context.Context, uuidStr, site, owner strin
 	return s.persistManifestAndRespond(ctx, a, req.Manifest)
 }
 
-func (s *Service) Download(ctx context.Context, uuidStr, site, cdnBase string) (*dto.DownloadResponse, error) {
+func (s *Service) Download(ctx context.Context, uuidStr, site, cdnBase string, maxTTL time.Duration) (*dto.DownloadResponse, error) {
 	a, err := s.repo.FindByUUID(ctx, uuidStr)
 	if err != nil {
 		if stderrors.Is(err, gorm.ErrRecordNotFound) {
@@ -297,15 +297,23 @@ func (s *Service) Download(ctx context.Context, uuidStr, site, cdnBase string) (
 		return &dto.DownloadResponse{URL: strings.TrimRight(cdnBase, "/") + "/" + a.FileKey}, nil
 	}
 
-	downloadTTL := time.Duration(keys.ArtifactPresignDownloadTTLSeconds.Get()) * time.Second
-	url, err := s.store.PresignGet(ctx, a.FileKey, a.Name, downloadTTL)
+	ttl := downloadTTL(maxTTL)
+	url, err := s.store.PresignGet(ctx, a.FileKey, a.Name, ttl)
 	if err != nil {
 		return nil, err
 	}
 	return &dto.DownloadResponse{
 		URL:       url,
-		ExpiresAt: time.Now().Add(downloadTTL).UTC().Format(time.RFC3339),
+		ExpiresAt: time.Now().Add(ttl).UTC().Format(time.RFC3339),
 	}, nil
+}
+
+func downloadTTL(maxTTL time.Duration) time.Duration {
+	ttl := time.Duration(keys.ArtifactPresignDownloadTTLSeconds.Get()) * time.Second
+	if maxTTL > 0 {
+		return min(ttl, maxTTL)
+	}
+	return ttl
 }
 
 func (s *Service) Rename(ctx context.Context, uuidStr, site, name string) (*dto.ArtifactResponse, error) {

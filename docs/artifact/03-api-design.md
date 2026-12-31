@@ -234,6 +234,8 @@
 
 鉴权 + 本站归属 + `ready` → 返回下载 URL。
 
+可选 `?ttl_seconds=`（60 到 604800）把这一次的预签名有效期改短，用于只给本人、马上就下的私有文件（首个使用方是云存档，5 分钟）。只能改短：全局 TTL 是上限。`public` 制品的 URL 不过期，忽略此参数。
+
 **断点续传 / 暂停继续 / 多线程下载**：对返回的 URL 直接发 HTTP `Range`（如 `Range: bytes=1048576-`）即可——B2 原生回 `206 Partial Content` + `Content-Range`，presigned 与 Worker 两条路径都支持。presigned URL 在 TTL（默认 24h，`KUN_ARTIFACT_PRESIGN_DOWNLOAD_TTL_SECONDS`）内可反复续传；暂停超过 TTL 后，客户端再调一次本端点换个新 URL 继续即可（字节不变 → `If-Range` 安全，uuid 即不可变内容）。Worker 路径须透传 `Range`/`If-Range` 并回 `206`（见 [04](./04-cloudflare-worker.md)）。
 
 **成功响应（默认：私有预签名）**：

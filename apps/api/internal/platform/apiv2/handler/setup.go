@@ -58,7 +58,7 @@ func SetupWith(app *fiber.App, opt Options) huma.API {
 	app.Use(protocol.RateLimit(opt.Store, credentialLimitIdentity))
 	app.Use(protocol.Idempotency(opt.Store, credentialLimitIdentity))
 
-	cfg := huma.DefaultConfig("NextMoe Public API v2", "2.94.2")
+	cfg := huma.DefaultConfig("NextMoe Public API v2", "2.95.0")
 	cfg.OpenAPIPath = ""
 	cfg.DocsPath = ""
 	cfg.SchemasPath = ""
@@ -118,6 +118,7 @@ func SetupWith(app *fiber.App, opt Options) huma.API {
 	registerPlaytimeSources(api, opt.Catalog)
 	registerMeCompanyFollows(api, opt.Catalog)
 	registerMeTagBlocks(api, opt.Catalog)
+	registerMeSaves(api, opt.Catalog)
 	registerMeWrite(api, opt.Catalog)
 	registerMeCapabilities(api, opt.Catalog)
 	registerMeEditContext(api, opt.Catalog)

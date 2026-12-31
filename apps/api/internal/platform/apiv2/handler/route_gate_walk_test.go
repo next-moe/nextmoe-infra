@@ -50,6 +50,7 @@ var specPathParams = strings.NewReplacer(
 	"{folder_id}", "1",
 	"{tag_id}", "1",
 	"{cover_id}", "1",
+	"{version_id}", "1",
 	"{product_id}", "RJ01000000",
 	"{uid}", "1",
 	"{client_id}", "kungal-app",

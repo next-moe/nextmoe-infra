@@ -176,6 +176,9 @@ func restoreUserCollisions(tx *gorm.DB, et int16, proposalID, src, dst int64, ex
 	if et != model.EntityTypeWork {
 		return nil
 	}
+	if err := restoreSaveHeads(tx, proposalID, src, dst); err != nil {
+		return fmt.Errorf("restore save heads: %w", err)
+	}
 	if _, err := ratingsummary.Cook(tx.Statement.Context, tx, ratingsummary.Scope{WorkIDs: []int64{src, dst}}); err != nil {
 		return fmt.Errorf("cook restored rating summaries: %w", err)
 	}

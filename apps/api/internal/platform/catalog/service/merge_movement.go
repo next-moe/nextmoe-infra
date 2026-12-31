@@ -193,6 +193,7 @@ var movementKeys = map[string]string{
 	"catalog_user_folder_item":              "user_folders",
 	"catalog_user_work_state":               "user_states",
 	"catalog_user_playtime":                 "user_playtime",
+	"catalog_user_save":                     "user_saves",
 	"catalog_cover_vote":                    "cover_votes",
 	"catalog_user_entity_follow":            "follows",
 	"edit_suppressed_row":                   "hidden_rows",

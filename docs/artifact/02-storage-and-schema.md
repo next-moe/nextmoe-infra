@@ -56,6 +56,8 @@
 
 > 与图床的差异：图床生命周期由调用方 `reference-ping` + `last_referenced_at` 驱动（内容寻址 + 跨站共享，「谁都不 ping 才能删」）。artifact 是**有归属的独立对象**，删除语义直接：调用方 `DELETE /artifacts/:uuid` 软删 → TTL 后物理回收。不需要 ping 模型。
 
+删对象失败时保留行、计入 `errors`，下次运行再试（2026-12-31 之前会照删行，对象就此留在桶里、再没有记录指向它）。
+
 实现：GC 是 `internal/jobs` 的定时任务（仿 `image_gc.go`），扫 `artifacts` 行，用 `cleanup` 密钥做对象删除。
 
 ## PostgreSQL Schema

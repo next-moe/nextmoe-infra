@@ -545,6 +545,11 @@ services:
       # refping job already reads, no new secret.
       # in the config store: KUN_CATALOG_IMAGE_CLIENT_ID, KUN_CATALOG_IMAGE_CLIENT_SECRET
       KUN_CATALOG_IMAGE_CLIENT_BASE_URL: http://image:9278
+      # Cloud saves (/v2/me/saves) keep their bytes in the artifact service under
+      # a client of their own (docs/catalog/v2-implementation-notes.md, spec
+      # 2.95.0). Empty => uploads and downloads answer 503.
+      # in the config store: KUN_SAVE_ARTIFACT_CLIENT_ID, KUN_SAVE_ARTIFACT_CLIENT_SECRET
+      KUN_SAVE_ARTIFACT_CLIENT_BASE_URL: http://artifact:9279
       KUN_OPENSEARCH_HOST: http://opensearch:9200
       # The /v1/news face reads kun_news from this same process (a second DB
       # connection, no second container). An unreachable kun_news degrades that

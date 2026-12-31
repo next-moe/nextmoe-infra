@@ -18,6 +18,7 @@ type AccountPurged struct {
 	WalkthroughDrafts                                                                                                  int64
 	BrowsingHistory, HistoryControl                                                                                    int64
 	ActivityItems                                                                                                      int64
+	Saves                                                                                                              int64
 }
 
 // Every kun_catalog table that names a user is purged here, except the edit
@@ -29,7 +30,7 @@ type AccountPurged struct {
 var purgedUserTables = []string{
 	"catalog_user_work_rating", "catalog_user_folder", "catalog_user_folder_item", "catalog_user_playtime",
 	"catalog_user_work_state", "catalog_cover_vote", "catalog_user_entity_follow", "catalog_user_tag_block",
-	"catalog_user_work_view", "catalog_user_folder_follow", "catalog_activity_item",
+	"catalog_user_work_view", "catalog_user_folder_follow", "catalog_activity_item", "catalog_user_save",
 }
 
 func PurgeAccount(ctx context.Context, db *gorm.DB, uid int64) (AccountPurged, error) {
@@ -61,6 +62,7 @@ func PurgeAccount(ctx context.Context, db *gorm.DB, uid int64) (AccountPurged, e
 			{&model.CatalogUserWorkView{}, &out.BrowsingHistory},
 			{&model.CatalogUserHistoryControl{}, &out.HistoryControl},
 			{&model.CatalogActivityItem{}, &out.ActivityItems},
+			{&model.CatalogUserSave{}, &out.Saves},
 		} {
 			res := tx.Where("actor_uid = ?", uid).Delete(step.model)
 			if res.Error != nil {
@@ -109,7 +111,7 @@ func PurgeAccount(ctx context.Context, db *gorm.DB, uid int64) (AccountPurged, e
 			"tag_blocks", out.TagBlocks, "privacy", out.Privacy,
 			"discussion_posts", out.DiscussionPosts, "discussion_watches", out.DiscussionWatches,
 			"walkthrough_drafts", out.WalkthroughDrafts, "browsing_history", out.BrowsingHistory,
-			"history_control", out.HistoryControl, "merge_copies", out.MergeCopies)
+			"history_control", out.HistoryControl, "saves", out.Saves, "merge_copies", out.MergeCopies)
 	}
 	return out, nil
 }
