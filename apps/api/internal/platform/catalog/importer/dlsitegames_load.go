@@ -55,7 +55,7 @@ func (im *Importer) loadDLsiteGamesSnap(dlsiteDB *gorm.DB) (*dlGamesSnap, error)
 		if _, held := heldAny[workno]; held {
 			continue
 		}
-		if _, retired := retired[workno]; retired {
+		if _, retired := retired[workno]; retired && len(linked[workno]) == 0 {
 			continue
 		}
 		if p.pack {
