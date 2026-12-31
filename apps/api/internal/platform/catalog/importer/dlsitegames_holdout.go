@@ -27,7 +27,7 @@ func (im *Importer) ReportDLsiteGamesHoldout(dlsiteDB *gorm.DB) (DLsiteHoldoutRe
 		}
 		rep.N++
 		g := dlGameGroup{worknos: []string{workno}, pop: []dlGameProd{p}}
-		declared := snap.declaredWorks(g)
+		declared := g.worksNaming(snap.declared)
 		var action string
 		var rule string
 		var attachID int64

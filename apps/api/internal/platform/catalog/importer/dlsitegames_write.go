@@ -147,6 +147,9 @@ func (im *Importer) writeDLGameAttach(tx *gorm.DB, p dlGamePlan, cnResolve func(
 	if err := tx.CreateInBatches(releases, 1000).Error; err != nil {
 		return 0, err
 	}
+	if err := releaseHiddenProducts(tx, p.members); err != nil {
+		return 0, err
+	}
 	written := len(releases)
 	var titles []model.CatalogWorkTitle
 	var refs []model.CatalogExternalRef

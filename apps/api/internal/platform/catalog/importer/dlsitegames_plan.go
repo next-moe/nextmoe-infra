@@ -75,7 +75,14 @@ func (s *dlGamesSnap) decideGroup(g dlGameGroup, st *DLsiteGamesStats) dlGamePla
 		st.SplitGroups++
 		return dlGamePlan{kind: "split", members: g.pop}
 	}
-	if works := s.declaredWorks(g); len(works) == 1 {
+	if works := g.worksNaming(s.linked); len(works) == 1 {
+		st.LinkedGroups++
+		return s.attachPlan(g, works[0], ruleDLsiteUserLink, st)
+	} else if len(works) > 1 {
+		st.SplitGroups++
+		return dlGamePlan{kind: "split", members: g.pop}
+	}
+	if works := g.worksNaming(s.declared); len(works) == 1 {
 		st.DeclaredGroups++
 		return s.attachPlan(g, works[0], ruleDLsiteBgmXlink, st)
 	} else if len(works) > 1 {
@@ -132,11 +139,11 @@ func (s *dlGamesSnap) editionWorks(g dlGameGroup) []int64 {
 	return ids
 }
 
-func (s *dlGamesSnap) declaredWorks(g dlGameGroup) []int64 {
+func (g dlGameGroup) worksNaming(byWorkno map[string][]int64) []int64 {
 	seen := map[int64]struct{}{}
 	var ids []int64
 	for _, wn := range g.worknos {
-		for _, id := range s.declared[wn] {
+		for _, id := range byWorkno[wn] {
 			if _, ok := seen[id]; ok {
 				continue
 			}

@@ -3,6 +3,8 @@ package importer
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -21,7 +23,11 @@ func (im *Importer) loadDLsiteGamesSnap(dlsiteDB *gorm.DB) (*dlGamesSnap, error)
 	if err != nil {
 		return nil, err
 	}
-	prods, creaters, err := loadDLGameRows(dlsiteDB, roleMap)
+	linked, err := im.loadUserLinkedProducts()
+	if err != nil {
+		return nil, err
+	}
+	prods, creaters, err := loadDLGameRows(dlsiteDB, roleMap, slices.Collect(maps.Keys(linked)))
 	if err != nil {
 		return nil, err
 	}
@@ -38,17 +44,18 @@ func (im *Importer) loadDLsiteGamesSnap(dlsiteDB *gorm.DB) (*dlGamesSnap, error)
 		population:   map[string]struct{}{},
 		heldAny:      heldAny,
 		heldLiveStub: heldLiveStub,
+		linked:       linked,
 		roleMap:      roleMap,
 		creaters:     creaters,
 	}
 	for workno, p := range prods {
-		if _, ok := dlGameTypes[p.workType]; !ok {
+		if _, ok := dlGameTypes[p.workType]; !ok && len(linked[workno]) == 0 {
 			continue
 		}
 		if _, held := heldAny[workno]; held {
 			continue
 		}
-		if _, retired := retired[workno]; retired {
+		if _, retired := retired[workno]; retired && len(linked[workno]) == 0 {
 			continue
 		}
 		if p.pack {
@@ -90,7 +97,7 @@ func (s *dlGamesSnap) creatersOf(m dlGameProd) map[string]dlNamed {
 	return out
 }
 
-func loadDLGameRows(dlsiteDB *gorm.DB, roleMap map[string]int64) (map[string]dlGameProd, map[string]dlNamed, error) {
+func loadDLGameRows(dlsiteDB *gorm.DB, roleMap map[string]int64, linked []string) (map[string]dlGameProd, map[string]dlNamed, error) {
 	var rows []struct {
 		Workno    string         `gorm:"column:workno"`
 		WorkName  string         `gorm:"column:work_name"`
@@ -117,7 +124,7 @@ func loadDLGameRows(dlsiteDB *gorm.DB, roleMap map[string]int64) (map[string]dlG
 		         'alt_name', product_json->'alt_name',
 		         'is_pack_parent', product_json->'is_pack_parent',
 		         'creaters', product_json->'creaters')) AS product_json
-		FROM works WHERE status = 'fetched' AND work_type IN ?`, types).Scan(&rows).Error; err != nil {
+		FROM works WHERE status = 'fetched' AND (work_type IN ? OR workno IN ?)`, types, linked).Scan(&rows).Error; err != nil {
 		return nil, nil, fmt.Errorf("load dlsite games: %w", err)
 	}
 	out := make(map[string]dlGameProd, len(rows))

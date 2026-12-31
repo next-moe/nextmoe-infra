@@ -35,8 +35,14 @@ const (
 	exactUnreadUpTo  = 100
 
 	// PostgreSQL takes at most 65,535 parameters in one statement.
-	rowsPerInsert    = 1000
-	idsPerStatement  = 10000
+	rowsPerInsert   = 1000
+	idsPerStatement = 10000
+
+	// The second writer has its transaction open when the first commits; more
+	// would only hold connections while they wait for the conversation row.
+	writersPerGroup = 2
+	groupQueueWait  = 5 * time.Second
+
 	maxUpdatesInPush = 50
 )
 
@@ -108,15 +114,47 @@ func openGroup(tx *gorm.DB, conversationID, uid int64, now time.Time) (*groupTx,
 	return g, nil
 }
 
+// gates let a few at a time do something to a group, in the order they came.
+type gates [256]chan struct{}
+
+func (g *gates) open(places int) {
+	for i := range g {
+		g[i] = make(chan struct{}, places)
+	}
+}
+
+func (g *gates) enter(ctx context.Context, conversationID int64, longest time.Duration) (leave func(), err error) {
+	gate := g[conversationID%int64(len(g))]
+	wait := time.NewTimer(longest)
+	defer wait.Stop()
+	select {
+	case gate <- struct{}{}:
+		return func() { <-gate }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-wait.C:
+		return nil, &RateLimitError{RetryAfter: time.Second}
+	}
+}
+
 // inGroup runs fn as a member of the group (uid 0: as the platform). Everyone
 // who changes a group holds its conversation row, so fn sees a settled group.
 func (s *Service) inGroup(ctx context.Context, conversationID, uid int64, fn func(g *groupTx) error) (*groupTx, error) {
-	var (
-		g        *groupTx
-		personal []model.ChatUpdate
-	)
-	err := s.withRetry(ctx, func(tx *gorm.DB) error {
-		var err error
+	g, personal, err := s.writeGroup(ctx, conversationID, uid, fn)
+	if err != nil {
+		return nil, err
+	}
+	s.announce(ctx, g, personal)
+	return g, nil
+}
+
+func (s *Service) writeGroup(ctx context.Context, conversationID, uid int64, fn func(g *groupTx) error) (g *groupTx, personal []model.ChatUpdate, err error) {
+	leave, err := s.writers.enter(ctx, conversationID, s.groupWait)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer leave()
+	err = s.withRetry(ctx, func(tx *gorm.DB) error {
 		if g, err = openGroup(tx, conversationID, uid, s.now()); err != nil {
 			return err
 		}
@@ -126,11 +164,7 @@ func (s *Service) inGroup(ctx context.Context, conversationID, uid int64, fn fun
 		personal, err = g.flush()
 		return err
 	})
-	if err != nil {
-		return nil, err
-	}
-	s.announce(ctx, g, personal)
-	return g, nil
+	return g, personal, err
 }
 
 func (g *groupTx) member(uid int64) (*model.ChatMember, error) {

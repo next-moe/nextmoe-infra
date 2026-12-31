@@ -10,6 +10,7 @@ import (
 
 const (
 	ruleDLsiteEdition     = "rule:dlsite-edition"
+	ruleDLsiteUserLink    = "rule:dlsite-user-link"
 	ruleDLsiteBgmXlink    = "rule:dlsite-bgm-xlink"
 	ruleDLsiteTitleCircle = "rule:dlsite-title+circle"
 	ruleDLsiteTitleDate   = "rule:dlsite-title+date"
@@ -27,6 +28,7 @@ type DLsiteGamesStats struct {
 	TotalGroups         int
 	PackProducts        int
 	EditionGroups       int
+	LinkedGroups        int
 	DeclaredGroups      int
 	SplitGroups         int
 	TitleAttachedGroups int
@@ -50,6 +52,7 @@ func (st DLsiteGamesStats) slogArgs() []any {
 		"total_groups", st.TotalGroups,
 		"pack_products", st.PackProducts,
 		"edition_groups", st.EditionGroups,
+		"linked_groups", st.LinkedGroups,
 		"declared_groups", st.DeclaredGroups,
 		"split_groups", st.SplitGroups,
 		"title_attached_groups", st.TitleAttachedGroups,
@@ -229,6 +232,7 @@ type dlGamesSnap struct {
 	packCount    int
 	heldAny      map[string][]int64
 	heldLiveStub map[string][]int64
+	linked       map[string][]int64
 	declared     map[string][]int64
 	titleIndex   map[string][]int64
 	workLabels   map[int64]map[int64]struct{}

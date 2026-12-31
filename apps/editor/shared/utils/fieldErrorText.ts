@@ -58,6 +58,11 @@ const RULES: Rule[] = [
   ],
   [/ is locked$/, () => '这一项已锁定，不接受修改'],
   [
+    /^DLsite (\w+) already belongs to work (\d+) \((.*)\)$/,
+    (m) =>
+      `DLsite 商品 ${m[1]} 已属于作品「${m[3]}」（ID ${m[2]}），一个商品只能属于一部作品`
+  ],
+  [
     /^the (\S+) intro has no description in it/,
     (m) =>
       `${INTRO_LANGS[m[1]!] ?? m[1]}简介里没有正文，只有链接、标点或从网页上复制来的提示文字，请删除这一栏或写上真正的简介`

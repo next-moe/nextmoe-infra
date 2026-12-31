@@ -3188,3 +3188,15 @@ Signal A (2026-11-01, above) was meant for the odd adult game nothing else descr
 - **Original language.** A work admitted this way with English support is minted with `olang=en` and an English title. The lane used to write `ja` for every title, which sent such works to the wrong site. `catalog-set-olang` corrects the ones already minted, from a list of work ids and languages: it leaves a language a person set, moves the official titles in Latin letters along with it, and writes one revision per work.
 
 No spec change, no migration.
+
+## A DLsite link binds the product to the work that names it (2026-12-31)
+
+A site reported that its publishers could not get DLsite tags onto the works they created: the DLsite number they entered became a related link, and the weekly import binds products by title alone. On prod 76 works carried a DLsite link a person had added. 36 of those products had been bound to the same work, three to another work, and 37 to nothing, some since August.
+
+- **The import reads the links.** `import-dlsite-games` attaches a product to the one work whose editors linked it (`rule:dlsite-user-link`), ahead of what Bangumi declares or a title match, and whatever type DLsite files it under. A linked product that is not a game type is attached but never minted. `import-eg-dlsite-releases` attaches such a product instead of minting a second work for it. Two works linking one product bind nothing, and so does a work whose claim is in review, declined or hidden.
+- **A hidden release lets go.** Hiding a release keeps its exact ref, so the import does not bring it back. A product an editor has since linked elsewhere is taken from the hidden release.
+- **One product, one work.** Adding a DLsite link that another work holds is refused, naming the holder: a product bound to a release, or linked on a work that is live or in review. A claim answers 409 `ALREADY_EXISTS` with the holder in `suspects`, for `refs` and for `catalog.work.links` alike, and `confirm_duplicates` does not pass it. A proposal answers 422 on the links field when it is filed, not when a reviewer merges it. Links a work already has are not questioned, so the pairs that share a product today stay editable.
+- **Why not bind at once.** The attach also writes the release date, language, circle and staff from the product record, and those come with the weekly mirror. Binding the bare number first would take the product out of the import and leave the work without them.
+- **The other half was in the crawler.** 19 of the 37 were products the mirror had no record of: kun-dlsite-api filed them before their release and never looked again, and it never scanned the 8-digit VJ numbers at all. Both were fixed there on the same day (`0fde378`).
+
+No spec change, no migration.

@@ -81,7 +81,7 @@ func main() {
 	}
 	slog.Info("dlsite-games wave summary",
 		"population", st.Population, "total_groups", st.TotalGroups, "pack_products", st.PackProducts,
-		"edition_groups", st.EditionGroups, "declared_groups", st.DeclaredGroups, "split_groups", st.SplitGroups,
+		"edition_groups", st.EditionGroups, "linked_groups", st.LinkedGroups, "declared_groups", st.DeclaredGroups, "split_groups", st.SplitGroups,
 		"title_attached_groups", st.TitleAttachedGroups, "rejected_skips", st.RejectedSkips,
 		"quarantined_groups", st.QuarantinedGroups, "screen_quarantined", st.ScreenQuarantined, "minted_groups", st.MintedGroups, "folded_groups", st.FoldedGroups,
 		"releases_planned", st.ReleasesPlanned, "refs_planned", st.RefsPlanned, "candidates_planned", st.CandidatesPlanned,
