@@ -152,7 +152,7 @@ func (s *Service) disposeOfGroup(ctx context.Context, subjectID, resolution stri
 		return DispositionUnsupported, nil
 	}
 	if resolution == model.ResolutionRemoved {
-		if err := s.SuspendGroup(ctx, id, true); err != nil && !errors.Is(err, ErrNotFound) {
+		if err := s.SuspendGroup(ctx, nil, id, true); err != nil && !errors.Is(err, ErrNotFound) {
 			return 0, err
 		}
 	}
@@ -227,12 +227,8 @@ func (s *Service) purgeFromGroup(ctx context.Context, conversationID, uid int64)
 		if m.Role != model.RoleOwner {
 			return nil
 		}
-		var heirs []int64
-		if err := g.tx.Model(&model.ChatMember{}).Where("conversation_id = ? AND left_at IS NULL AND accepted_at IS NOT NULL", g.conv.ID).
-			Order(roleRank+", joined_at, user_id").Limit(1).Pluck("user_id", &heirs).Error; err != nil {
-			return err
-		}
-		return g.setOwner(heirs[0], nil)
+		_, err = g.passOn(uid)
+		return err
 	})
 	if errors.Is(err, ErrNotFound) {
 		return nil

@@ -115,6 +115,7 @@ type PermissionsPatch struct {
 	Invite    *bool `json:"invite,omitempty"`
 	Pin       *bool `json:"pin,omitempty"`
 	EditInfo  *bool `json:"edit_info,omitempty"`
+	EditTag   *bool `json:"edit_tag,omitempty"`
 }
 
 type GroupPatch struct {
@@ -133,7 +134,7 @@ func (p GroupPatch) input(title *string) service.GroupInput {
 		JoinRequiresApproval: p.JoinRequiresApproval, HistoryVisible: p.HistoryVisibleToNewMembers, NewMemberLimits: p.NewMemberLimits, SlowModeSeconds: p.SlowModeSeconds}
 	if m := p.Permissions; m != nil {
 		in.CanSend, in.CanSendMedia, in.CanSendLinks, in.CanReact = m.Send, m.SendMedia, m.SendLinks, m.React
-		in.CanInvite, in.CanPin, in.CanEditInfo = m.Invite, m.Pin, m.EditInfo
+		in.CanInvite, in.CanPin, in.CanEditInfo, in.CanEditTag = m.Invite, m.Pin, m.EditInfo, m.EditTag
 	}
 	return in
 }
@@ -315,7 +316,7 @@ func (h *Handler) suspendGroup(ctx context.Context, in *suspendInput) (*struct{}
 	if !a.MayModerate {
 		return nil, fail(ctx, "suspend group", service.ErrNotPermitted)
 	}
-	return done(ctx, "suspend group", h.opt.Chat.SuspendGroup(ctx, id, in.Body.Suspended))
+	return done(ctx, "suspend group", h.opt.Chat.SuspendGroup(ctx, &a, id, in.Body.Suspended))
 }
 
 func timePtr(t *time.Time) *time.Time {

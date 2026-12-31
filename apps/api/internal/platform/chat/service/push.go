@@ -98,13 +98,15 @@ type reactionRow struct {
 func reactionsPerViewer(s *Service, ctx context.Context, messageID int64, viewers []int64) (map[int64][]dto.ReactionCount, error) {
 	var rows []reactionRow
 	if err := s.db.WithContext(ctx).Model(&model.ChatReaction{}).Select("user_id", "reaction", "created_at").
-		Where("message_id = ?", messageID).Scan(&rows).Error; err != nil {
+		Where("message_id = ?", messageID).Order("created_at, user_id").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	type agg struct {
 		n     int
 		first time.Time
 		users map[int64]bool
+
+		reactors []string
 	}
 	byReaction := map[string]*agg{}
 	for _, r := range rows {
@@ -123,6 +125,14 @@ func reactionsPerViewer(s *Service, ctx context.Context, messageID int64, viewer
 	for k := range byReaction {
 		keys = append(keys, k)
 	}
+	for _, a := range byReaction {
+		a.reactors = []string{}
+	}
+	for _, r := range rows {
+		if a := byReaction[r.Reaction]; a.n <= maxReactorsShown {
+			a.reactors = append(a.reactors, dto.ID(r.UserID))
+		}
+	}
 	sort.SliceStable(keys, func(i, j int) bool {
 		a, b := byReaction[keys[i]], byReaction[keys[j]]
 		if a.n != b.n {
@@ -135,7 +145,7 @@ func reactionsPerViewer(s *Service, ctx context.Context, messageID int64, viewer
 		list := make([]dto.ReactionCount, 0, len(keys))
 		for _, k := range keys {
 			a := byReaction[k]
-			list = append(list, dto.ReactionCount{Reaction: k, Count: a.n, Reacted: a.users[v]})
+			list = append(list, dto.ReactionCount{Reaction: k, Count: a.n, Reacted: a.users[v], Reactors: a.reactors})
 		}
 		out[v] = list
 	}

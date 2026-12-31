@@ -80,6 +80,8 @@ type ChatMember struct {
 	NotificationLevel *string    `gorm:"check:chk_chat_member_notification_level,notification_level IN ('all','mentions');column:notification_level" json:"notification_level"`
 	RestrictedUntil   *time.Time `gorm:"column:restricted_until" json:"restricted_until"`
 	LastSentAt        *time.Time `gorm:"column:last_sent_at" json:"last_sent_at"`
+	Tag               *string    `gorm:"column:tag" json:"tag"`
+	AdminRights       int32      `gorm:"not null;default:0;column:admin_rights" json:"admin_rights"`
 	UpdatedAt         time.Time  `gorm:"not null;column:updated_at" json:"updated_at"`
 
 	Conversation *ChatConversation `gorm:"foreignKey:ConversationID;constraint:OnDelete:CASCADE" json:"-"`

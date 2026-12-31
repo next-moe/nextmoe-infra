@@ -69,16 +69,25 @@ type GroupDirectoryPage struct {
 	NextCursor string
 }
 
-func (s *Service) Directory(ctx context.Context, a Actor, query, cursor string, limit int) (*GroupDirectoryPage, error) {
+// Directory lists the public groups; all adds the private and the suspended
+// ones, for a site administrator.
+func (s *Service) Directory(ctx context.Context, a Actor, query, cursor string, limit int, all bool) (*GroupDirectoryPage, error) {
+	if all && !a.MayModerate {
+		return nil, notPermitted("only site administrators can list every group")
+	}
 	limit = clampLimit(limit)
 	db := s.db.WithContext(ctx)
 	type row struct {
 		model.ChatConversation
-		JoinRequiresApproval bool `gorm:"column:join_requires_approval"`
+		JoinRequiresApproval bool   `gorm:"column:join_requires_approval"`
+		Visibility           string `gorm:"column:visibility"`
+		Suspended            bool   `gorm:"column:suspended"`
 	}
-	q := db.Table("chat_group g").Select("c.*, g.join_requires_approval").
-		Joins("JOIN chat_conversation c ON c.id = g.conversation_id").
-		Where("g.visibility = 'public' AND g.suspended_at IS NULL AND c.deleted_at IS NULL")
+	q := db.Table("chat_group g").Select("c.*, g.join_requires_approval, g.visibility, g.suspended_at IS NOT NULL AS suspended").
+		Joins("JOIN chat_conversation c ON c.id = g.conversation_id").Where("c.deleted_at IS NULL")
+	if !all {
+		q = q.Where("g.visibility = 'public' AND g.suspended_at IS NULL")
+	}
 	if query = strings.TrimSpace(query); query != "" {
 		like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query) + "%"
 		q = q.Where("(c.title ILIKE ? OR c.about ILIKE ?)", like, like)
@@ -109,7 +118,8 @@ func (s *Service) Directory(ctx context.Context, a Actor, query, cursor string, 
 	ptrs := make([]*dto.GroupPreview, len(rows))
 	for i, r := range rows {
 		ids[i] = r.ID
-		page.Items[i] = previewView(s, r.ChatConversation, model.ChatGroup{Visibility: model.VisibilityPublic}, r.JoinRequiresApproval)
+		page.Items[i] = previewView(s, r.ChatConversation, model.ChatGroup{Visibility: r.Visibility}, r.JoinRequiresApproval)
+		page.Items[i].Suspended = r.Suspended
 		ptrs[i] = &page.Items[i]
 	}
 	return page, fillStanding(db, a.UserID, ids, ptrs)
@@ -248,7 +258,7 @@ type JoinRequestPage struct {
 
 func (s *Service) JoinRequests(ctx context.Context, a Actor, conversationID int64) (*JoinRequestPage, error) {
 	db := s.db.WithContext(ctx)
-	if err := s.adminOf(db, conversationID, a.UserID); err != nil {
+	if err := s.adminOf(db, conversationID, a); err != nil {
 		return nil, err
 	}
 	var rows []model.ChatJoinRequest
@@ -266,20 +276,20 @@ func (s *Service) JoinRequests(ctx context.Context, a Actor, conversationID int6
 	return page, err
 }
 
-func (s *Service) adminOf(db *gorm.DB, conversationID, uid int64) error {
-	_, me, err := s.groupMember(db, conversationID, uid)
+func (s *Service) adminOf(db *gorm.DB, conversationID int64, a Actor) error {
+	v, err := s.viewerOf(db, conversationID, a)
 	if err != nil {
 		return err
 	}
-	if !isAdmin(me) {
+	if !a.MayModerate && !isAdmin(&v.me) {
 		return notPermitted("only the group's owner and administrators can do this")
 	}
 	return nil
 }
 
 func (s *Service) DecideJoinRequest(ctx context.Context, a Actor, conversationID, uid int64, approve bool) error {
-	g, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
-		if err := g.requireAdmin(); err != nil {
+	g, err := s.inGroupAs(ctx, a, conversationID, func(g *groupTx) error {
+		if err := g.require(RightInvite); err != nil {
 			return err
 		}
 		var asked []model.ChatJoinRequest
@@ -332,8 +342,8 @@ func (s *Service) CreateInviteLink(ctx context.Context, a Actor, conversationID 
 	}
 	link := model.ChatInviteLink{ConversationID: conversationID, Code: base64.RawURLEncoding.EncodeToString(raw), CreatorID: a.UserID,
 		Title: in.Title, RequiresApproval: in.RequiresApproval, UsageLimit: in.UsageLimit, ExpiresAt: in.ExpiresAt}
-	_, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
-		if err := g.requireAdmin(); err != nil {
+	_, err := s.inGroupIn(ctx, a, conversationID, func(g *groupTx) error {
+		if err := g.require(RightInvite); err != nil {
 			return err
 		}
 		if in.ExpiresAt != nil && !in.ExpiresAt.After(g.now) {
@@ -372,7 +382,7 @@ func linkView(l model.ChatInviteLink) dto.InviteLink {
 
 func (s *Service) InviteLinks(ctx context.Context, a Actor, conversationID int64) ([]dto.InviteLink, []dto.User, error) {
 	db := s.db.WithContext(ctx)
-	if err := s.adminOf(db, conversationID, a.UserID); err != nil {
+	if err := s.adminOf(db, conversationID, a); err != nil {
 		return nil, nil, err
 	}
 	var rows []model.ChatInviteLink
@@ -389,8 +399,8 @@ func (s *Service) InviteLinks(ctx context.Context, a Actor, conversationID int64
 }
 
 func (s *Service) RevokeInviteLink(ctx context.Context, a Actor, conversationID, linkID int64) error {
-	_, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
-		if err := g.requireAdmin(); err != nil {
+	_, err := s.inGroupAs(ctx, a, conversationID, func(g *groupTx) error {
+		if err := g.require(RightInvite); err != nil {
 			return err
 		}
 		res := g.tx.Model(&model.ChatInviteLink{}).Where("id = ? AND conversation_id = ? AND revoked_at IS NULL", linkID, g.conv.ID).Update("revoked_at", g.now)
@@ -479,10 +489,15 @@ func (s *Service) Ban(ctx context.Context, a Actor, conversationID int64, in Ban
 	if in.DeleteHours < 0 || in.DeleteHours > 168 {
 		return &InvalidError{Field: "delete_hours", Reason: "must be 0-168"}
 	}
-	g, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
-		m, err := g.outranked(in.UserID)
+	g, err := s.inGroupAs(ctx, a, conversationID, func(g *groupTx) error {
+		m, err := g.outranked(in.UserID, RightBanMembers)
 		if err != nil {
 			return err
+		}
+		if m != nil {
+			if err := g.depose(m); err != nil {
+				return err
+			}
 		}
 		if in.ExpiresAt != nil && !in.ExpiresAt.After(g.now) {
 			return &InvalidError{Field: "expires_at", Reason: "must be in the future"}
@@ -521,8 +536,8 @@ func (s *Service) Ban(ctx context.Context, a Actor, conversationID int64, in Ban
 }
 
 func (s *Service) Unban(ctx context.Context, a Actor, conversationID, uid int64) error {
-	_, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
-		if err := g.requireAdmin(); err != nil {
+	_, err := s.inGroupAs(ctx, a, conversationID, func(g *groupTx) error {
+		if err := g.require(RightBanMembers); err != nil {
 			return err
 		}
 		res := g.tx.Where("conversation_id = ? AND user_id = ?", g.conv.ID, uid).Delete(&model.ChatBan{})
@@ -544,7 +559,7 @@ type BanPage struct {
 
 func (s *Service) Bans(ctx context.Context, a Actor, conversationID int64) (*BanPage, error) {
 	db := s.db.WithContext(ctx)
-	if err := s.adminOf(db, conversationID, a.UserID); err != nil {
+	if err := s.adminOf(db, conversationID, a); err != nil {
 		return nil, err
 	}
 	var rows []model.ChatBan
@@ -573,7 +588,7 @@ type AdminLogPage struct {
 func (s *Service) AdminLog(ctx context.Context, a Actor, conversationID, before int64, limit int) (*AdminLogPage, error) {
 	limit = min(clampLimit(limit), maxAdminLogPage)
 	db := s.db.WithContext(ctx)
-	if err := s.adminOf(db, conversationID, a.UserID); err != nil {
+	if err := s.adminOf(db, conversationID, a); err != nil {
 		return nil, err
 	}
 	q := db.Where("conversation_id = ?", conversationID)

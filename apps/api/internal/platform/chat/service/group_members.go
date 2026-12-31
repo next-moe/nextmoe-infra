@@ -36,7 +36,7 @@ const (
 func memberViews(ms []model.ChatMember) []dto.Member {
 	out := make([]dto.Member, len(ms))
 	for i, m := range ms {
-		out[i] = dto.Member{UserID: dto.ID(m.UserID), Role: m.Role, JoinedAt: m.JoinedAt, RestrictedUntil: m.RestrictedUntil}
+		out[i] = dto.Member{UserID: dto.ID(m.UserID), Role: m.Role, JoinedAt: m.JoinedAt, RestrictedUntil: m.RestrictedUntil, Tag: m.Tag, AdminRights: rightsView(m)}
 	}
 	return out
 }
@@ -198,7 +198,8 @@ func (g *groupTx) expel(s *Service, ctx context.Context, m *model.ChatMember, by
 
 func (g *groupTx) vacate(uid int64) error {
 	if err := g.tx.Model(&model.ChatMember{}).Where("conversation_id = ? AND user_id = ?", g.conv.ID, uid).
-		Updates(map[string]any{"left_at": g.now, "role": model.RoleMember, "draft": nil, "pinned_rank": nil, "archived_at": nil, "updated_at": g.now}).Error; err != nil {
+		Updates(map[string]any{"left_at": g.now, "role": model.RoleMember, "draft": nil, "pinned_rank": nil, "archived_at": nil,
+			"tag": nil, "admin_rights": 0, "updated_at": g.now}).Error; err != nil {
 		return err
 	}
 	if err := g.tx.Where("conversation_id = ? AND user_id = ?", g.conv.ID, uid).Delete(&model.ChatUnreadMention{}).Error; err != nil {
@@ -345,11 +346,11 @@ func (s *Service) AddMembers(ctx context.Context, a Actor, conversationID int64,
 		return nil, err
 	}
 	var out []InviteResult
-	g, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
+	g, err := s.inGroupIn(ctx, a, conversationID, func(g *groupTx) error {
 		if err := g.writable(); err != nil {
 			return err
 		}
-		if !isAdmin(g.me) && !g.group.MembersCanInvite {
+		if !g.may(RightInvite) && !g.group.MembersCanInvite {
 			return notPermitted("members cannot invite people to this group")
 		}
 		out, err = g.bring(s, ctx, a, ids, status)
@@ -421,8 +422,8 @@ func (s *Service) LeaveGroup(ctx context.Context, a Actor, conversationID int64)
 }
 
 // outranked finds the target and makes sure the caller stands above them.
-func (g *groupTx) outranked(uid int64) (*model.ChatMember, error) {
-	if err := g.requireAdmin(); err != nil {
+func (g *groupTx) outranked(uid int64, right int32) (*model.ChatMember, error) {
+	if err := g.require(right); err != nil {
 		return nil, err
 	}
 	if uid == g.me.UserID {
@@ -432,20 +433,23 @@ func (g *groupTx) outranked(uid int64) (*model.ChatMember, error) {
 	if err != nil {
 		return nil, err
 	}
-	if m != nil && isAdmin(m) && g.me.Role != model.RoleOwner {
+	if m != nil && isAdmin(m) && !g.commands() {
 		return nil, notPermitted("only the owner can act on an administrator")
 	}
 	return m, nil
 }
 
 func (s *Service) RemoveMember(ctx context.Context, a Actor, conversationID, uid int64) error {
-	g, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
-		m, err := g.outranked(uid)
+	g, err := s.inGroupAs(ctx, a, conversationID, func(g *groupTx) error {
+		m, err := g.outranked(uid, RightBanMembers)
 		if err != nil {
 			return err
 		}
 		if m == nil {
 			return ErrNotFound
+		}
+		if err := g.depose(m); err != nil {
+			return err
 		}
 		if err := g.log(model.AdminMemberRemoved, &uid, nil); err != nil {
 			return err
@@ -460,14 +464,38 @@ func (s *Service) RemoveMember(ctx context.Context, a Actor, conversationID, uid
 
 type MemberPatch struct {
 	Role            *string
+	AdminRights     *dto.AdminRights
+	Tag             *string
 	Restricted      *bool
 	RestrictedUntil *time.Time
 }
 
 func (s *Service) UpdateMember(ctx context.Context, a Actor, conversationID, uid int64, p MemberPatch) (*dto.Member, error) {
+	if p == (MemberPatch{}) {
+		return nil, &InvalidError{Field: "body", Reason: "changes nothing"}
+	}
+	if uid == a.UserID && p.Tag != nil && p == (MemberPatch{Tag: p.Tag}) {
+		return s.setOwnTag(ctx, a, conversationID, *p.Tag)
+	}
+	needs := int32(0)
+	for _, one := range []struct {
+		asked bool
+		right int32
+	}{{p.Role != nil || p.AdminRights != nil, RightAddAdmins}, {p.Tag != nil, RightManageTags}, {p.Restricted != nil, RightBanMembers}} {
+		if one.asked {
+			needs |= one.right
+		}
+	}
 	var out dto.Member
-	g, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
-		m, err := g.outranked(uid)
+	g, err := s.inGroupAs(ctx, a, conversationID, func(g *groupTx) error {
+		for right := int32(1); right < allRights; right <<= 1 {
+			if needs&right != 0 {
+				if err := g.require(right); err != nil {
+					return err
+				}
+			}
+		}
+		m, err := g.outranked(uid, needs)
 		if err != nil {
 			return err
 		}
@@ -476,15 +504,21 @@ func (s *Service) UpdateMember(ctx context.Context, a Actor, conversationID, uid
 		}
 		set := map[string]any{"updated_at": g.now}
 		if p.Role != nil && *p.Role != m.Role {
-			if err := g.requireOwner(); err != nil {
-				return err
+			if m.Role == model.RoleOwner {
+				return &InvalidError{Field: "role", Reason: "hand the group over to change its owner"}
 			}
 			switch *p.Role {
 			case model.RoleMember:
 				if err := g.revokeLinksOf(uid); err != nil {
 					return err
 				}
+				set["admin_rights"], m.AdminRights = 0, 0
 			case model.RoleAdmin:
+				rights, err := g.appoint(m, p.AdminRights)
+				if err != nil {
+					return err
+				}
+				set["admin_rights"], m.AdminRights, p.AdminRights = rights, rights, nil
 				if err := g.roomForAdmin(); err != nil {
 					return err
 				}
@@ -496,7 +530,28 @@ func (s *Service) UpdateMember(ctx context.Context, a Actor, conversationID, uid
 			if err := g.log(model.AdminRoleChanged, &uid, map[string]any{"role": *p.Role}); err != nil {
 				return err
 			}
-			g.emitMember(uid, ActionRoleChanged, *p.Role)
+			g.emitStanding(ActionRoleChanged, *m)
+		}
+		if p.AdminRights != nil {
+			if m.Role != model.RoleAdmin {
+				return &InvalidError{Field: "admin_rights", Reason: "only an administrator has them"}
+			}
+			rights, err := g.appoint(m, p.AdminRights)
+			if err != nil {
+				return err
+			}
+			if rights != m.AdminRights {
+				set["admin_rights"], m.AdminRights = rights, rights
+				if err := g.log(model.AdminRightsChanged, &uid, map[string]any{"admin_rights": rightsView(*m)}); err != nil {
+					return err
+				}
+				g.emitStanding(ActionRights, *m)
+			}
+		}
+		if p.Tag != nil {
+			if err := g.tag(m, *p.Tag); err != nil {
+				return err
+			}
 		}
 		if p.Restricted != nil {
 			var until *time.Time
@@ -529,6 +584,11 @@ func (s *Service) UpdateMember(ctx context.Context, a Actor, conversationID, uid
 	return &out, nil
 }
 
+func (g *groupTx) emitStanding(action string, m model.ChatMember) {
+	g.emit(model.UpdateMember, map[string]any{"user_id": dto.ID(m.UserID), "action": action, "role": m.Role, "tag": m.Tag,
+		"admin_rights": rightsView(m), "member_count": g.conv.MemberCount})
+}
+
 func (g *groupTx) roomForAdmin() error {
 	var admins int64
 	if err := g.tx.Model(&model.ChatMember{}).Where("conversation_id = ? AND role = ? AND left_at IS NULL", g.conv.ID, model.RoleAdmin).Count(&admins).Error; err != nil {
@@ -557,11 +617,15 @@ func roomToOwn(tx *gorm.DB, uid int64, now time.Time) error {
 }
 
 func (s *Service) TransferGroup(ctx context.Context, a Actor, conversationID, uid int64) error {
-	g, err := s.inGroup(ctx, conversationID, a.UserID, func(g *groupTx) error {
+	g, err := s.inGroupAs(ctx, a, conversationID, func(g *groupTx) error {
 		if err := g.requireOwner(); err != nil {
 			return err
 		}
-		if uid == a.UserID {
+		owner, err := g.ownerID()
+		if err != nil {
+			return err
+		}
+		if uid == owner {
 			return &InvalidError{Field: "user_id", Reason: "already the owner"}
 		}
 		m, err := g.member(uid)
@@ -579,7 +643,7 @@ func (s *Service) TransferGroup(ctx context.Context, a Actor, conversationID, ui
 		if err := roomToOwn(g.tx, uid, g.now); err != nil {
 			return err
 		}
-		if err := g.setOwner(uid, &a.UserID); err != nil {
+		if err := g.setOwner(uid, &owner); err != nil {
 			return err
 		}
 		return g.log(model.AdminOwnerChanged, &uid, nil)
@@ -594,16 +658,26 @@ func (g *groupTx) setOwner(uid int64, from *int64) error {
 	roles := g.tx.Model(&model.ChatMember{})
 	if from != nil {
 		if err := roles.Where("conversation_id = ? AND user_id = ?", g.conv.ID, *from).
-			Updates(map[string]any{"role": model.RoleAdmin, "updated_at": g.now}).Error; err != nil {
+			Updates(map[string]any{"role": model.RoleAdmin, "admin_rights": defaultRights, "updated_at": g.now}).Error; err != nil {
 			return err
 		}
-		g.emitMember(*from, ActionRoleChanged, model.RoleAdmin)
+		if err := g.tellStanding(*from); err != nil {
+			return err
+		}
 	}
 	if err := g.tx.Model(&model.ChatMember{}).Where("conversation_id = ? AND user_id = ?", g.conv.ID, uid).
-		Updates(map[string]any{"role": model.RoleOwner, "restricted_until": nil, "updated_at": g.now}).Error; err != nil {
+		Updates(map[string]any{"role": model.RoleOwner, "admin_rights": 0, "restricted_until": nil, "updated_at": g.now}).Error; err != nil {
 		return err
 	}
-	g.emitMember(uid, ActionRoleChanged, model.RoleOwner)
+	return g.tellStanding(uid)
+}
+
+func (g *groupTx) tellStanding(uid int64) error {
+	m, err := g.anyMember(uid)
+	if err != nil || m == nil {
+		return err
+	}
+	g.emitStanding(ActionRoleChanged, *m)
 	return nil
 }
 
@@ -618,7 +692,7 @@ const roleRank = "CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END"
 func (s *Service) Members(ctx context.Context, a Actor, conversationID int64, role, cursor string, limit int) (*MemberPage, error) {
 	limit = clampLimit(limit)
 	db := s.db.WithContext(ctx)
-	if _, _, err := s.groupMember(db, conversationID, a.UserID); err != nil {
+	if _, err := s.viewerOf(db, conversationID, a); err != nil {
 		return nil, err
 	}
 	q := db.Where("conversation_id = ? AND left_at IS NULL AND accepted_at IS NOT NULL", conversationID)
@@ -680,11 +754,10 @@ func isNotPermitted(err error) bool {
 // in the main database took 24 ms for a group of 10,000, on every keystroke.
 func (s *Service) SearchMembers(ctx context.Context, a Actor, conversationID int64, query string, limit int) (*MemberPage, error) {
 	db := s.db.WithContext(ctx)
-	conv, _, err := s.groupMember(db, conversationID, a.UserID)
-	if err != nil {
+	if _, err := s.viewerOf(db, conversationID, a); err != nil {
 		return nil, err
 	}
-	ids, err := s.rosters.search(ctx, s, conv.ID, query, min(clampLimit(limit), maxRosterHits))
+	ids, err := s.rosters.search(ctx, s, conversationID, query, min(clampLimit(limit), maxRosterHits))
 	if err != nil {
 		return nil, err
 	}
@@ -693,7 +766,7 @@ func (s *Service) SearchMembers(ctx context.Context, a Actor, conversationID int
 		return page, nil
 	}
 	var rows []model.ChatMember
-	if err := db.Where("conversation_id = ? AND user_id IN ? AND left_at IS NULL AND accepted_at IS NOT NULL", conv.ID, ids).Find(&rows).Error; err != nil {
+	if err := db.Where("conversation_id = ? AND user_id IN ? AND left_at IS NULL AND accepted_at IS NOT NULL", conversationID, ids).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	slices.SortFunc(rows, func(x, y model.ChatMember) int { return slices.Index(ids, x.UserID) - slices.Index(ids, y.UserID) })

@@ -130,6 +130,13 @@ func (s *Service) groupUpdateViews(ctx context.Context, db *gorm.DB, conversatio
 			u.Reactions = []dto.ReactionCount{}
 			if v, ok := views[seq]; ok {
 				u.Reactions = v.Reactions
+				for _, r := range v.Reactions {
+					for _, raw := range r.Reactors {
+						if id, ok := dto.ParseID(raw); ok {
+							userIDs = append(userIDs, id)
+						}
+					}
+				}
 			}
 		}
 		for _, m := range []*dto.Message{u.Message, u.LastMessage} {
@@ -174,7 +181,7 @@ func (s *Service) groupMessageViews(db *gorm.DB, rows []model.ChatMessage, r gro
 	if err != nil {
 		return nil, err
 	}
-	out := make(messageViews, len(rows))
+	list := make([]dto.Message, 0, len(rows))
 	for _, m := range rows {
 		var reply *dto.ReplyPreview
 		if m.ReplyToSeq != nil {
@@ -195,7 +202,14 @@ func (s *Service) groupMessageViews(db *gorm.DB, rows []model.ChatMessage, r gro
 			id := *m.ClientMessageID
 			v.ClientMessageID = &id
 		}
-		out[m.Seq] = v
+		list = append(list, v)
+	}
+	if err := fillSenders(db, list); err != nil {
+		return nil, err
+	}
+	out := make(messageViews, len(list))
+	for _, v := range list {
+		out[v.Seq] = v
 	}
 	return out, nil
 }
@@ -215,10 +229,11 @@ type GroupUpdatesPage struct {
 func (s *Service) GroupUpdates(ctx context.Context, a Actor, conversationID, after int64, limit int) (*GroupUpdatesPage, error) {
 	limit = clampLimit(limit)
 	db := s.db.WithContext(ctx)
-	conv, me, err := s.groupMember(db, conversationID, a.UserID)
+	v, err := s.readerOf(db, conversationID, a)
 	if err != nil {
 		return nil, err
 	}
+	conv, me := &v.conv, &v.me
 	page := &GroupUpdatesPage{Updates: []dto.GroupUpdate{}, Users: []dto.User{}, LastUpdateSeq: *conv.LastUpdateSeq}
 	if after >= *conv.LastUpdateSeq {
 		return page, nil

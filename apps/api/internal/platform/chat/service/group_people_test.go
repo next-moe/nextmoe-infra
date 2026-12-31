@@ -363,7 +363,7 @@ func TestPublicDirectory(t *testing.T) {
 	big := r.group(t, GroupInput{Title: ptr("聊天"), About: ptr("galgame 汉化"), Visibility: ptr(model.VisibilityPublic), JoinRequiresApproval: ptr(true)}, 2)
 	private := r.group(t, GroupInput{Title: ptr("私下汉化")})
 	ids := func(q, cursor string, limit int) (out []string, next string) {
-		p, err := r.svc.Directory(ctx, actor(2), q, cursor, limit)
+		p, err := r.svc.Directory(ctx, actor(2), q, cursor, limit, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -390,7 +390,7 @@ func TestPublicDirectory(t *testing.T) {
 	_, err = r.svc.JoinPublicGroup(ctx, actor(2), private)
 	wantErr(t, err, ErrNotFound)
 
-	if err := r.svc.SuspendGroup(ctx, small, true); err != nil {
+	if err := r.svc.SuspendGroup(ctx, nil, small, true); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := ids("", "", 0); slices.Contains(got, dto.ID(small)) {
@@ -403,7 +403,7 @@ func TestASuspendedGroupCanOnlyBeReadAndLeft(t *testing.T) {
 	ctx := context.Background()
 	id := r.group(t, GroupInput{}, 2)
 	r.pushes(t)
-	if err := r.svc.SuspendGroup(ctx, id, true); err != nil {
+	if err := r.svc.SuspendGroup(ctx, nil, id, true); err != nil {
 		t.Fatal(err)
 	}
 	if ups := r.pushes(t); len(ups) != 1 || !strings.Contains(string(ups[0].Data), `"suspended":true`) {
@@ -419,7 +419,7 @@ func TestASuspendedGroupCanOnlyBeReadAndLeft(t *testing.T) {
 	if err := r.svc.LeaveGroup(ctx, actor(2), id); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.svc.SuspendGroup(ctx, id, false); err != nil {
+	if err := r.svc.SuspendGroup(ctx, nil, id, false); err != nil {
 		t.Fatal(err)
 	}
 	r.send(t, 1, id, "恢复")

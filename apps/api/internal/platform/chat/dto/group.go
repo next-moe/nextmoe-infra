@@ -13,6 +13,17 @@ type GroupPermissions struct {
 	Invite    bool `json:"invite" doc:"add people directly"`
 	Pin       bool `json:"pin"`
 	EditInfo  bool `json:"edit_info" doc:"change the title, description and photo"`
+	EditTag   bool `json:"edit_tag" doc:"choose the tag shown beside their own name"`
+}
+
+type AdminRights struct {
+	ChangeInfo     bool `json:"change_info" doc:"change the group's profile and settings; only the owner can change its visibility"`
+	DeleteMessages bool `json:"delete_messages"`
+	BanMembers     bool `json:"ban_members" doc:"restrict, remove and ban members"`
+	Invite         bool `json:"invite" doc:"add people, manage invite links and decide join requests"`
+	Pin            bool `json:"pin"`
+	ManageTags     bool `json:"manage_tags" doc:"set the tags of members"`
+	AddAdmins      bool `json:"add_admins" doc:"appoint administrators with rights they hold themselves"`
 }
 
 type GroupFeatures struct {
@@ -65,6 +76,7 @@ type GroupPreview struct {
 	Visibility       string  `json:"visibility" enum:"private,public"`
 	RequiresApproval bool    `json:"requires_approval" doc:"joining this way files a request an administrator decides"`
 	Standing         string  `json:"standing" enum:"none,requested,invited,member" doc:"where the caller stands with the group"`
+	Suspended        bool    `json:"suspended" doc:"only ever true for a site administrator listing all groups"`
 }
 
 type InviteLink struct {

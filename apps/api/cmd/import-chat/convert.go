@@ -44,7 +44,7 @@ type stats struct {
 
 func emojiKeys() map[string]string {
 	out := map[string]string{}
-	for _, r := range service.Reactions() {
+	for _, r := range service.ReactionOptions(false, "") {
 		out[strings.ReplaceAll(r.Emoji, "️", "")] = r.Key
 	}
 	return out

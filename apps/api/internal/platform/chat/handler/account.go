@@ -193,6 +193,10 @@ func (h *Handler) updateSettings(ctx context.Context, in *settingsInput) (*setti
 	return &settingsOutput{Body: *st}, nil
 }
 
+type reactionsInput struct {
+	All bool `query:"all" doc:"the whole set, over 600, instead of the usual 33. A message can carry any of them either way: show an unknown key as it is, it is the emoji itself"`
+}
+
 type ReactionListBody struct {
 	Object string               `json:"object" enum:"list"`
 	Items  []dto.ReactionOption `json:"items"`
@@ -200,11 +204,11 @@ type ReactionListBody struct {
 
 type reactionListOutput struct{ Body ReactionListBody }
 
-func (h *Handler) reactions(ctx context.Context, _ *struct{}) (*reactionListOutput, error) {
+func (h *Handler) reactions(ctx context.Context, in *reactionsInput) (*reactionListOutput, error) {
 	if _, err := actorFrom(ctx); err != nil {
 		return nil, err
 	}
-	return &reactionListOutput{Body: ReactionListBody{Object: "list", Items: service.Reactions()}}, nil
+	return &reactionListOutput{Body: ReactionListBody{Object: "list", Items: h.opt.Chat.Reactions(in.All)}}, nil
 }
 
 type RealtimeTokenBody struct {

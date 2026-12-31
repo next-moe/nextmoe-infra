@@ -151,6 +151,7 @@ func (s *Service) ListConversations(ctx context.Context, a Actor, folder, cursor
 	if err != nil {
 		return nil, err
 	}
+	markStaff(a, views)
 	users, err := s.userViews(ctx, userIDs)
 	if err != nil {
 		return nil, err
@@ -201,9 +202,38 @@ func (s *Service) activeMember(db *gorm.DB, conversationID, uid int64) (*model.C
 	return &m, err
 }
 
+// memberOrStaff also answers for a site administrator who is only invited: until
+// they accept, they look at the group from outside.
+func (s *Service) memberOrStaff(db *gorm.DB, conversationID int64, a Actor) (me *model.ChatMember, outside bool, err error) {
+	me, err = s.activeMember(db, conversationID, a.UserID)
+	if !errors.Is(err, ErrNotFound) || !a.MayModerate {
+		return me, false, err
+	}
+	v, err := s.viewerOf(db, conversationID, a)
+	if err != nil {
+		return nil, false, ErrNotFound
+	}
+	return &v.me, true, nil
+}
+
+func (s *Service) hydrateFor(db *gorm.DB, me *model.ChatMember, outside bool, msgs []model.ChatMessage) ([]dto.Message, error) {
+	if !outside {
+		return s.hydrate(db, me.UserID, msgs)
+	}
+	bySeq, err := s.groupMessageViews(db, msgs, groupReader{userID: me.UserID, visibleFrom: 1})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]dto.Message, 0, len(msgs))
+	for _, m := range msgs {
+		out = append(out, bySeq[m.Seq])
+	}
+	return out, nil
+}
+
 func (s *Service) Conversation(ctx context.Context, a Actor, conversationID int64) (*ConversationResult, error) {
 	db := s.db.WithContext(ctx)
-	me, err := s.activeMember(db, conversationID, a.UserID)
+	me, outside, err := s.memberOrStaff(db, conversationID, a)
 	if err != nil {
 		return nil, err
 	}
@@ -226,20 +256,22 @@ func (s *Service) Conversation(ctx context.Context, a Actor, conversationID int6
 	if err := mq.Order("joined_at, user_id").Find(&members).Error; err != nil {
 		return nil, err
 	}
+	markStaff(a, views)
+	views[0].Me.Member = !outside
 	detail := dto.ConversationDetail{Conversation: views[0], Members: make([]dto.Member, 0, len(members)), PinnedSeqs: []int64{}, PinnedMessages: []dto.Message{}}
 	for _, m := range members {
-		detail.Members = append(detail.Members, dto.Member{UserID: dto.ID(m.UserID), Role: m.Role, JoinedAt: m.JoinedAt})
+		detail.Members = append(detail.Members, dto.Member{UserID: dto.ID(m.UserID), Role: m.Role, JoinedAt: m.JoinedAt, Tag: m.Tag, AdminRights: rightsView(m)})
 		userIDs = append(userIDs, m.UserID)
 	}
 	var pinned []model.ChatMessage
-	if !invitedOnly(rows[0]) {
+	if !invitedOnly(rows[0]) && (!outside || rows[0].Group.Visibility == model.VisibilityPublic) {
 		if err := visibleTo(db, me).Where("pinned_at IS NOT NULL").
 			Order("pinned_at DESC, seq DESC").Limit(100).Find(&pinned).Error; err != nil {
 			return nil, err
 		}
 	}
 	if len(pinned) > 0 {
-		pinnedViews, err := s.hydrate(db, a.UserID, pinned)
+		pinnedViews, err := s.hydrateFor(db, me, outside, pinned)
 		if err != nil {
 			return nil, err
 		}
@@ -288,9 +320,14 @@ func (s *Service) Messages(ctx context.Context, a Actor, conversationID int64, q
 	}
 	limit := clampLimit(q.Limit)
 	db := s.db.WithContext(ctx)
-	me, err := s.activeMember(db, conversationID, a.UserID)
+	me, outside, err := s.memberOrStaff(db, conversationID, a)
 	if err != nil {
 		return nil, err
+	}
+	if outside {
+		if _, err := s.readerOf(db, conversationID, a); err != nil {
+			return nil, err
+		}
 	}
 	if me.AcceptedAt == nil && me.NotificationLevel != nil {
 		return nil, notPermitted("accept the invitation to read the group")
@@ -342,7 +379,7 @@ func (s *Service) Messages(ctx context.Context, a Actor, conversationID int64, q
 		return nil, err
 	}
 	all := append(older, newer...)
-	views, err := s.hydrate(db, a.UserID, all)
+	views, err := s.hydrateFor(db, me, outside, all)
 	if err != nil {
 		return nil, err
 	}
@@ -441,6 +478,7 @@ func (s *Service) Updates(ctx context.Context, a Actor, after int64, limit int) 
 	if err != nil {
 		return nil, err
 	}
+	markStaff(a, convViews)
 	page.Conversations = convViews
 	if page.Users, err = s.userViews(ctx, append(userIDs, messageUserIDs(page.Messages)...)); err != nil {
 		return nil, err

@@ -102,6 +102,8 @@ type ReactionCount struct {
 	Reaction string `json:"reaction"`
 	Count    int    `json:"count"`
 	Reacted  bool   `json:"reacted" doc:"the caller is one of the reactors"`
+	// Three is what fits in a chip.
+	Reactors []string `json:"reactors" doc:"who reacted, first to last, while they are at most three; empty when more"`
 }
 
 type Message struct {
@@ -110,6 +112,8 @@ type Message struct {
 	ConversationID  string          `json:"conversation_id"`
 	Seq             int64           `json:"seq" doc:"position in the conversation, from 1 with no gaps; a deleted message keeps its number"`
 	SenderID        string          `json:"sender_id"`
+	SenderRole      *string         `json:"sender_role" enum:"owner,admin,member" doc:"group only: the sender's role now; null when they have left"`
+	SenderTag       *string         `json:"sender_tag" doc:"group only: the tag shown beside the sender's name"`
 	Kind            string          `json:"kind" enum:"message,service"`
 	Text            string          `json:"text"`
 	Entities        []Entity        `json:"entities"`
@@ -151,6 +155,11 @@ type DialogState struct {
 	UnreadMentionCount int32      `json:"unread_mention_count" doc:"group only: unread messages that mention or answer the caller"`
 	RestrictedUntil    *time.Time `json:"restricted_until" doc:"group only: until when an administrator has stopped the caller from sending; 9999-12-31 = until lifted"`
 	NextSendAt         *time.Time `json:"next_send_at" doc:"group only: when slow mode next lets the caller send; null = now"`
+
+	Tag         *string      `json:"tag" doc:"group only: the caller's own tag"`
+	AdminRights *AdminRights `json:"admin_rights" doc:"group only: what the caller may do as its administrator; every right for the owner, null for a plain member"`
+	Member      bool         `json:"member" doc:"false = the caller is a site administrator looking at a group they are not in: nothing can be sent, and a private group's messages cannot be read"`
+	Staff       bool         `json:"staff" doc:"group only: the caller is a site administrator and stands above the owner here"`
 }
 
 type Conversation struct {
@@ -164,7 +173,7 @@ type Conversation struct {
 	PeerID         *string     `json:"peer_id" doc:"direct only: the other person"`
 	MemberCount    int32       `json:"member_count"`
 	LastSeq        int64       `json:"last_seq"`
-	PeerReadSeq    int64       `json:"peer_read_seq" doc:"how far the others have read: direct = the peer's position (0 while the caller's request is pending), always 0 for a group (see GET /v2/chat/messages/{id}/read-by)"`
+	PeerReadSeq    int64       `json:"peer_read_seq" doc:"how far the others have read: direct = the peer's position (0 while the caller's request is pending), group = the furthest anyone else has read, so a message at or below it has been read by at least one person"`
 	CreatedAt      time.Time   `json:"created_at"`
 	Me             DialogState `json:"me"`
 	LastMessage    *Message    `json:"last_message" doc:"the newest message the caller can see"`
@@ -176,6 +185,9 @@ type Member struct {
 	Role            string     `json:"role" enum:"owner,admin,member"`
 	JoinedAt        time.Time  `json:"joined_at"`
 	RestrictedUntil *time.Time `json:"restricted_until" doc:"until when an administrator has stopped them from sending; a time in the past no longer applies"`
+
+	Tag         *string      `json:"tag" doc:"group only: shown beside their name"`
+	AdminRights *AdminRights `json:"admin_rights" doc:"group only: null for a plain member"`
 }
 
 type ConversationDetail struct {
@@ -224,4 +236,9 @@ type ReactionOption struct {
 	Key   string `json:"key"`
 	Emoji string `json:"emoji"`
 	Label string `json:"label"`
+
+	Category string   `json:"category" enum:"smileys,people,nature,food,activity,travel,objects,symbols,flags"`
+	Keywords []string `json:"keywords" doc:"what else to find it by, in Chinese and English"`
+	ImageURL *string  `json:"image_url" doc:"the animation; null = show the emoji"`
+	StillURL *string  `json:"still_url" doc:"its first frame, about 3 KB"`
 }

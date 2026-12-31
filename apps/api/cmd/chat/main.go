@@ -79,6 +79,7 @@ func main() {
 		Users:         users,
 		Relationships: source.NewRelationships(communityDB.DB()),
 		ImageBaseURL:  cfg.ImageService.CDNBase,
+		EmojiBaseURL:  cfg.ChatService.EmojiBaseURL,
 	}
 	if rc, err := cache.NewRedisCache(cfg.Redis); err != nil {
 		slog.Warn("chat: redis unavailable; rate limits are off", "err", err)

@@ -53,6 +53,11 @@ func Run(db *gorm.DB) error {
 		&model.ChatBan{},
 		&model.ChatAdminAction{},
 		&model.ChatGroupReport{},
+		// 2026-12-31: chat_group_read is new and empty; a group without a row
+		// shows its messages as not yet read until someone reads on. chat_member
+		// gained tag (null) and admin_rights, chat_group members_can_edit_tag;
+		// both have defaults, so the service still running can go on inserting.
+		&model.ChatGroupRead{},
 	); err != nil {
 		return fmt.Errorf("chat automigrate: %w", err)
 	}
