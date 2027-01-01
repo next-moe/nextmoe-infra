@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -123,6 +124,11 @@ type HTTPTranslator struct {
 	effort     string
 	maxTokens  int
 	http       *http.Client
+	// Set once a request has failed through the whole retry schedule, and until
+	// one succeeds: an upstream still refusing then refuses the next item too. On
+	// 2026-12-30 146 works waited 100 seconds each on a 429 and held the
+	// 20-minute pass for two hours.
+	refusing atomic.Bool
 }
 
 func NewHTTPTranslator(baseURL, token, model string, maxTokens int) *HTTPTranslator {
@@ -253,10 +259,15 @@ func (t *HTTPTranslator) post(ctx context.Context, raw []byte) ([]byte, error) {
 	for attempt := 0; ; attempt++ {
 		data, retryable, err := t.postOnce(ctx, raw)
 		if err == nil {
+			t.refusing.Store(false)
 			return data, nil
 		}
 		lastErr = err
-		if !retryable || attempt >= len(retrySchedule) {
+		if !retryable {
+			return nil, lastErr
+		}
+		if attempt >= len(retrySchedule) || t.refusing.Load() {
+			t.refusing.Store(true)
 			return nil, lastErr
 		}
 		select {

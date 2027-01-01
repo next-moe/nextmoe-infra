@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -208,4 +209,44 @@ func TestTheRetryReportsTheModelThatAnswered(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "译", zh)
 	assert.Equal(t, "second", model)
+}
+
+func TestARefusingUpstreamIsNotWaitedForOnEveryItem(t *testing.T) {
+	orig := retrySchedule
+	retrySchedule = []time.Duration{time.Millisecond, time.Millisecond}
+	defer func() { retrySchedule = orig }()
+
+	calls, refuse := 0, true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if refuse {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = io.WriteString(w, `{"model":"m","choices":[{"message":{"content":"译文"},"finish_reason":"stop"}]}`)
+	}))
+	defer srv.Close()
+	tr := NewHTTPTranslator(srv.URL, "t", "m", 64)
+	translate := func() (int, error) {
+		calls = 0
+		_, _, err := tr.Translate(context.Background(), "x", SourceJa, nil)
+		return calls, err
+	}
+
+	n, err := translate()
+	require.Error(t, err)
+	assert.Equal(t, 3, n)
+	n, err = translate()
+	require.Error(t, err)
+	assert.Equal(t, 1, n)
+
+	refuse = false
+	n, err = translate()
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
+
+	refuse = true
+	n, err = translate()
+	require.Error(t, err)
+	assert.Equal(t, 3, n)
 }
