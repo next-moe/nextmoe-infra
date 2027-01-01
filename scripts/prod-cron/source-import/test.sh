@@ -852,7 +852,7 @@ rm -rf "$td"
 tstart 14
 td=$(mktemp -d)
 install_fakes "$td"
-printf '%s\n' '2026/09/17 05:21:23 INFO eg-dlsite wave summary attached=0 minted=60 already=14178 title_collisions=51 quarantined=51 skipped_intra_collision=0 errors=0' \
+printf '%s\n' '2026/09/17 05:21:23 INFO eg-dlsite wave summary attached=0 minted=60 already=14178 title_collisions=51 quarantined=51 screen_quarantined=0 skipped_intra_collision=0 errors=0' \
   > "$td/ctl/out/import-eg-dlsite-releases+dry"
 run_job "$td"
 expect_exit_nonzero "$td"

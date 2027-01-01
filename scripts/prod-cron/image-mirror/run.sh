@@ -108,7 +108,7 @@ run() {
 DSNSH='U="${KUN_CATALOG_PG_USER:-$KUN_PG_USER}"; export PGPASSWORD="${KUN_CATALOG_PG_PASSWORD:-$KUN_PG_PASSWORD}"; B="host=127.0.0.1 port=5432 user=$U sslmode=disable"; CAT="$B dbname=kun_catalog"; DL="$B dbname=dlsite"'
 
 counter() {
-  sed -n "s/.*$1=\\([0-9][0-9]*\\).*/\\1/p" "$2" | tail -1
+  sed -n "s/^\\(.*[^A-Za-z0-9_]\\)\\{0,1\\}$1=\\([0-9][0-9]*\\).*/\\2/p" "$2" | tail -1
 }
 
 write_dlsite_cdn_missing() {

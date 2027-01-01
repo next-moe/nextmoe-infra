@@ -127,7 +127,9 @@ gstep() {
   fi
 }
 
-# Last occurrence of <counter>=<digits> in the dry log. Prints
+# Last occurrence of <counter>=<digits> in the dry log, as a whole word: until
+# 2027-01-01 `quarantined` read `screen_quarantined`, so the eg-dlsite ceiling
+# of 50 saw 0 on a run that quarantined 64. Prints
 # "<label>: <counter>=<n> (ceiling <max>)" for every counter it is asked
 # to check. Unparseable or over-ceiling fails the call; the caller refuses
 # the rest of the group.
@@ -139,7 +141,7 @@ check_counters() {
   for _cc_spec in "$@"; do
     _cc_counter=${_cc_spec%%=*}
     _cc_max=${_cc_spec#*=}
-    _cc_n=$(sed -n "s/.*${_cc_counter}=\\([0-9][0-9]*\\).*/\\1/p" "$_cc_log" | tail -1)
+    _cc_n=$(sed -n "s/^\\(.*[^A-Za-z0-9_]\\)\\{0,1\\}${_cc_counter}=\\([0-9][0-9]*\\).*/\\2/p" "$_cc_log" | tail -1)
     echo "$_cc_label: $_cc_counter=$_cc_n (ceiling $_cc_max)"
     if [ -z "$_cc_n" ]; then
       echo "FATAL: could not read $_cc_counter from $_cc_label dry run"
