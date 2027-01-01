@@ -95,6 +95,11 @@ Dokploy 远程服务器,机上已有 `dokploy-traefik` 和 `dlsite-relay`。
 dlsite 的 `enrich` 抓商品详情页,作品简介只来自这一步。2027-01-01 之前链里没有它,
 2026-07-23 之后抓到的作品都没有简介。它先抓游戏类,再抓其余类型。
 
+2026 年 DLsite 把商品页改成了 Nuxt,旧解析器什么都匹配不到,却照样记成功:69,822 个页面
+存成了空的(最早 2026-06-18)。2027-01-01 起爬虫改读页面里的 `__NUXT_DATA__`,页面里没有
+商品数据就算失败;`crawler-restage` 也会检查 8 天内有没有抓到带简介的页面,一个都没有就告警。
+AI 分区的成人作品大多只对登录用户显示,这类没有简介,`enrich_error` 记 `members only`。
+
 **只跑爬虫,不跑 `serve`,不跑 Meilisearch**:消费方是 catalog 的 import 家族,
 它直接用 DSN 读这些表做批量 join,从不调那个 HTTP 面。
 

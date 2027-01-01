@@ -100,6 +100,10 @@ MAX_HOURS=${MAX_HOURS:-72}
 # 2026-12-29 the refresh worked and the search was cut off at page 61 of 3,934,
 # which no newest row shows. A complete search list is due every week.
 MAX_LIST_DAYS=${MAX_LIST_DAYS:-15}
+# DLsite product pages are a separate pass that no fetched_at shows. Their layout
+# changed in 2026 and 69,822 pages were stored empty, the first in June, while
+# this job reported success every week until 2027-01-01.
+MAX_PAGE_DAYS=${MAX_PAGE_DAYS:-8}
 STALE=""
 
 for src in $SRCS; do
@@ -155,6 +159,12 @@ for src in $SRCS; do
       "SELECT COALESCE(floor(extract(epoch FROM now() - max(finished_at)) / 86400)::int, 999999) FROM sync_cursor")
     echo "  search list last read to the end ${DAYS}d ago (alert at >=${MAX_LIST_DAYS}d)"
     [ "$DAYS" -lt "$MAX_LIST_DAYS" ] || STALE="$STALE $db-search-list:${DAYS}d"
+  fi
+  if [ "$db" = dlsite ]; then
+    PAGES=$(docker exec "$PG" psql -U postgres -d "${db}_next" -tAc \
+      "SELECT count(*) FROM works WHERE enriched_at > now() - interval '$MAX_PAGE_DAYS days' AND page_json->'parts' <> '[]'")
+    echo "  product pages with a description fetched in ${MAX_PAGE_DAYS}d: $PAGES (alert at 0)"
+    [ "$PAGES" -gt 0 ] || STALE="$STALE $db-pages:${MAX_PAGE_DAYS}d"
   fi
 
   # 5. Swap. A rename needs the database to have no other sessions; the weekly
