@@ -9,7 +9,7 @@
 
 **署名**：目前阶段使用 NextMoe·未萌 API，可以将 API 的名字标记为『鲲 Galgame 论坛』（如果你使用 Galgame 数据）或『LetMoe·一启萌』（如果你使用同人游戏数据）。
 
-## 错误码注册表（顶层 `code`，共 64 个）
+## 错误码注册表（顶层 `code`，共 65 个）
 
 `code` 是封闭注册表里的稳定标识；`errors[].reason` 是另一套互不重叠的字段级词表。认不得的 `code` 一律按 `status` 兜底——我们会往注册表里加新成员。
 
@@ -111,6 +111,7 @@
 | `CHAT_BANNED` | 403 | Banned from this group | The caller is banned from this group and cannot join it by any route until the ban ends or is lifted. |
 | `CHAT_SLOW_MODE` | 429 | Slow mode | The group limits how often a member may send. Retry-After says how many seconds to wait. |
 | `CHAT_GROUP_SUSPENDED` | 403 | Group suspended | The platform has suspended this group: members can read it and leave it, and nothing else. |
+| `CHAT_HANDLE_TAKEN` | 409 | Group address taken | Another group has this address, or it is kept for the sites themselves. Choose another one. |
 
 ---
 本页来源 · NextMoe 开发者平台 · https://developer.nextmoe.dev/problems

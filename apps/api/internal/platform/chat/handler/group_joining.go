@@ -9,7 +9,7 @@ import (
 )
 
 type directoryInput struct {
-	Q      string `query:"q" maxLength:"64" doc:"in the title or the description"`
+	Q      string `query:"q" maxLength:"64" doc:"in the title, the description or the handle"`
 	Cursor string `query:"cursor" maxLength:"64" doc:"next_cursor from the previous page"`
 	Limit  int    `query:"limit" minimum:"0" maximum:"100" doc:"page size, default 50"`
 	All    bool   `query:"all" doc:"also private and suspended groups; only for site administrators"`
@@ -37,12 +37,16 @@ func (h *Handler) directory(ctx context.Context, in *directoryInput) (*directory
 
 type previewOutput struct{ Body dto.GroupPreview }
 
-func (h *Handler) publicGroup(ctx context.Context, in *IDPath) (*previewOutput, error) {
-	a, id, err := h.target(ctx, in.ID)
+type groupRefInput struct {
+	ID string `path:"id" pattern:"^([0-9]{1,20}|[A-Za-z][A-Za-z0-9_]{2,31})$" doc:"Conversation id, or the group's handle with case ignored."`
+}
+
+func (h *Handler) publicGroup(ctx context.Context, in *groupRefInput) (*previewOutput, error) {
+	a, err := actorFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	p, err := h.opt.Chat.PublicGroup(ctx, a, id)
+	p, err := h.opt.Chat.PublicGroup(ctx, a, in.ID)
 	if err != nil {
 		return nil, fail(ctx, "public group", err)
 	}

@@ -73,6 +73,15 @@ func TestEveryGroupRoute(t *testing.T) {
 	do("POST", "/v2/chat/conversations", "write:2", `{"title":"x"}`, 403)
 	do("PATCH", conv, "write:1", `{"title":"改名","slow_mode_seconds":0}`, 200)
 	do("PATCH", conv, "write:1", `{"slow_mode_seconds":7}`, 422)
+	do("PATCH", conv, "write:1", `{"handle":"Han_Hua"}`, 200)
+	do("PATCH", conv, "write:1", `{"handle":"1abc"}`, 422)
+	if out := do("PATCH", conv, "write:1", `{"handle":"official"}`, 409); out["code"] != "CHAT_HANDLE_TAKEN" {
+		t.Fatalf("a kept handle: %v", out)
+	}
+	if out := do("GET", "/v2/chat/groups/HAN_HUA", "read:4", "", 200); out["conversation_id"] != id || out["handle"] != "han_hua" {
+		t.Fatalf("by handle: %v", out)
+	}
+	do("GET", "/v2/chat/groups/nobody", "read:4", "", 404)
 	do("PATCH", conv, "write:2", `{"title":"不行"}`, 403)
 
 	msg := do("POST", conv+"/messages", "write:2", `{"text":"@user1 在吗","entities":[{"type":"mention","offset":0,"length":6,"user_id":"1"}]}`, 201)

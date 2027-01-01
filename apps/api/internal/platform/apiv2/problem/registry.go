@@ -100,6 +100,7 @@ const (
 	CodeChatBanned                   = "CHAT_BANNED"
 	CodeChatSlowMode                 = "CHAT_SLOW_MODE"
 	CodeChatGroupSuspended           = "CHAT_GROUP_SUSPENDED"
+	CodeChatHandleTaken              = "CHAT_HANDLE_TAKEN"
 )
 
 const (
@@ -194,6 +195,7 @@ var Codes = []Def{
 	{CodeChatBanned, DomainChat, http.StatusForbidden, "Banned from this group", "The caller is banned from this group and cannot join it by any route until the ban ends or is lifted."},
 	{CodeChatSlowMode, DomainChat, http.StatusTooManyRequests, "Slow mode", "The group limits how often a member may send. Retry-After says how many seconds to wait."},
 	{CodeChatGroupSuspended, DomainChat, http.StatusForbidden, "Group suspended", "The platform has suspended this group: members can read it and leave it, and nothing else."},
+	{CodeChatHandleTaken, DomainChat, http.StatusConflict, "Group address taken", "Another group has this address, or it is kept for the sites themselves. Choose another one."},
 }
 
 var Reasons = []ReasonDef{

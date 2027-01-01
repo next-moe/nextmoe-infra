@@ -33,6 +33,7 @@ type GroupFeatures struct {
 
 type GroupInfo struct {
 	Visibility                 string           `json:"visibility" enum:"private,public" doc:"public: listed in GET /v2/chat/groups and anyone signed in can join"`
+	Handle                     *string          `json:"handle" doc:"public group only: the name in its address, unique and in lower case; each site builds its own address around it. null = none chosen"`
 	JoinRequiresApproval       bool             `json:"join_requires_approval" doc:"public group only: joining files a request an administrator decides"`
 	HistoryVisibleToNewMembers bool             `json:"history_visible_to_new_members" doc:"whether people joining from now on see what was said before; earlier members keep what they had"`
 	NewMemberLimits            bool             `json:"new_member_limits" doc:"members cannot send photos or links in their first 10 minutes"`
@@ -74,6 +75,7 @@ type GroupPreview struct {
 	PhotoURL         *string `json:"photo_url"`
 	MemberCount      int32   `json:"member_count"`
 	Visibility       string  `json:"visibility" enum:"private,public"`
+	Handle           *string `json:"handle" doc:"the name in a public group's address; null = none chosen"`
 	RequiresApproval bool    `json:"requires_approval" doc:"joining this way files a request an administrator decides"`
 	Standing         string  `json:"standing" enum:"none,requested,invited,member" doc:"where the caller stands with the group"`
 	Suspended        bool    `json:"suspended" doc:"only ever true for a site administrator listing all groups"`
@@ -109,7 +111,7 @@ type Ban struct {
 type AdminAction struct {
 	ID           string          `json:"id"`
 	ActorID      string          `json:"actor_id"`
-	Action       string          `json:"action" enum:"member_removed,member_banned,member_unbanned,member_restricted,role_changed,owner_changed,messages_deleted,message_pinned,message_unpinned,group_changed,invite_link_created,invite_link_revoked,join_approved,join_declined"`
+	Action       string          `json:"action" enum:"member_removed,member_banned,member_unbanned,member_restricted,role_changed,rights_changed,tag_changed,owner_changed,group_suspended,group_reinstated,messages_deleted,message_pinned,message_unpinned,group_changed,invite_link_created,invite_link_revoked,join_approved,join_declined"`
 	TargetUserID *string         `json:"target_user_id"`
 	Data         json.RawMessage `json:"data" doc:"action-specific; see the chat contract"`
 	CreatedAt    time.Time       `json:"created_at"`

@@ -181,6 +181,8 @@
 
     "Group suspended": "群已停用",
     "The platform has suspended this group: members can read it and leave it, and nothing else.": "平台停用了这个群：成员只能查看和退出，不能做别的。",
+    "Group address taken": "群链接已被占用",
+    "Another group has this address, or it is kept for the sites themselves. Choose another one.": "别的群已经用了这个链接，或者它是留给站点自己用的。请换一个。",
     "Save too large": "存档过大",
     "One version of a save may hold at most 32 MiB. Nothing was stored.": "存档的一个版本最多 32 MiB。没有存下任何内容。",
     "Save storage full": "存档空间已满",

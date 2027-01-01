@@ -576,5 +576,14 @@ export const problems = [
     "title": "Group suspended",
     "description": "The platform has suspended this group: members can read it and leave it, and nothing else.",
     "type": "https://developer.nextmoe.dev/problems/chat/chat-group-suspended"
+  },
+  {
+    "code": "CHAT_HANDLE_TAKEN",
+    "domain": "chat",
+    "kebab": "chat-handle-taken",
+    "status": 409,
+    "title": "Group address taken",
+    "description": "Another group has this address, or it is kept for the sites themselves. Choose another one.",
+    "type": "https://developer.nextmoe.dev/problems/chat/chat-handle-taken"
   }
 ] as const

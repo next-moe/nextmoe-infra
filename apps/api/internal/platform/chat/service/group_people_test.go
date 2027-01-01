@@ -385,7 +385,7 @@ func TestPublicDirectory(t *testing.T) {
 	if more, _ := ids("", next, 1); !slices.Equal(append(got, more...), []string{dto.ID(big), dto.ID(small)}) {
 		t.Fatalf("paging: %v then %v", got, more)
 	}
-	_, err := r.svc.PublicGroup(ctx, actor(2), private)
+	_, err := r.svc.PublicGroup(ctx, actor(2), dto.ID(private))
 	wantErr(t, err, ErrNotFound)
 	_, err = r.svc.JoinPublicGroup(ctx, actor(2), private)
 	wantErr(t, err, ErrNotFound)

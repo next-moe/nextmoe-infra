@@ -3215,6 +3215,13 @@ export const searchIndex: SearchEntry[] = [
     "b": "CHAT_GROUP_SUSPENDED Group suspended The platform has suspended this group: members can read it and leave it, and nothing else. 平台停用了这个群：成员只能查看和退出，不能做别的。 chat"
   },
   {
+    "r": "/problems/chat/chat-handle-taken",
+    "t": "群链接已被占用",
+    "s": "错误码 · 私信",
+    "d": "CHAT_HANDLE_TAKEN · HTTP 409",
+    "b": "CHAT_HANDLE_TAKEN Group address taken Another group has this address, or it is kept for the sites themselves. Choose another one. 别的群已经用了这个链接，或者它是留给站点自己用的。请换一个。 chat"
+  },
+  {
     "r": "/docs/vocabularies/medium",
     "t": "媒介",
     "s": "词表 · 封闭",
