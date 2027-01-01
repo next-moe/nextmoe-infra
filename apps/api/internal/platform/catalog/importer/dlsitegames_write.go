@@ -67,6 +67,7 @@ func (im *Importer) writeDLsiteGames(snap *dlGamesSnap, plans []dlGamePlan, st *
 		end := min(start+dlChunk, len(plans))
 		chunk := plans[start:end]
 		err := im.catalog.Transaction(func(tx *gorm.DB) error {
+			var minted []model.CatalogWork
 			for _, p := range chunk {
 				switch p.kind {
 				case "attach":
@@ -86,17 +87,26 @@ func (im *Importer) writeDLsiteGames(snap *dlGamesSnap, plans []dlGamePlan, st *
 					if len(p.members) == 0 {
 						continue
 					}
-					wid, n, err := im.writeDLGameMint(tx, p, cnResolve, st)
+					work, n, err := im.writeDLGameMint(tx, p, cnResolve, st)
 					if err != nil {
 						return err
 					}
 					st.Written += n
-					hosts = append(hosts, wid)
+					minted = append(minted, work)
+					hosts = append(hosts, work.ID)
 					for _, m := range p.members {
-						worknoToWork[m.workno] = wid
+						worknoToWork[m.workno] = work.ID
 					}
 				}
 			}
+			// One screen reads the whole title corpus, about 5 s on prod. Called
+			// for each mint it made the 2027-01-01 backlog of 2,548 a
+			// transaction of over three hours.
+			screened, err := screenMinted(tx, minted)
+			if err != nil {
+				return err
+			}
+			st.ScreenQuarantined += screened
 			return nil
 		})
 		if err != nil {
@@ -188,7 +198,7 @@ func (im *Importer) writeDLGameAttach(tx *gorm.DB, p dlGamePlan, cnResolve func(
 	return written + n, nil
 }
 
-func (im *Importer) writeDLGameMint(tx *gorm.DB, p dlGamePlan, cnResolve func(string) (int64, bool), st *DLsiteGamesStats) (int64, int, error) {
+func (im *Importer) writeDLGameMint(tx *gorm.DB, p dlGamePlan, cnResolve func(string) (int64, bool), st *DLsiteGamesStats) (model.CatalogWork, int, error) {
 	g := dlGameGroup{pop: p.members, worknos: make([]string, len(p.members))}
 	for i, m := range p.members {
 		g.worknos[i] = m.workno
@@ -208,7 +218,7 @@ func (im *Importer) writeDLGameMint(tx *gorm.DB, p dlGamePlan, cnResolve func(st
 		Extra: datatypes.JSON(`{}`), FieldProvenance: datatypes.JSON(`{}`),
 	}
 	if err := tx.Create(&work).Error; err != nil {
-		return 0, 0, err
+		return work, 0, err
 	}
 	written := 1
 	wid := work.ID
@@ -249,11 +259,11 @@ func (im *Importer) writeDLGameMint(tx *gorm.DB, p dlGamePlan, cnResolve func(st
 		credits = append(credits, buildDLGameCredits(wid, m.credits, cnResolve, st)...)
 	}
 	if err := tx.CreateInBatches(titles, 1000).Error; err != nil {
-		return wid, written, err
+		return work, written, err
 	}
 	written += len(titles)
 	if err := tx.CreateInBatches(releases, 1000).Error; err != nil {
-		return wid, written, err
+		return work, written, err
 	}
 	written += len(releases)
 	var refs []model.CatalogExternalRef
@@ -265,14 +275,9 @@ func (im *Importer) writeDLGameMint(tx *gorm.DB, p dlGamePlan, cnResolve func(st
 		revs = append(revs, importedRev(model.EntityTypeRelease, rel.ID, releaseSnapshotJSON(rel)))
 	}
 	if err := im.batchRefsRevs(tx, refs, revs); err != nil {
-		return wid, written, err
+		return work, written, err
 	}
 	written += len(refs) + len(revs)
-	screened, err := screenMinted(tx, []model.CatalogWork{work})
-	if err != nil {
-		return wid, written, err
-	}
-	st.ScreenQuarantined += screened
 	if p.quarantine && len(p.hits) > 0 {
 		var cands []model.CatalogMatchCandidate
 		for _, hit := range p.hits {
@@ -287,15 +292,15 @@ func (im *Importer) writeDLGameMint(tx *gorm.DB, p dlGamePlan, cnResolve func(st
 			})
 		}
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&cands).Error; err != nil {
-			return wid, written, err
+			return work, written, err
 		}
 		written += len(cands)
 	}
 	n, err := im.insertCredits(tx, credits)
 	if err != nil {
-		return wid, written, err
+		return work, written, err
 	}
-	return wid, written + n, nil
+	return work, written + n, nil
 }
 
 func buildDLGameCredits(workID int64, plan []dlCredit, cnResolve func(string) (int64, bool), st *DLsiteGamesStats) []model.CatalogCredit {
