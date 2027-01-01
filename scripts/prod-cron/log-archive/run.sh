@@ -8,12 +8,16 @@
 # being investigated. json-file rotation and logrotate's copytruncate drop
 # older lines the same way. A recreated container loses at most one interval.
 #
+# LOG_ARCHIVE_NAMES, a regular expression, limits it to some containers: the
+# forum's host runs this with '^kungal-' because it hosts other things too.
+#
 # Canonical copy: scripts/prod-cron/log-archive/run.sh in nextmoe-infra — the
 # deployed copy is /root/log-archive/run.sh and must stay byte-identical.
 set -eu
 BASE=${LOG_ARCHIVE_BASE:-/root/log-archive}
 ALERT_SH=${LOG_ARCHIVE_ALERT:-/root/lib/alert.sh}
 KEEP_DAYS=${LOG_ARCHIVE_KEEP_DAYS:-30}
+NAMES=${LOG_ARCHIVE_NAMES:-.}
 cd "$BASE"
 mkdir -p logs state since archive
 LOG="logs/run-$(date -u +%F).log"
@@ -39,6 +43,7 @@ chunk="$BASE/state/chunk"
 done_n=0
 skipped=0
 names=$(docker ps --format '{{.Names}}')
+names=$(echo "$names" | grep -E "$NAMES" || true)
 for name in $names; do
   started=$(docker inspect -f '{{.State.StartedAt}}' "$name" 2>/dev/null | cut -c1-19) || started=""
   since=${started:+${started}Z}
