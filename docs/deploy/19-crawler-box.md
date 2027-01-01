@@ -83,7 +83,7 @@ Dokploy 远程服务器,机上已有 `dokploy-traefik` 和 `dlsite-relay`。
 | Dokploy Compose 应用 | 在哪台 | 仓库 / compose 路径 | 跑什么 |
 |---|---|---|---|
 | crawler-db | 东京 | nextmoe-infra `docker-compose.crawler-db.yml` | 一个 Postgres,三个库 |
-| dlsite | 东京 | kun-dlsite-api `docker-compose.prod.yml` | `sync,fetch,refresh` 每 24h |
+| dlsite | 东京 | kun-dlsite-api `docker-compose.prod.yml` | `migrate,sync,fetch,refresh,enrich` 每 24h |
 | getchu | 东京 | kun-getchu-api `docker-compose.prod.yml` | `discover,fetch` 每 24h |
 | hltb | 东京 | kun-howlongtobeat-api `docker-compose.prod.yml` | `migrate,refresh,sync` 每 24h |
 | erogamescape | **prod** | kun-erogamescape-api `docker-compose.prod.yml` | `migrate,sync` 每 24h,经东京 `eg-relay`(2026-12-16 起) |
@@ -91,6 +91,9 @@ Dokploy 远程服务器,机上已有 `dokploy-traefik` 和 `dlsite-relay`。
 东京三条链的启动分别延后 10m / 1h / 2h(`--start-after`),这样它们不会在同一分钟
 一起醒。prod 上那个是 10m,单纯为了别在部署窗口里开爬 —— `--start-after` 从容器启动
 计时,瞄不准钟点。
+
+dlsite 的 `enrich` 抓商品详情页,作品简介只来自这一步。2027-01-01 之前链里没有它,
+2026-07-23 之后抓到的作品都没有简介。它先抓游戏类,再抓其余类型。
 
 **只跑爬虫,不跑 `serve`,不跑 Meilisearch**:消费方是 catalog 的 import 家族,
 它直接用 DSN 读这些表做批量 join,从不调那个 HTTP 面。
@@ -105,7 +108,7 @@ compose 走 Git,不落在 Dokploy 面板里。三条行为是刻意的:
   反复重启砸源站。一次性模式(不带 `--every`)仍然照旧退非零。
 - SIGTERM 立即退 0,包括在 `--start-after` 等待期间。
 
-命令位可以是逗号链(`sync,fetch,refresh`),按顺序跑、第一个失败就停并指名。
+命令位可以是逗号链(如 `sync,fetch,refresh`),按顺序跑、第一个失败就停并指名。
 **必须是一个容器**:同一个爬虫的各 phase 共用同一把库级 advisory lock,拆成多个容器的话
 先起的那个拿住锁,其余每一轮都失败,永远轮不到。
 
