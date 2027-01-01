@@ -79,7 +79,7 @@ func Setup(app *fiber.App, opt Options) huma.API {
 	})
 	app.Use("/v2/chat", problem.RequestIDMiddleware, authenticate(opt))
 
-	cfg := huma.DefaultConfig("NextMoe Chat API", "1.4.0")
+	cfg := huma.DefaultConfig("NextMoe Chat API", "1.5.0")
 	cfg.OpenAPIPath = ""
 	cfg.DocsPath = ""
 	cfg.SchemasPath = ""
@@ -242,6 +242,8 @@ func fail(ctx context.Context, op string, err error) error {
 		return stamp(ctx, problem.New(problem.CodeChatBanned, "", "", ""))
 	case errors.Is(err, service.ErrGroupSuspended):
 		return stamp(ctx, problem.New(problem.CodeChatGroupSuspended, "", "", ""))
+	case errors.Is(err, service.ErrHandleTaken):
+		return stamp(ctx, problem.New(problem.CodeChatHandleTaken, "", "", ""))
 	case errors.Is(err, service.ErrNotPermitted):
 		return stamp(ctx, problem.New(problem.CodeChatNotPermitted, "", "", ""))
 	case errors.Is(err, service.ErrImagesDisabled):

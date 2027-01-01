@@ -33,7 +33,7 @@ func (s *Service) preview(db *gorm.DB, uid int64, conv model.ChatConversation, g
 func previewView(s *Service, c model.ChatConversation, g model.ChatGroup, approval bool) dto.GroupPreview {
 	return dto.GroupPreview{
 		Object: "group_preview", ConversationID: dto.ID(c.ID), Title: *c.Title, About: c.About, PhotoURL: s.photoURL(c),
-		MemberCount: c.MemberCount, Visibility: g.Visibility, RequiresApproval: approval, Standing: "none",
+		MemberCount: c.MemberCount, Visibility: g.Visibility, Handle: g.Handle, RequiresApproval: approval, Standing: "none",
 	}
 }
 
@@ -79,18 +79,19 @@ func (s *Service) Directory(ctx context.Context, a Actor, query, cursor string, 
 	db := s.db.WithContext(ctx)
 	type row struct {
 		model.ChatConversation
-		JoinRequiresApproval bool   `gorm:"column:join_requires_approval"`
-		Visibility           string `gorm:"column:visibility"`
-		Suspended            bool   `gorm:"column:suspended"`
+		JoinRequiresApproval bool    `gorm:"column:join_requires_approval"`
+		Visibility           string  `gorm:"column:visibility"`
+		Handle               *string `gorm:"column:handle"`
+		Suspended            bool    `gorm:"column:suspended"`
 	}
-	q := db.Table("chat_group g").Select("c.*, g.join_requires_approval, g.visibility, g.suspended_at IS NOT NULL AS suspended").
+	q := db.Table("chat_group g").Select("c.*, g.join_requires_approval, g.visibility, g.handle, g.suspended_at IS NOT NULL AS suspended").
 		Joins("JOIN chat_conversation c ON c.id = g.conversation_id").Where("c.deleted_at IS NULL")
 	if !all {
 		q = q.Where("g.visibility = 'public' AND g.suspended_at IS NULL")
 	}
 	if query = strings.TrimSpace(query); query != "" {
 		like := likePattern(query)
-		q = q.Where("(c.title ILIKE ? OR c.about ILIKE ?)", like, like)
+		q = q.Where("(c.title ILIKE ? OR c.about ILIKE ? OR g.handle ILIKE ?)", like, like, like)
 	}
 	if cursor != "" {
 		count, id, ok := strings.Cut(cursor, ":")
@@ -118,7 +119,7 @@ func (s *Service) Directory(ctx context.Context, a Actor, query, cursor string, 
 	ptrs := make([]*dto.GroupPreview, len(rows))
 	for i, r := range rows {
 		ids[i] = r.ID
-		page.Items[i] = previewView(s, r.ChatConversation, model.ChatGroup{Visibility: r.Visibility}, r.JoinRequiresApproval)
+		page.Items[i] = previewView(s, r.ChatConversation, model.ChatGroup{Visibility: r.Visibility, Handle: r.Handle}, r.JoinRequiresApproval)
 		page.Items[i].Suspended = r.Suspended
 		ptrs[i] = &page.Items[i]
 	}
@@ -140,8 +141,12 @@ func (s *Service) publicGroup(db *gorm.DB, id int64) (*model.ChatConversation, *
 	return &convs[0], &groups[0], nil
 }
 
-func (s *Service) PublicGroup(ctx context.Context, a Actor, id int64) (*dto.GroupPreview, error) {
+func (s *Service) PublicGroup(ctx context.Context, a Actor, ref string) (*dto.GroupPreview, error) {
 	db := s.db.WithContext(ctx)
+	id, err := groupIDOf(db, ref)
+	if err != nil {
+		return nil, err
+	}
 	conv, group, err := s.publicGroup(db, id)
 	if err != nil {
 		return nil, err

@@ -427,6 +427,14 @@ because its numbers may not have gaps.
   `join_requires_approval`). Only the owner changes it. **Making a group public
   shows its history to whoever joins**, unless `history_visible_to_new_members`
   is off: say so before saving.
+- `handle` (since 1.5.0): the name in a public group's address, or `null`. 3-32
+  letters, digits and underscores, starting with a letter; case is ignored. Only
+  the owner sets it; an empty one gives it up, and so does making the group
+  private. A taken one, and one kept for the sites (`kungal`, `official`; only a
+  site administrator may give those out), is `409 CHAT_HANDLE_TAKEN`.
+  `GET /groups/{id}` takes the handle or the conversation id and answers the
+  preview. Each site builds its own address, such as `/groups/{handle}`. A
+  changed handle stops working at once and anyone may take it: say so.
 - `permissions`: what plain members may do. Administrators may do all of it.
 - `slow_mode_seconds`, `new_member_limits` (no photos or links in a member's first
   10 minutes; on by default), `suspended`.
@@ -579,7 +587,7 @@ omitted.
 
 | who | may |
 |---|---|
-| owner | everything, and alone: visibility, handing over, dissolving, acting on administrators |
+| owner | everything, and alone: visibility, the handle, handing over, dissolving, acting on administrators |
 | administrator (at most 20) | what their `admin_rights` say; exempt from slow mode and permissions |
 | member | what `permissions` allow, and delete their own messages |
 | site administrator (`chat.group_moderate`) | everything above, over the owner too, in any group and without joining it |
@@ -604,7 +612,12 @@ omitted.
   It outlasts leaving and coming back.
 - `POST …/bans` removes someone and keeps them out by every route; `delete_hours`
   (up to 168) also deletes what they sent lately.
-- Every such act is in `GET …/admin-log`, for administrators.
+- Every such act is in `GET …/admin-log`, for administrators. `group_changed`
+  carries `data.changes`, a list of `{field, from, to}` (since 1.5.0; entries
+  from before have only a coarse `data.fields`). `field` is the setting's name in
+  the group object, `permissions.pin` for a permission, or `title`, `about`,
+  `message_ttl_seconds`, and `photo`, where `from` and `to` only say whether
+  there was one.
 - `PUT /groups/{id}/suspension` suspends a group, as a decided report does. A
   suspended group can be read and left, nothing else, and is not listed.
 - A group message can only be deleted for everyone; hiding one from oneself alone

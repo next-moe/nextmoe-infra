@@ -27,6 +27,7 @@ type groupSnapshot struct {
 	About       *string `json:"about"`
 	PhotoHash   *string `json:"photo_image_hash"`
 	Visibility  string  `json:"visibility"`
+	Handle      *string `json:"handle"`
 	MemberCount int32   `json:"member_count"`
 	OwnerID     int64   `json:"owner_id"`
 }
@@ -63,7 +64,7 @@ func (s *Service) ReportGroup(ctx context.Context, a Actor, conversationID int64
 	if err := db.Model(&model.ChatMember{}).Where("conversation_id = ? AND role = ? AND left_at IS NULL", conversationID, model.RoleOwner).Pluck("user_id", &owners).Error; err != nil {
 		return nil, err
 	}
-	snap := groupSnapshot{Title: convs[0].Title, About: convs[0].About, PhotoHash: convs[0].PhotoImageHash, Visibility: groups[0].Visibility, MemberCount: convs[0].MemberCount}
+	snap := groupSnapshot{Title: convs[0].Title, About: convs[0].About, PhotoHash: convs[0].PhotoImageHash, Visibility: groups[0].Visibility, Handle: groups[0].Handle, MemberCount: convs[0].MemberCount}
 	if len(owners) > 0 {
 		snap.OwnerID = owners[0]
 	}
@@ -140,8 +141,8 @@ func groupReportNote(r model.ChatGroupReport) string {
 			}
 			return *p
 		}
-		fmt.Fprintf(&b, "group %d (%s, %d members, owner %d)\ntitle: %s\nabout: %s\nphoto: %s\n",
-			r.ConversationID, g.Visibility, g.MemberCount, g.OwnerID, text(g.Title), text(g.About), text(g.PhotoHash))
+		fmt.Fprintf(&b, "group %d (%s, %d members, owner %d)\naddress: %s\ntitle: %s\nabout: %s\nphoto: %s\n",
+			r.ConversationID, g.Visibility, g.MemberCount, g.OwnerID, text(g.Handle), text(g.Title), text(g.About), text(g.PhotoHash))
 	}
 	return b.String()
 }

@@ -28,6 +28,7 @@ type GroupInput struct {
 	About                *string
 	PhotoImageHash       *string
 	Visibility           *string
+	Handle               *string
 	JoinRequiresApproval *bool
 	HistoryVisible       *bool
 	NewMemberLimits      *bool
@@ -62,14 +63,16 @@ func (s *Service) checkGroupPhoto(ctx context.Context, hash *string) error {
 
 // apply checks and stores the changed settings, and returns what to tell the
 // members: the changed fields of the conversation, and its group part whole.
-func (g *groupTx) apply(s *Service, in GroupInput) (map[string]any, error) {
+func (g *groupTx) apply(s *Service, a Actor, in GroupInput) (map[string]any, []settingChange, error) {
+	var changes []settingChange
 	conv, told := map[string]any{}, map[string]any{}
 	if in.Title != nil {
 		t, err := cleanTitle(*in.Title)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if g.conv.Title == nil || *g.conv.Title != t {
+			changes = append(changes, settingChange{"title", g.conv.Title, t})
 			g.conv.Title = &t
 			conv["title"], told["title"] = t, t
 		}
@@ -77,19 +80,25 @@ func (g *groupTx) apply(s *Service, in GroupInput) (map[string]any, error) {
 	if in.About != nil {
 		about := strings.TrimSpace(*in.About)
 		if content.UTF16Len(about) > 255 {
-			return nil, &InvalidError{Field: "about", Reason: "at most 255 characters"}
+			return nil, nil, &InvalidError{Field: "about", Reason: "at most 255 characters"}
 		}
-		g.conv.About = nil
-		if about != "" {
-			g.conv.About = &about
+		if about != valueOf(g.conv.About) {
+			was := g.conv.About
+			g.conv.About = nil
+			if about != "" {
+				g.conv.About = &about
+			}
+			changes = append(changes, settingChange{"about", was, g.conv.About})
+			conv["about"], told["about"] = g.conv.About, g.conv.About
 		}
-		conv["about"], told["about"] = g.conv.About, g.conv.About
 	}
-	if in.PhotoImageHash != nil {
+	if in.PhotoImageHash != nil && *in.PhotoImageHash != valueOf(g.conv.PhotoImageHash) {
+		had := g.conv.PhotoImageHash != nil
 		g.conv.PhotoImageHash = nil
 		if *in.PhotoImageHash != "" {
 			g.conv.PhotoImageHash = in.PhotoImageHash
 		}
+		changes = append(changes, settingChange{"photo", had, g.conv.PhotoImageHash != nil})
 		conv["photo_image_hash"], told["photo_image_hash"] = g.conv.PhotoImageHash, g.conv.PhotoImageHash
 		told["photo_url"] = s.photoURL(*g.conv)
 	}
@@ -99,13 +108,16 @@ func (g *groupTx) apply(s *Service, in GroupInput) (map[string]any, error) {
 	}
 	if in.Visibility != nil {
 		if *in.Visibility != model.VisibilityPrivate && *in.Visibility != model.VisibilityPublic {
-			return nil, &InvalidError{Field: "visibility", Reason: "must be private or public"}
+			return nil, nil, &InvalidError{Field: "visibility", Reason: "must be private or public"}
 		}
 		g.group.Visibility = *in.Visibility
 	}
+	if err := g.setHandle(a, in.Handle); err != nil {
+		return nil, nil, err
+	}
 	if in.SlowModeSeconds != nil {
 		if !slices.Contains(slowModeSteps, *in.SlowModeSeconds) {
-			return nil, &InvalidError{Field: "slow_mode_seconds", Reason: "must be 0, 5, 10, 30, 60, 300, 900 or 3600"}
+			return nil, nil, &InvalidError{Field: "slow_mode_seconds", Reason: "must be 0, 5, 10, 30, 60, 300, 900 or 3600"}
 		}
 		g.group.SlowModeSeconds = *in.SlowModeSeconds
 	}
@@ -125,17 +137,21 @@ func (g *groupTx) apply(s *Service, in GroupInput) (map[string]any, error) {
 	}
 	if len(conv) > 0 {
 		if err := g.tx.Model(&model.ChatConversation{}).Where("id = ?", g.conv.ID).Updates(conv).Error; err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	if *g.group != before {
+	if of := groupChanges(before, *g.group); len(of) > 0 {
+		changes = append(changes, of...)
 		g.group.UpdatedAt = g.now
 		if err := g.tx.Omit("Conversation").Save(g.group).Error; err != nil {
-			return nil, err
+			if isUniqueViolation(err) {
+				return nil, nil, ErrHandleTaken
+			}
+			return nil, nil, err
 		}
 		told["group"] = true
 	}
-	return told, nil
+	return told, changes, nil
 }
 
 func (g *groupTx) emitSettings(told map[string]any) {
@@ -192,7 +208,7 @@ func (s *Service) CreateGroup(ctx context.Context, a Actor, in GroupInput, membe
 		if err := tx.Omit("Conversation").Create(g.group).Error; err != nil {
 			return err
 		}
-		if _, err := g.apply(s, in); err != nil {
+		if _, _, err := g.apply(s, a, in); err != nil {
 			return err
 		}
 		if err := g.seat(a.UserID, model.RoleOwner, true); err != nil {
@@ -250,16 +266,14 @@ func (s *Service) UpdateGroup(ctx context.Context, a Actor, conversationID int64
 		if in.Visibility != nil && *in.Visibility != g.group.Visibility && !g.commands() {
 			return notPermitted("only the owner can make a group public or private")
 		}
-		told, err := g.apply(s, in)
-		if err != nil || len(told) == 0 {
+		if in.Handle != nil && !strings.EqualFold(*in.Handle, valueOf(g.group.Handle)) && !g.commands() {
+			return notPermitted("only the owner can choose the group's address")
+		}
+		told, changes, err := g.apply(s, a, in)
+		if err != nil || len(changes) == 0 {
 			return err
 		}
-		fields := make([]string, 0, len(told))
-		for k := range told {
-			fields = append(fields, k)
-		}
-		slices.Sort(fields)
-		if err := g.log(model.AdminGroupChanged, nil, map[string]any{"fields": fields}); err != nil {
+		if err := g.log(model.AdminGroupChanged, nil, map[string]any{"changes": changes}); err != nil {
 			return err
 		}
 		if t, ok := told["title"].(string); ok {

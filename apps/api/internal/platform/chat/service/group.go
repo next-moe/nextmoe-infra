@@ -53,6 +53,7 @@ var (
 	ErrRestricted     = errors.New("chat: restricted in this group")
 	ErrBanned         = errors.New("chat: banned from this group")
 	ErrGroupSuspended = errors.New("chat: the group is suspended")
+	ErrHandleTaken    = errors.New("chat: the group address is taken")
 )
 
 type NotPermittedError struct{ Reason string }
@@ -341,7 +342,7 @@ func groupFeatures(memberCount int32) dto.GroupFeatures {
 
 func groupView(c model.ChatConversation, g model.ChatGroup) *dto.GroupInfo {
 	return &dto.GroupInfo{
-		Visibility: g.Visibility, JoinRequiresApproval: g.JoinRequiresApproval,
+		Visibility: g.Visibility, Handle: g.Handle, JoinRequiresApproval: g.JoinRequiresApproval,
 		HistoryVisibleToNewMembers: g.HistoryVisibleToNewMembers, NewMemberLimits: g.NewMemberLimits,
 		SlowModeSeconds: g.SlowModeSeconds, Suspended: g.SuspendedAt != nil, LastUpdateSeq: *c.LastUpdateSeq,
 		Permissions: dto.GroupPermissions{

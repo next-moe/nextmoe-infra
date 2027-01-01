@@ -17,6 +17,7 @@ const (
 type ChatGroup struct {
 	ConversationID             int64      `gorm:"primaryKey;autoIncrement:false;column:conversation_id" json:"conversation_id"`
 	Visibility                 string     `gorm:"not null;check:chk_chat_group_visibility,visibility IN ('private','public');column:visibility" json:"visibility"`
+	Handle                     *string    `gorm:"uniqueIndex:uq_chat_group_handle;column:handle" json:"handle"`
 	JoinRequiresApproval       bool       `gorm:"not null;column:join_requires_approval" json:"join_requires_approval"`
 	HistoryVisibleToNewMembers bool       `gorm:"not null;column:history_visible_to_new_members" json:"history_visible_to_new_members"`
 	NewMemberLimits            bool       `gorm:"not null;column:new_member_limits" json:"new_member_limits"`

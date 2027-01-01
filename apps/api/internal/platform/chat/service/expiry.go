@@ -46,11 +46,12 @@ func (s *Service) SetMessageTTL(ctx context.Context, a Actor, conversationID int
 			if sameTTL(g.conv.MessageTTLSeconds, ttl) {
 				return nil
 			}
+			change := settingChange{"message_ttl_seconds", valueOf(g.conv.MessageTTLSeconds), seconds}
 			g.conv.MessageTTLSeconds = ttl
 			if err := g.tx.Model(&model.ChatConversation{}).Where("id = ?", g.conv.ID).Updates(set).Error; err != nil {
 				return err
 			}
-			if err := g.log(model.AdminGroupChanged, nil, map[string]any{"fields": []string{"message_ttl_seconds"}}); err != nil {
+			if err := g.log(model.AdminGroupChanged, nil, map[string]any{"changes": []settingChange{change}}); err != nil {
 				return err
 			}
 			g.emitSettings(map[string]any{"message_ttl_seconds": seconds})

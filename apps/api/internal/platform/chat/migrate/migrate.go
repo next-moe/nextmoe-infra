@@ -63,6 +63,8 @@ func Run(db *gorm.DB) error {
 		&model.ChatPoll{},
 		&model.ChatPollVote{},
 		&model.ChatScheduledMessage{},
+		// 2026-12-31, later: chat_group gained handle, the name in a public
+		// group's address, always lower case. Null for every group so far.
 	); err != nil {
 		return fmt.Errorf("chat automigrate: %w", err)
 	}

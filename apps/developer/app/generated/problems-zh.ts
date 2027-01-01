@@ -271,5 +271,9 @@ export const problemsZh: Record<string, { title: string; description: string }> 
   "CHAT_GROUP_SUSPENDED": {
     "title": "群已停用",
     "description": "平台停用了这个群：成员只能查看和退出，不能做别的。"
+  },
+  "CHAT_HANDLE_TAKEN": {
+    "title": "群链接已被占用",
+    "description": "别的群已经用了这个链接，或者它是留给站点自己用的。请换一个。"
   }
 }

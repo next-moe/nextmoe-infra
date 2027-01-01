@@ -50,7 +50,7 @@ func (h *Handler) registerGroups(api huma.API) {
 	huma.Register(api, op("reportChatGroup", http.MethodPost, conv+"/report", "Report a group for its name, description, photo or purpose", ""), h.reportGroup)
 	huma.Register(api, op("listChatMessageReaders", http.MethodGet, "/v2/chat/messages/{id}/read-by", "Who has read a message", "Only while group.features.read_by is on, and for 7 days after the message."), h.readBy)
 	huma.Register(api, op("listChatGroups", http.MethodGet, "/v2/chat/groups", "The public groups, largest first", ""), h.directory)
-	huma.Register(api, op("getChatGroup", http.MethodGet, "/v2/chat/groups/{id}", "A public group as someone outside it sees it", ""), h.publicGroup)
+	huma.Register(api, op("getChatGroup", http.MethodGet, "/v2/chat/groups/{id}", "A public group, by conversation id or by handle, as someone outside it sees it", ""), h.publicGroup)
 	huma.Register(api, op("joinChatGroup", http.MethodPost, "/v2/chat/groups/{id}/join", "Join a public group, or ask to", ""), h.joinPublicGroup)
 	huma.Register(api, empty(op("suspendChatGroup", http.MethodPut, "/v2/chat/groups/{id}/suspension", "Suspend or restore any group",
 		"For platform staff holding chat.group_moderate. It does not let them read the group.")), h.suspendGroup)
@@ -122,6 +122,7 @@ type GroupPatch struct {
 	About                      *string           `json:"about,omitempty" maxLength:"1024" doc:"at most 255 UTF-16 code units; empty clears it"`
 	PhotoImageHash             *string           `json:"photo_image_hash,omitempty" pattern:"^([0-9a-f]{64})?$" doc:"an image uploaded with POST /v2/chat/images; empty clears it"`
 	Visibility                 *string           `json:"visibility,omitempty" enum:"private,public" doc:"default private; only the owner can change it"`
+	Handle                     *string           `json:"handle,omitempty" pattern:"^([A-Za-z][A-Za-z0-9_]{2,31})?$" doc:"the name in a public group's address, case ignored; empty gives it up, as making the group private does. Only the owner can change it"`
 	JoinRequiresApproval       *bool             `json:"join_requires_approval,omitempty"`
 	HistoryVisibleToNewMembers *bool             `json:"history_visible_to_new_members,omitempty" doc:"default true"`
 	NewMemberLimits            *bool             `json:"new_member_limits,omitempty" doc:"default true"`
@@ -130,7 +131,7 @@ type GroupPatch struct {
 }
 
 func (p GroupPatch) input(title *string) service.GroupInput {
-	in := service.GroupInput{Title: title, About: p.About, PhotoImageHash: p.PhotoImageHash, Visibility: p.Visibility,
+	in := service.GroupInput{Title: title, About: p.About, PhotoImageHash: p.PhotoImageHash, Visibility: p.Visibility, Handle: p.Handle,
 		JoinRequiresApproval: p.JoinRequiresApproval, HistoryVisible: p.HistoryVisibleToNewMembers, NewMemberLimits: p.NewMemberLimits, SlowModeSeconds: p.SlowModeSeconds}
 	if m := p.Permissions; m != nil {
 		in.CanSend, in.CanSendMedia, in.CanSendLinks, in.CanReact = m.Send, m.SendMedia, m.SendLinks, m.React
