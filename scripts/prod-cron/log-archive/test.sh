@@ -124,4 +124,16 @@ exit_is "$td" 0 || fail "exit $(cat "$td/ctl/exit")"
 [ ! -f "$td/ctl/docker.log" ] || fail "touched docker"
 tend; rm -rf "$td"
 
+# --- T7: LOG_ARCHIVE_NAMES leaves the other containers alone ---
+tstart 7
+td=$(mktemp -d); install_fakes "$td"
+printf 'kungal-api-1\nneighbour-1\n' > "$td/ctl/names"
+echo 2026-10-23T07:54:28Z > "$td/ctl/started.kungal-api-1"
+echo "line a" > "$td/ctl/logs.kungal-api-1"
+LOG_ARCHIVE_NAMES='^kungal-' run_job "$td"
+exit_is "$td" 0 || fail "exit $(cat "$td/ctl/exit")"
+[ "$(archived "$td" kungal-api-1)" = "line a" ] || fail "the named container was not archived"
+grep -q 'neighbour-1' "$td/ctl/docker.log" && fail "read a container it was not asked to"
+tend; rm -rf "$td"
+
 exit "$FAILED"
