@@ -1,16 +1,21 @@
 package importer
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"api/internal/platform/catalog/model"
 	"api/internal/platform/catalog/titlekey"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 func TestTwoHitsMintQuarantinedWithCandidates(t *testing.T) {
@@ -302,4 +307,34 @@ func TestStoreOwnedProductIsNotMinted(t *testing.T) {
 	assert.Zero(t, workOfSKU(t, "VJ0STORE1"))
 	assert.Zero(t, workOfSKU(t, "RJ0STORE2"))
 	assert.NotZero(t, workOfSKU(t, "RJ0STORE3"))
+}
+
+type screenCounter struct {
+	logger.Interface
+	screens int
+}
+
+func (c *screenCounter) LogMode(logger.LogLevel) logger.Interface { return c }
+
+func (c *screenCounter) Trace(_ context.Context, _ time.Time, fc func() (string, int64), _ error) {
+	if sql, _ := fc(); strings.Contains(sql, "title_hits") {
+		c.screens++
+	}
+}
+
+func TestMintsAreScreenedOncePerChunk(t *testing.T) {
+	requireDLGamesDB(t)
+	insertDL(t, "RJ0SCREEN1", "同名衝突の試験作", "RGSCREENA", "3", "RPG", "2026-04-02 00:00:00+00", "")
+	insertDL(t, "RJ0SCREEN2", "同名衝突の試験作", "RGSCREENB", "3", "RPG", "2026-04-02 00:00:00+00", "")
+	insertDL(t, "RJ0SCREEN3", "唯一無二の試験作", "RGSCREENC", "3", "RPG", "2026-04-02 00:00:00+00", "")
+	c := &screenCounter{Interface: logger.Discard}
+	st, err := New(testDB.Session(&gorm.Session{Logger: c}), nil, Options{}).RunDLsiteGamesWith(testDB, DLsiteGamesRun{})
+	require.NoError(t, err)
+	assert.Equal(t, 1, c.screens)
+	assert.Equal(t, 3, st.MintedGroups)
+	assert.Equal(t, 2, st.ScreenQuarantined)
+	assert.Equal(t, model.WorkStatusQuarantine, workStatusOf(t, workOfSKU(t, "RJ0SCREEN1")))
+	assert.Equal(t, model.WorkStatusQuarantine, workStatusOf(t, workOfSKU(t, "RJ0SCREEN2")))
+	assert.Equal(t, model.WorkStatusLive, workStatusOf(t, workOfSKU(t, "RJ0SCREEN3")))
+	assert.Equal(t, int64(1), scalarInt(t, `SELECT count(*) FROM catalog_match_candidate WHERE entity_type = 5`))
 }
