@@ -38,6 +38,7 @@ type EGDLsiteStats struct {
 	SkippedUnmappedRole int
 	Errors              int
 
+	DeclaredAttached      int
 	TitleCollisions       int
 	Quarantined           int
 	ScreenQuarantined     int
@@ -184,6 +185,11 @@ func (im *Importer) RunEGDLsite(dlsiteDB *gorm.DB) (EGDLsiteStats, error) {
 		if err := im.attachEGNames(mint); err != nil {
 			return st, err
 		}
+		declared, rest, err := im.attachDeclaredMints(mint, &st)
+		if err != nil {
+			return st, err
+		}
+		attach, mint = append(attach, declared...), rest
 		wt, err := im.loadExistingWorkTitleNorms()
 		if err != nil {
 			return st, err
