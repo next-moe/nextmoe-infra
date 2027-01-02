@@ -88,6 +88,17 @@ on_exit() {
 trap on_exit EXIT
 echo "=== crawler restage start $(date -u '+%F %T')Z ==="
 
+# dlsite's dump and its restored copy sit on the disk beside the live database.
+# On 2027-01-02 a run took the root disk from 35G free to 15G, and the next one
+# was due with 22G free. 32G keeps that 20G clear of OpenSearch's 95% flood
+# stage (11.8G here).
+MIN_FREE_G=${CRAWLER_RESTAGE_MIN_FREE_G:-32}
+free_g=$(df -BG --output=avail "$BASE" | tail -1 | tr -dc 0-9)
+if [ "${free_g:-0}" -lt "$MIN_FREE_G" ]; then
+  echo "FATAL: ${free_g:-?}G free, the restage needs ${MIN_FREE_G}G; free the disk, then rerun before vndb-refresh at 17:30"
+  exit 1
+fi
+
 # Each entry is <database>:<table whose row count is the health of the copy>:
 # <column the crawler moves on every pass that fetched something>.
 SRCS="dlsite:works:fetched_at getchu:items:fetched_at howlongtobeat:games:synced_at"
