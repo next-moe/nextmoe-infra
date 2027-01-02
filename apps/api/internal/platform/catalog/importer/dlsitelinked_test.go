@@ -84,6 +84,35 @@ func TestEGLaneAttachesAUserLinkedProductInsteadOfMinting(t *testing.T) {
 	assert.Equal(t, w, workOfSKU(t, "RJ420500"))
 }
 
+func TestEGLaneAttachesAProductTheBangumiEntryNames(t *testing.T) {
+	requireDLGamesDB(t)
+	w := seedLiveWork(t, "藍華絢濫の物語")
+	insertBgmInfobox(t, 4207, "https://www.dlsite.com/maniax/announce/=/product_id/RJ420700.html", "")
+	seedBgmExact(t, w, 4207)
+	require.NoError(t, testDB.Exec(`INSERT INTO games (id, dlsite_id) VALUES (901, 'RJ420700')`).Error)
+	insertDL(t, "RJ420700", "藍華絢濫の物語", "RG1", "3", "ACN", "", "{}")
+	st, err := New(testDB, testDB, Options{}).RunEGDLsite(testDB)
+	require.NoError(t, err)
+	assert.Equal(t, 1, st.DeclaredAttached)
+	assert.Equal(t, 1, st.Attached)
+	assert.Zero(t, st.Minted)
+	assert.Equal(t, w, workOfSKU(t, "RJ420700"))
+}
+
+func TestEGLaneLeavesTheBaseGameAnAddOnEntryNames(t *testing.T) {
+	requireDLGamesDB(t)
+	addOn := seedLiveWork(t, "清掃員伝説の追加編EX")
+	insertBgmInfobox(t, 4208, "RJ420800", "")
+	seedBgmExact(t, addOn, 4208)
+	require.NoError(t, testDB.Exec(`INSERT INTO games (id, dlsite_id) VALUES (902, 'RJ420800')`).Error)
+	insertDL(t, "RJ420800", "清掃員伝説の本編", "RG1", "3", "SLN", "", "{}")
+	st, err := New(testDB, testDB, Options{}).RunEGDLsite(testDB)
+	require.NoError(t, err)
+	assert.Zero(t, st.DeclaredAttached)
+	assert.Equal(t, 1, st.Minted)
+	assert.NotEqual(t, addOn, workOfSKU(t, "RJ420800"))
+}
+
 func TestUserLinkTakesAProductFromAHiddenRelease(t *testing.T) {
 	requireDLGamesDB(t)
 	first, second := seedLiveWork(t, "漆黒の才媛 前編"), seedLiveWork(t, "漆黒の才媛 後編")
